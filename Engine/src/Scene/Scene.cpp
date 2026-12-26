@@ -127,6 +127,7 @@
 #include "Core/Animation/AnimationStateMachine.h"
 #include "Core/Time/TimeManager.h"
 #include "Core/Utils/PlayerPrefs.h"
+#include "Core/Utils/ParallelFor.h"
 #include "Renderer/EditorGrid.h"
 #include "Renderer/IBL/EnvironmentMap.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -6195,6 +6196,34 @@ namespace Conqueror
 
         // State machine (AnimationComponent + AnimationController) + montages
         std::vector<std::pair<entt::entity, std::vector<AnimNotifyEvent>>> notifyBatches;
+        const auto takeNotifies = [&](entt::entity entity, AnimationComponent& ac)
+        {
+            if (ac.PendingNotifies.empty())
+                return;
+            notifyBatches.emplace_back(entity, std::move(ac.PendingNotifies));
+            ac.PendingNotifies.clear();
+        };
+        // Characters whose pose depends on nothing but their own component and the (unchanged) model and controller are worked out side by side; a hundred of them
+        // took 15 % of the main thread. One with constraints, a customizer or an avatar mask waits for those before it and runs here, as always
+        struct Character { entt::entity Entity; AnimationComponent* Animation; const Model* ModelRef; float Seconds; };
+        static std::vector<Character> s_Characters;
+        s_Characters.clear();
+        const auto runCharacters = [&]
+        {
+            const auto update = [](size_t i)
+            {
+                const Character& c = s_Characters[i];
+                AnimationStateMachine::Update(*c.Animation, *c.ModelRef, c.Seconds);
+            };
+            if (ConsoleSystem::Overrides().ParallelAnimation != 0)
+                Threads::ParallelFor(s_Characters.size(), update);
+            else
+                for (size_t i = 0; i < s_Characters.size(); ++i)
+                    update(i);
+            for (const Character& c : s_Characters)
+                takeNotifies(c.Entity, *c.Animation);
+            s_Characters.clear();
+        };
         auto animView = m_Registry.view<AnimationComponent, MeshRendererComponent>();
         for (auto entity : animView)
         {
@@ -6211,6 +6240,17 @@ namespace Conqueror
                 continue;
             const bool hasRig = RigConstraints::HasConstraints((uint32_t)entity);
             auto* customizer = m_Registry.try_get<CharacterCustomizerComponent>(entity);
+            const bool masked = ac.Controller && std::any_of(ac.Controller->Layers.begin(), ac.Controller->Layers.end(), [](const AnimLayer& layer) { return !layer.AvatarMask.empty(); });
+            if (!hasRig && !customizer && !masked)
+            {
+                // What the characters share is made ready before they start
+                Animator::Flatten(*mc.ModelData->SkeletonData);
+                if (ac.Controller && ac.Controller->PendingClipResolve && !ac.Controller->Layers.empty())
+                    ac.Controller->ResolveClips(*mc.ModelData);
+                s_Characters.push_back({ entity, &ac, mc.ModelData.get(), ac.Playing ? dt : 0.0f });
+                continue;
+            }
+            runCharacters();
             if (hasRig || customizer)
             {
                 // After the pose: the Animation Rigging constraints, then the Character Customizer
@@ -6228,12 +6268,9 @@ namespace Conqueror
             }
             else
                 AnimationStateMachine::Update(ac, *mc.ModelData, ac.Playing ? dt : 0.0f);
-            if (!ac.PendingNotifies.empty())
-            {
-                notifyBatches.emplace_back(entity, std::move(ac.PendingNotifies));
-                ac.PendingNotifies.clear();
-            }
+            takeNotifies(entity, ac);
         }
+        runCharacters();
 
         // Anim Notify / montage events: to the entity's scripts, or if the entity has no script to the first ancestor
         // with a script (the character root). Notifies named "Sound:<path>" play the sound at the entity's position.

@@ -451,6 +451,7 @@ namespace Conqueror
         AddIntOverride("r.SeparateTranslucency", "Separate translucency with the TAA resolve (TAA, and FXAA / SMAA / SSAA with Temporal Stability): 1 the particles are "
                        "taken out of the accumulated image and laid over the anti-aliased result (the surfaces under smoke keep accumulating), 0 the particles stay "
                        "in the accumulated image (the history is kept under them)", &R::SeparateTranslucency, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("a.ParallelAnimation", "The poses of animated characters that do not depend on each other are worked out on several processor cores (on by default; the same poses): 0 one after the other", &R::ParallelAnimation, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.PlainSurfaces", "Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or "
                        "lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program", &R::PlainSurfaces, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.TAAQuiet", "TAA programs for frames without a light change, water or a moving transparent object (on by default; the same image, less GPU time): 0 runs the full program in every frame", &R::TAAQuiet, [](Scene&) { return 1; }, 0, 1);

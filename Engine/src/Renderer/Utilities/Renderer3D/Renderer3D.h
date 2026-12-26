@@ -219,8 +219,8 @@ namespace Conqueror
         // The animated vertex stage (Skinning.glsl): the bone palette (<= 128 a uniform array, more a texture) and the blend
         // shape delta texture
         static void SetBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
-        // OWN-3: the previous frame's palette for skinned motion vectors (texture u_PrevBonePalette); false (u_HasPrevBones 0) without one
-        static bool SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
+        // OWN-3: the previous frame's bones of every model for skinned motion vectors (texture u_PrevBonePalette). Fills up the last row of the list
+        static void UploadPrevBones(const std::shared_ptr<Shader>& shader, std::vector<glm::mat4>& bones);
         static void SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture);
         static void DrawTerrain(const std::shared_ptr<Mesh>& mesh, const glm::mat4& transform, const TerrainDrawParams& params);
 

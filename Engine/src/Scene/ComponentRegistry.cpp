@@ -19,10 +19,13 @@
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <sstream>
+#include <unordered_map>
 
 namespace Conqueror
 {
@@ -38,6 +41,13 @@ namespace Conqueror
         {
             static bool s_Building = false;
             return s_Building;
+        }
+
+        // Counts the registrations: what was found by name before one is looked up again after it
+        std::atomic<uint32_t>& Registrations()
+        {
+            static std::atomic<uint32_t> s_Registrations{ 0 };
+            return s_Registrations;
         }
 
         std::string Lower(std::string s)
@@ -171,6 +181,7 @@ namespace Conqueror
     void ComponentRegistry::Register(ComponentInfo info)
     {
         auto& infos = Storage();
+        Registrations().fetch_add(1);
         for (auto& existing : infos)
             if (existing.TypeName == info.TypeName)
             {
@@ -180,25 +191,53 @@ namespace Conqueror
         infos.push_back(std::move(info));
     }
 
+    namespace
+    {
+        ComponentInfo* FindByNames(std::vector<ComponentInfo>& infos, const std::string& typeOrName)
+        {
+            std::string key = Lower(typeOrName);
+            for (auto& info : infos)
+                if (Lower(info.TypeName) == key || Lower(info.Name) == key || Lower(info.ScriptName) == key)
+                    return &info;
+            for (auto& info : infos)
+                for (const auto& alias : info.Aliases)
+                    if (Lower(alias) == key)
+                        return &info;
+            // Name without spaces ("CharacterController" == "Character Controller")
+            for (auto& info : infos)
+            {
+                std::string n = Lower(info.Name);
+                n.erase(std::remove(n.begin(), n.end(), ' '), n.end());
+                if (n == key)
+                    return &info;
+            }
+            return nullptr;
+        }
+    }
+
     ComponentInfo* ComponentRegistry::Find(const std::string& typeOrName)
     {
-        std::string key = Lower(typeOrName);
-        for (auto& info : All())
-            if (Lower(info.TypeName) == key || Lower(info.Name) == key || Lower(info.ScriptName) == key)
-                return &info;
-        for (auto& info : All())
-            for (const auto& alias : info.Aliases)
-                if (Lower(alias) == key)
-                    return &info;
-        // Name without spaces ("CharacterController" == "Character Controller")
-        for (auto& info : All())
+        // Scripts ask for components by name in every frame. Comparing with each name of each component, in small letters, took 3 % of the main thread
+        // (Vehicle template), so every thread keeps what it found, also that a name does not exist
+        struct Found
         {
-            std::string n = Lower(info.Name);
-            n.erase(std::remove(n.begin(), n.end(), ' '), n.end());
-            if (n == key)
-                return &info;
+            std::unordered_map<std::string, std::ptrdiff_t> Places;
+            uint32_t Registrations = 0;
+        };
+        static thread_local Found s_Found;
+        auto& infos = All();
+        const uint32_t registrations = Registrations().load();
+        if (s_Found.Registrations != registrations || s_Found.Places.size() > 4096)
+        {
+            s_Found.Places.clear();
+            s_Found.Registrations = registrations;
         }
-        return nullptr;
+        const auto known = s_Found.Places.find(typeOrName);
+        if (known != s_Found.Places.end())
+            return known->second < 0 ? nullptr : &infos[(size_t)known->second];
+        ComponentInfo* info = FindByNames(infos, typeOrName);
+        s_Found.Places.emplace(typeOrName, info ? info - infos.data() : -1);
+        return info;
     }
 
     const ComponentField* ComponentRegistry::FindField(const ComponentInfo& info, const std::string& name)

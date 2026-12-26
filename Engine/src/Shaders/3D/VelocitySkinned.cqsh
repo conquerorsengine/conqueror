@@ -16,11 +16,12 @@ uniform mat4 u_ViewProj;
 uniform mat4 u_PrevViewProj;
 uniform int u_HasPrevBones = 0;
 uniform int u_PrevBoneCount = 0;
+uniform int u_PrevBoneFirst = 0;       // the model's first bone in the palette: every model of the frame is in it, one after the other
 uniform sampler2D u_PrevBonePalette;   // RGBA32F, 4 texels per bone, rows of 1024 texels
 out vec4 v_Curr;
 mat4 PrevBone(int id)
 {
-    int t = id * 4;
+    int t = (u_PrevBoneFirst + id) * 4;
     ivec2 p = ivec2(t % 1024, t / 1024);
     return mat4(texelFetch(u_PrevBonePalette, p, 0), texelFetch(u_PrevBonePalette, p + ivec2(1, 0), 0),
                 texelFetch(u_PrevBonePalette, p + ivec2(2, 0), 0), texelFetch(u_PrevBonePalette, p + ivec2(3, 0), 0));

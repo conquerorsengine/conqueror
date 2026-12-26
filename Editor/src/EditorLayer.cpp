@@ -11124,7 +11124,7 @@ namespace Conqueror::Editor
             //   | event <t> <method> [text] | time <t> | preview on|off | record on|off | play on|off | view dopesheet|curves
             //   | expect_curves <n> | expect_keys <curve> <n> | expect_key <curve> <i> <t> [x y z w] | expect_events <n>
             //   | expect_event <i> <t> <method> | expect_clip <name> | expect_length <s> | expect_state preview|record|none
-            //   | expect_value <object> <Component|Transform> <Field> <x> [y z w]
+            //   | expect_value <object> <Component|Transform> <Field> <x> [y z w] | poses <file>
             if (a.size() < 2 || !m_AnimationWindow) { err = "animation <open|create|select_clip|add_property|key|event|time|preview|record|play|view|expect_*>"; return false; }
             auto& w = *m_AnimationWindow;
             const std::string& sub = a[1];
@@ -11144,6 +11144,24 @@ namespace Conqueror::Editor
                 m_ShowAnimation = true;
                 SelectEntityEverywhere(e);
                 return w.CreateClip(e, &err);
+            }
+            // poses <file>: a line for every character with an Animation component: its name, its state and a hash of its bones
+            if (sub == "poses" && a.size() > 2)
+            {
+                std::ofstream out(a[2]);
+                size_t count = 0;
+                for (auto h : m_ActiveScene->m_Registry.view<AnimationComponent>())
+                {
+                    const auto& ac = m_ActiveScene->m_Registry.get<AnimationComponent>(h);
+                    if (ac.BoneMatricesGPU.empty())
+                        continue;
+                    const std::string_view bones((const char*)ac.BoneMatricesGPU.data(), ac.BoneMatricesGPU.size() * sizeof(ac.BoneMatricesGPU[0]));
+                    out << m_ActiveScene->m_Registry.get<TagComponent>(h).Tag << ' ' << ac.CurrentStateName << ' ' << ac.CurrentTime << ' ' << std::hash<std::string_view>()(bones) << '\n';
+                    ++count;
+                }
+                if (!count) { err = "no character has a pose"; return false; }
+                Automation::Report("ANIMATION " + std::to_string(count) + " poses written");
+                return true;
             }
             if (sub == "select_clip" && a.size() > 2) return w.SelectClip(a[2], &err);
             if (sub == "add_property" && a.size() > 4) return w.AddProperty(a[2] == "." ? std::string() : a[2], a[3], a[4], &err);

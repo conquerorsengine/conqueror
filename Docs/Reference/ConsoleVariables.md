@@ -4,6 +4,12 @@
 
 Open the Console panel and type a name to read it, `name value` to set it, `name default` to restore it. Values set here override the scene / project settings at runtime. `Config/ConsoleVariables.ini` in the project is applied on load (one `name value` per line). Scripts use `CVarGet` / `CVarSet` / `ConsoleCommand`.
 
+## Animation (`a.*`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `a.ParallelAnimation` | `1` | The poses of animated characters that do not depend on each other are worked out on several processor cores (on by default; the same poses): 0 one after the other |
+
 ## AI (`ai.*`)
 
 | Variable | Default | Description |

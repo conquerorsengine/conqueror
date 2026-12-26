@@ -1453,6 +1453,15 @@ namespace Conqueror
             sh->SetMat4("u_ViewProjJittered", jitteredViewProj);
             sh->SetMat4("u_ViewProj", viewProj);
             sh->SetMat4("u_PrevViewProj", prevViewProj);
+            // The previous bones of every model in one upload before the draws: an upload between two draws made the driver end the drawing and start it again,
+            // for each of a hundred walking characters
+            static std::vector<glm::mat4> s_PrevBones;
+            s_PrevBones.clear();
+            for (const auto& d : it->second.SkinnedVelocity)
+                if (d.ModelRef && !d.Bones.empty())
+                    s_PrevBones.insert(s_PrevBones.end(), d.PrevBones.begin(), d.PrevBones.end());
+            UploadPrevBones(sh, s_PrevBones);
+            int prevFirst = 0;
             for (const auto& d : it->second.SkinnedVelocity)
             {
                 if (!d.ModelRef || d.Bones.empty())
@@ -1462,7 +1471,11 @@ namespace Conqueror
                 SetBonePalette(sh, d.Bones.data(), (uint32_t)d.Bones.size());
                 // OWN-3: with the previous frame's bones the vector is exact (TAA keeps the history inside the animated surface); without
                 // them the bones' motion is unknown and the vector approximate, as before
-                const bool exact = SetPrevBonePalette(sh, d.PrevBones.empty() ? nullptr : d.PrevBones.data(), (uint32_t)d.PrevBones.size());
+                const bool exact = !d.PrevBones.empty();
+                sh->SetInt("u_HasPrevBones", exact ? 1 : 0);
+                sh->SetInt("u_PrevBoneFirst", prevFirst);
+                sh->SetInt("u_PrevBoneCount", (int)d.PrevBones.size());
+                prevFirst += (int)d.PrevBones.size();
                 sh->SetFloat("u_Exact", exact ? 1.0f : 0.5f);
                 for (size_t i = 0; i < d.ModelRef->SkinnedMeshes.size(); ++i)
                 {
@@ -1550,6 +1563,7 @@ namespace Conqueror
             auto& sh = s_VelocitySkinnedShader;
             sh->Bind();
             sh->SetInt("u_PrevCoverage", 1);
+            sh->SetInt("u_HasPrevBones", 0);   // (only the mark is written)
             for (const auto& d : it->second.SkinnedVelocity)
             {
                 if (!d.ModelRef || d.Bones.empty())
@@ -3538,41 +3552,32 @@ namespace Conqueror
 
     namespace
     {
-        // OWN-3: the previous frame's bone palette for the skinned motion vectors, always as an RGBA32F texture (u_PrevBonePalette; a
+        // OWN-3: the previous frame's bones for the skinned motion vectors, always as an RGBA32F texture (u_PrevBonePalette; a
         // second uniform array of 128 matrices would not fit the smaller GL profiles)
-        std::array<BonePaletteTexture, 32> s_PrevBonePalettes;
+        std::array<BonePaletteTexture, 3> s_PrevBonePalettes;
         uint32_t s_PrevBonePaletteNext = 0;
     }
 
-    bool Renderer3D::SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count)
+    void Renderer3D::UploadPrevBones(const std::shared_ptr<Shader>& shader, std::vector<glm::mat4>& bones)
     {
-        if (!shader)
-            return false;
-        if (!bones || count == 0)
-        {
-            shader->SetInt("u_HasPrevBones", 0);
-            return false;
-        }
+        shader->SetInt("u_PrevBonePalette", 25);
+        if (bones.empty())
+            return;
+        constexpr size_t kRow = 256;   // bones in a row of 1024 texels
+        const int rows = (int)((bones.size() + kRow - 1) / kRow);
+        bones.resize((size_t)rows * kRow, glm::mat4(0.0f));
         BonePaletteTexture& t = s_PrevBonePalettes[s_PrevBonePaletteNext++ % s_PrevBonePalettes.size()];
-        const int rows = (int)((count * 4 + 1023) / 1024);
         if (!t.Id || t.Rows < rows)
         {
             if (t.Id) glDeleteTextures(1, &t.Id);
+            t.Rows = (rows + 7) / 8 * 8;
             glCreateTextures(GL_TEXTURE_2D, 1, &t.Id);
-            glTextureStorage2D(t.Id, 1, GL_RGBA32F, 1024, rows);
+            glTextureStorage2D(t.Id, 1, GL_RGBA32F, 1024, t.Rows);
             glTextureParameteri(t.Id, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTextureParameteri(t.Id, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            t.Rows = rows;
         }
-        static std::vector<glm::vec4> s_Staging;
-        s_Staging.assign((size_t)rows * 1024, glm::vec4(0.0f));
-        std::memcpy(s_Staging.data(), bones, sizeof(glm::mat4) * count);
-        glTextureSubImage2D(t.Id, 0, 0, 0, 1024, rows, GL_RGBA, GL_FLOAT, s_Staging.data());
+        glTextureSubImage2D(t.Id, 0, 0, 0, 1024, rows, GL_RGBA, GL_FLOAT, bones.data());
         glBindTextureUnit(25, t.Id);
-        shader->SetInt("u_PrevBonePalette", 25);
-        shader->SetInt("u_PrevBoneCount", (int)count);
-        shader->SetInt("u_HasPrevBones", 1);
-        return true;
     }
 
     void Renderer3D::SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture)
@@ -3606,16 +3611,13 @@ namespace Conqueror
 
         // Frustum culling: if the box enclosing the animated pose is outside the camera, the model
         // is not drawn
-        if (s_FrustumCulling && s->FrameActive)
+        glm::vec3 poseCenter(0.0f), poseExtents(0.0f), worldCenter(0.0f), worldExtents(0.0f);
+        const bool boxKnown = (s->FrameActive || s_MotionCur) && SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, poseCenter, poseExtents);
+        if (boxKnown)
         {
-            glm::vec3 center, extents;
-            if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-            {
-                glm::vec3 worldCenter, worldExtents;
-                TransformBox(transform, center, extents, worldCenter, worldExtents);
-                if (!CameraSees(worldCenter, worldExtents))
-                    return;
-            }
+            TransformBox(transform, poseCenter, poseExtents, worldCenter, worldExtents);
+            if (s->FrameActive && s_FrustumCulling && !CameraSees(worldCenter, worldExtents))
+                return;
         }
 
         UploadFrameData();
@@ -3649,22 +3651,19 @@ namespace Conqueror
                 v.Cur = transform;
                 v.Prev = prev->second;
                 v.Cover = v.Prev;
+                if (boxKnown)
                 {
-                    glm::vec3 center, extents;
-                    if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-                    {
-                        v.Cover = CoverageTransform(center, extents, transform, v.Prev);
-                        v.BoundsCenter = center;
-                        v.BoundsExtents = extents;
-                        v.HasBounds = true;
-                    }
+                    v.Cover = CoverageTransform(poseCenter, poseExtents, transform, v.Prev);
+                    v.BoundsCenter = poseCenter;
+                    v.BoundsExtents = poseExtents;
+                    v.HasBounds = true;
                 }
                 v.Bones.assign(s_Scratch.begin(), s_Scratch.begin() + palette);
                 // OWN-3: the bones of the previous frame (same draw key, same palette size): the motion vector follows each vertex's
                 // own motion, as Unreal's and Unity's skinned motion vectors do
                 auto prevBones = s_MotionCur->PrevSkinnedBones.find(key);
                 if (prevBones != s_MotionCur->PrevSkinnedBones.end() && prevBones->second.size() == v.Bones.size())
-                    v.PrevBones = prevBones->second;
+                    v.PrevBones = std::move(prevBones->second);   // (every draw has its own key)
                 if (morphTextures)
                     v.Morph = *morphTextures;
                 s_MotionCur->SkinnedVelocity.push_back(std::move(v));
@@ -3674,16 +3673,10 @@ namespace Conqueror
             s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
         // Its shadow changes every frame too
-        if (s_MotionCur)
+        if (s_MotionCur && boxKnown)
         {
-            glm::vec3 center, extents;
-            if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-            {
-                glm::vec3 worldCenter, worldExtents;
-                TransformBox(transform, center, extents, worldCenter, worldExtents);
-                AddShadowBox(worldCenter, worldExtents);
-                AddOccluderBox(worldCenter, worldExtents);
-            }
+            AddShadowBox(worldCenter, worldExtents);
+            AddOccluderBox(worldCenter, worldExtents);
         }
 
         std::shared_ptr<std::vector<glm::mat4>> replayBones;

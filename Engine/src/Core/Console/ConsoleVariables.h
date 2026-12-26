@@ -55,6 +55,7 @@ namespace Conqueror
         int SSAOFullRes = -1;                // SSAO at full resolution (Full Resolution)
         int PlainSurfaces = -1;   // 0: every surface is drawn with the whole surface program (Renderer3D::SurfaceShader)
         int TAAMoveRegions = -1;   // 0: TAA runs its whole program over the whole image while the camera moves, 2: a check of the short one (magenta: not the same)
+        int ParallelAnimation = -1; // 0: the characters' poses are worked out one after the other
         int TAAQuiet = -1;     // 0: every frame runs the full TAA program, with the paths of all events
         int TAARegions = -1;   // 0: TAA runs its whole program over the whole image (1: only in the regions a moving object reaches)
         int TAADebug = -1;   // 1: the TAA debug view (each pixel's history path in colour)
