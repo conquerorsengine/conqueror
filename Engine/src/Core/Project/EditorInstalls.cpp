@@ -5,6 +5,7 @@
 #include "Core/Logging/Log.h"
 #include "Core/Project/PlatformModules.h"
 #include "Core/Utils/Crypto.h"
+#include "Core/Utils/FileSystem.h"
 #include "Core/Utils/Platform.h"
 #include "Core/Utils/ProcessRunner.h"
 #include "Core/Utils/TarExtract.h"
@@ -23,6 +24,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -228,6 +231,45 @@ namespace Conqueror::Installs
         if (dir.filename() == "bin" && (fs::exists(dir.parent_path() / "conqueror-install.json", ec) || fs::is_directory(dir.parent_path() / "Modules", ec)))
             return dir.parent_path();
         return dir;
+    }
+
+    // The installs of a .deb / .rpm (/opt) and an AppImage belong to the system: their modules go to the user's own folder, one per version
+    static fs::path UserModulesDir(const fs::path& root)
+    {
+        std::string commit;
+        Channel channel = Channel::Local;
+        const std::string version = ReadInstallVersion(root, &commit, &channel);
+        return InstallRoot() / ("Modules-" + (channel == Channel::ConquerorX && !commit.empty() ? "ConquerorX-" + commit.substr(0, 12) : version.empty() ? std::string("local") : version));
+    }
+
+    // Asked every frame while Build Settings is open: one look per folder
+    static bool WritableInstall(const fs::path& root)
+    {
+        static std::mutex s_Mutex;
+        static std::map<fs::path, bool> s_Known;
+        std::lock_guard<std::mutex> lock(s_Mutex);
+        if (auto it = s_Known.find(root); it != s_Known.end())
+            return it->second;
+        std::error_code ec;
+        const bool writable = FileSystem::IsWritableDirectory(root.string());
+        if (fs::is_directory(root, ec))
+            s_Known[root] = writable;
+        return writable;
+    }
+
+    fs::path ModulesDir(const fs::path& installDir)
+    {
+        const fs::path root = InstallRootOf(installDir);
+        return WritableInstall(root) ? root / "Modules" : UserModulesDir(root);
+    }
+
+    fs::path ModuleDir(const fs::path& installDir, const std::string& id)
+    {
+        std::error_code ec;
+        const fs::path root = InstallRootOf(installDir), own = root / "Modules" / id;
+        if (fs::is_directory(own, ec) || WritableInstall(root))
+            return own;
+        return UserModulesDir(root) / id;
     }
 
     fs::path HubConfigDirectory()
@@ -461,15 +503,17 @@ namespace Conqueror::Installs
     {
         std::vector<std::string> out;
         std::error_code ec;
-        const fs::path dir = InstallRootOf(installDir) / "Modules";
-        if (fs::is_directory(dir, ec))
-            for (const auto& e : fs::directory_iterator(dir, ec))
-            {
-                const std::string name = e.path().filename().string();
-                if (e.is_directory(ec) && name.find(".partial") == std::string::npos && !name.empty() && name[0] != '.')
-                    out.push_back(name);
-            }
+        std::set<fs::path> dirs{ InstallRootOf(installDir) / "Modules", ModulesDir(installDir) };
+        for (const fs::path& dir : dirs)
+            if (fs::is_directory(dir, ec))
+                for (const auto& e : fs::directory_iterator(dir, ec))
+                {
+                    const std::string name = e.path().filename().string();
+                    if (e.is_directory(ec) && name.find(".partial") == std::string::npos && !name.empty() && name[0] != '.')
+                        out.push_back(name);
+                }
         std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
     }
 
@@ -520,7 +564,7 @@ namespace Conqueror::Installs
         std::vector<fs::path> bins;
         for (const std::string& id : InstalledModules(installDir))
         {
-            const fs::path dir = InstallRootOf(installDir) / "Modules" / id;
+            const fs::path dir = ModuleDir(installDir, id);
             if (fs::is_directory(dir / "bin", ec))
                 bins.push_back(dir / "bin");
             // Packaged toolchains: Modules/<id>/<tool>/bin (jdk/bin, dotnet, zig, rust/bin ...)
@@ -586,7 +630,7 @@ namespace Conqueror::Installs
         // player/android
         if (id == "android" || id == "meta-quest" || id == "android-xr")
             key = "android";
-        const fs::path dir = InstallRootOf(installDir) / "Modules" / id / "player" / key;
+        const fs::path dir = ModuleDir(installDir, id) / "player" / key;
         const bool windows = platform.rfind("Windows", 0) == 0;
         std::error_code ec;
         if (id == "web")
@@ -671,7 +715,8 @@ namespace Conqueror::Installs
         Requirement r;
         r.Id = id;
         std::error_code ec;
-        const fs::path modules = installDir.empty() ? fs::path() : InstallRootOf(installDir) / "Modules";
+        const bool modules = !installDir.empty();
+        auto module = [&](const char* name) { return ModuleDir(installDir, name); };
         auto found = [&](const std::string& detail) { r.Found = true; r.Detail = detail; };
 
         if (id == "jdk")
@@ -681,8 +726,8 @@ namespace Conqueror::Installs
             r.License = "OpenJDK: GPL-2.0 with Classpath Exception (may be redistributed)";
             r.HowTo = "Install a JDK 17 or newer (e.g. Eclipse Temurin) or set JAVA_HOME.";
             std::vector<fs::path> homes;
-            if (!modules.empty())
-                homes.push_back(modules / "java" / "jdk");
+            if (modules)
+                homes.push_back(module("java") / "jdk");
             if (!Env("JAVA_HOME").empty())
                 homes.emplace_back(Env("JAVA_HOME"));
             const std::string javac = PlatformModules::FindProgram("javac");
@@ -711,8 +756,8 @@ namespace Conqueror::Installs
             r.License = ".NET: MIT (may be redistributed)";
             r.HowTo = "Install the .NET 8 SDK from dot.net or set DOTNET_ROOT.";
             std::vector<fs::path> roots;
-            if (!modules.empty())
-                roots.push_back(modules / "csharp" / "dotnet");
+            if (modules)
+                roots.push_back(module("csharp") / "dotnet");
             if (!Env("DOTNET_ROOT").empty())
                 roots.emplace_back(Env("DOTNET_ROOT"));
             const std::string dotnet = PlatformModules::FindProgram("dotnet");
@@ -772,7 +817,7 @@ namespace Conqueror::Installs
             if (!r.Found && fs::exists("C:/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe", ec))
                 found("Visual Studio (vswhere)");
 #endif
-            if (!r.Found && !modules.empty() && fs::is_regular_file(modules / "zig" / "zig" / Exe("zig"), ec))
+            if (!r.Found && modules && fs::is_regular_file(module("zig") / "zig" / Exe("zig"), ec))
                 found("Zig module (zig " + std::string(cpp ? "c++" : "cc") + ")");
             if (!r.Found)
                 r.Detail = "No compiler found (CXX / CC, PATH)";
@@ -787,8 +832,8 @@ namespace Conqueror::Installs
             const fs::path cargoHome = Env("CARGO_HOME").empty() ? fs::path(Platform::GetUserHomeDirectory()) / ".cargo" : fs::path(Env("CARGO_HOME"));
             if (p.empty() && fs::is_regular_file(cargoHome / "bin" / Exe("rustc"), ec))
                 p = (cargoHome / "bin" / Exe("rustc")).string();
-            if (p.empty() && !modules.empty() && fs::is_regular_file(modules / "rust" / "bin" / Exe("rustc"), ec))
-                p = (modules / "rust" / "bin" / Exe("rustc")).string();
+            if (p.empty() && modules && fs::is_regular_file(module("rust") / "bin" / Exe("rustc"), ec))
+                p = (module("rust") / "bin" / Exe("rustc")).string();
             if (!p.empty())
                 found(p);
             else
@@ -801,8 +846,8 @@ namespace Conqueror::Installs
             r.License = "Zig: MIT (comes with the module)";
             r.HowTo = "The Zig module includes the compiler; or install Zig from ziglang.org.";
             std::string p;
-            if (!modules.empty() && fs::is_regular_file(modules / "zig" / "zig" / Exe("zig"), ec))
-                p = (modules / "zig" / "zig" / Exe("zig")).string();
+            if (modules && fs::is_regular_file(module("zig") / "zig" / Exe("zig"), ec))
+                p = (module("zig") / "zig" / Exe("zig")).string();
             if (p.empty())
                 p = PlatformModules::FindProgram("zig");
             if (!p.empty())
@@ -869,8 +914,8 @@ namespace Conqueror::Installs
             r.License = "OpenHarmony: Apache-2.0 (may be redistributed)";
             r.HowTo = "Download the OpenHarmony SDK (native) and set OHOS_SDK_NATIVE.";
             fs::path p = Env("OHOS_SDK_NATIVE");
-            if (p.empty() && !modules.empty())
-                p = modules / "harmonyos" / "sdk" / "native";
+            if (p.empty() && modules)
+                p = module("harmonyos") / "sdk" / "native";
             if (!p.empty() && fs::is_directory(p, ec))
                 found(p.string());
             else
@@ -1284,6 +1329,8 @@ namespace Conqueror::Installs
                 RemoveInsideRoot(staging);
                 fs::create_directories(staging, ec);
             }
+            // A new install has no conqueror-install.json yet and is always writable
+            const fs::path moduleRoot = req.AddToExisting ? ModulesDir(req.Target) : staging / "Modules";
             std::vector<std::string> newModules;
             for (size_t i = 0; i < req.Files.size(); ++i)
             {
@@ -1321,7 +1368,7 @@ namespace Conqueror::Installs
                 fs::path moduleTmp;
                 if (!f.ModuleId.empty())
                 {
-                    moduleTmp = staging / "Modules" / (f.ModuleId + ".partial");
+                    moduleTmp = moduleRoot / (f.ModuleId + ".partial");
                     RemoveInsideRoot(moduleTmp);
                     dest = moduleTmp;
                 }
@@ -1339,7 +1386,7 @@ namespace Conqueror::Installs
                 fs::remove(archive, ec);
                 if (!moduleTmp.empty())
                 {
-                    const fs::path final = staging / "Modules" / f.ModuleId;
+                    const fs::path final = moduleRoot / f.ModuleId;
                     RemoveInsideRoot(final);
                     fs::rename(moduleTmp, final, ec);
                     newModules.push_back(f.ModuleId);

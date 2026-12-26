@@ -50,6 +50,8 @@ namespace Conqueror
 
         // File / directory operations
         CQ_API bool CreateDirectory(const std::string& path);
+        // Writes and removes a small file: the access bits alone are wrong for read-only mounts and Windows' Program Files
+        CQ_API bool IsWritableDirectory(const std::string& path, bool create = false);
         CQ_API bool CreateDirectories(const std::string& path);
         CQ_API bool DeleteFile(const std::string& path);
         CQ_API bool DeleteDirectory(const std::string& path, bool recursive = false);

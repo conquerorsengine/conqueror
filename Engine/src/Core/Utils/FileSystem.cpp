@@ -144,6 +144,25 @@ namespace Conqueror
             return std::filesystem::create_directories(path);
         }
 
+        bool IsWritableDirectory(const std::string& path, bool create)
+        {
+            std::error_code ec;
+            const std::filesystem::path dir(path);
+            if (create)
+                std::filesystem::create_directories(dir, ec);
+            if (!std::filesystem::is_directory(dir, ec))
+                return false;
+            // A name of its own: the editor and the Launcher may ask at the same time
+            const auto probe = dir / (".cq_write_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            {
+                std::ofstream f(probe, std::ios::binary);
+                if (!f || !(f << "1"))
+                    return false;
+            }
+            std::filesystem::remove(probe, ec);
+            return true;
+        }
+
         bool DeleteFile(const std::string& path)
         {
             return std::filesystem::remove(path);
