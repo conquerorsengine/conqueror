@@ -842,6 +842,7 @@ extern "C"
     const char* glfwGetClipboardString(GLFWwindow*) { return s.Clipboard.c_str(); }
     void glfwSetClipboardString(GLFWwindow*, const char* text) { s.Clipboard = text ? text : ""; }
     void glfwFocusWindow(GLFWwindow*) {}
+    void glfwRestoreWindow(GLFWwindow*) {}
     void glfwShowWindow(GLFWwindow*) {}
     void glfwHideWindow(GLFWwindow*) {}   // a single fullscreen window: extra windows (the Window component) do not open on this platform
     void glfwSetWindowOpacity(GLFWwindow*, float) {}
