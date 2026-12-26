@@ -1,0 +1,41 @@
+#language GLSL
+// Liste 1 item 14: the nearest depth of every 16 x 16 block of the scene depth and the texels around it, in two steps (4 x 4 blocks first). The ray
+// marches (SSGI.cqsh, SSR.cqsh) look here first: a point in front of everything in its block hits nothing, and the large depth texture, of which every step
+// needs another place, is not read for it
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+layout(location = 0) out float Nearest;
+uniform sampler2D u_Source;   // the scene depth, then the first step's blocks
+uniform int u_Border = 1;     // the first step: 1 texel around the block too
+
+float Nearest4(vec2 at, vec2 texel)
+{
+    vec4 d = textureGather(u_Source, at * texel, 0);
+    return min(min(d.x, d.y), min(d.z, d.w));
+}
+
+void main()
+{
+    // Blocks of 2 x 2 texels; "at" is the corner the four share
+    vec2 texel = 1.0 / vec2(textureSize(u_Source, 0)), first = floor(gl_FragCoord.xy) * 4.0;
+    if (u_Border == 0)
+    {
+        Nearest = min(min(Nearest4(first + vec2(1.0, 1.0), texel), Nearest4(first + vec2(3.0, 1.0), texel)),
+                      min(Nearest4(first + vec2(1.0, 3.0), texel), Nearest4(first + vec2(3.0, 3.0), texel)));
+        return;
+    }
+    // Texels -1 .. 4 in both directions
+    float n = min(min(Nearest4(first, texel), Nearest4(first + vec2(2.0, 0.0), texel)), Nearest4(first + vec2(4.0, 0.0), texel));
+    n = min(n, min(min(Nearest4(first + vec2(0.0, 2.0), texel), Nearest4(first + vec2(2.0, 2.0), texel)), Nearest4(first + vec2(4.0, 2.0), texel)));
+    Nearest = min(n, min(min(Nearest4(first + vec2(0.0, 4.0), texel), Nearest4(first + vec2(2.0, 4.0), texel)), Nearest4(first + vec2(4.0, 4.0), texel)));
+}

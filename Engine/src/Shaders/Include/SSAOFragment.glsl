@@ -17,6 +17,11 @@ uniform int u_NoiseFrame = 0;   // 0: the sample rotation pattern is fixed on sc
 // a light floor). The 16-sample kernel is rotated around the normal and sampled 2-4 times: the noise drops at the source, and thin
 // occlusion (between the cubes) does not blur. 1 in the default and template settings (no change)
 uniform int u_Sets = 1;
+// The nearest depth of every 4x4 block of u_Depth and the texels around it (DepthTiles.cqsh): most samples have nothing in front of them, and their block says
+// so. Close to a surface the samples lie far apart on the screen (0.6 m around a floor 2 m away: hundreds of pixels) and nearly every one of them missed the
+// texture cache (looking at the floor, 1080p, RX 580: 2.59 ms, now 0.98)
+uniform sampler2D u_Tiles;
+uniform int u_HasTiles = 0;
 
 vec3 ViewPos(vec2 uv)
 {
@@ -73,6 +78,10 @@ void main()
     // not depend on the place on screen
     vec4 toZ = vec4(2.0 * u_InvProjection[2][2], u_InvProjection[3][2] - u_InvProjection[2][2], 2.0 * u_InvProjection[2][3], u_InvProjection[3][3] - u_InvProjection[2][3]);
     float toReach = 1.0 / radius;
+    vec2 depthSize = vec2(textureSize(u_Depth, 0));
+    // Only where the radius covers more than 60 pixels: in smaller ones the depth itself lies in the cache
+    bool nearSurface = u_HasTiles == 1 && 0.5 * u_Projection[1][1] * radius * depthSize.y > 60.0 * -p.z;
+    ivec2 lastTile = textureSize(u_Tiles, 0) - 1;
     // The nearest occluder that counts (the viewmodel rule below)
     float occluderLimit = -p.z >= 0.7 ? -0.7 : max(-0.7, p.z + 0.06);
 #ifdef CQ_SSAO_SINGLE
@@ -105,8 +114,20 @@ void main()
         // (on the screen: x and y within -w .. w)
         if (all(lessThanEqual(abs(clip.xy), vec2(abs(clip.z)))))
         {
-            float sceneDepth = SampleDepth(u_Depth, clip.xy * (0.5 / clip.z) + 0.5);
-            float sceneZ = (toZ.x * sceneDepth + toZ.y) / (toZ.z * sceneDepth + toZ.w);
+            vec2 at = clip.xy * (0.5 / clip.z) + 0.5;
+            // Is anything in the block 2 cm in front of the sample (the test below, a hair wider)?
+            bool possible = true;
+            if (nearSurface)
+            {
+                float blockDepth = texelFetch(u_Tiles, min(ivec2(at * depthSize * 0.25), lastTile), 0).r;
+                possible = (toZ.x * blockDepth + toZ.y) / (toZ.z * blockDepth + toZ.w) >= sampleZ + 0.0199;
+            }
+            float sceneZ = -1e30;
+            if (possible)
+            {
+                float sceneDepth = SampleDepth(u_Depth, at);
+                sceneZ = (toZ.x * sceneDepth + toZ.y) / (toZ.z * sceneDepth + toZ.w);
+            }
             // An occluder closer than 0.7 m to the camera (first-person hands, the gun) does not occlude a farther surface (like
             // Unreal's First Person primitives and the separate weapon pass in games): when aiming close to a wall a speckled dark
             // halo was drawn on the wall around the hand, and when the hand was pulled back a dark speckled trail stayed on the

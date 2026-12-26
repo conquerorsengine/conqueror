@@ -38,6 +38,8 @@ uniform float u_Frame = 0.0;
 uniform float u_Feedback = 0.9;
 uniform int u_HistoryValid = 0;
 uniform vec2 u_Texel;             // the source texture's texel size
+uniform sampler2D u_DepthTiles;   // the nearest depth of every u_TileSize x u_TileSize block of u_Depth (DepthTiles.cqsh)
+uniform int u_TileSize = 0;       // 0: no such map
 
 vec3 OctDecode(vec2 e)
 {
@@ -87,6 +89,8 @@ vec4 Trace()
     vec3 start = P + N * 0.03;
     vec4 startClip = u_Projection * vec4(start, 1.0);
     float firstStep = u_Radius / float(kSteps) * (0.5 + noise);
+    vec2 tiles = vec2(textureSize(u_Depth, 0)) / float(max(u_TileSize, 1));
+    ivec2 lastTile = textureSize(u_DepthTiles, 0) - 1;
     for (int r = 0; r < rays; ++r)
     {
         // Cosine-weighted direction (rotates per pixel and per frame)
@@ -116,6 +120,9 @@ vec4 Trace()
                 break;
             vec4 clip = startClip + dirClip * along;
             vec3 place = clip.xyz * (0.5 / clip.w) + 0.5;   // on screen, z: the ray's own depth
+            // In front of everything in its block of the screen: the same answer as from the depth itself, from a map that stays in the texture cache
+            if (u_TileSize > 0 && place.z <= texelFetch(u_DepthTiles, min(ivec2(place.xy * tiles), lastTile), 0).r)
+                continue;
             float sd = textureLod(u_Depth, place.xy, 0.0).r;
             // Most steps are in front of the scene: the depths themselves tell
             if (sd >= place.z || sd >= 1.0)

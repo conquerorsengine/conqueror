@@ -222,6 +222,7 @@ namespace Conqueror
         LoadShader("MotionBlur", "Engine/src/Shaders/PostProcess/MotionBlur.cqsh");
         LoadShader("AutoExposure", "Engine/src/Shaders/PostProcess/AutoExposure.cqsh");
         LoadShader("SSGI", "Engine/src/Shaders/PostProcess/SSGI.cqsh");
+        LoadShader("DepthTiles", "Engine/src/Shaders/PostProcess/DepthTiles.cqsh");
         LoadShader("SSGIFilter", "Engine/src/Shaders/PostProcess/SSGIFilter.cqsh");
 
         s_Default = new PostProcessStack();
@@ -2396,7 +2397,13 @@ namespace Conqueror
         glViewport(0, 0, aoSource.Width, aoSource.Height);
         if (!traced)
         {
+            const uint32_t tiles = RunDepthTiles(GetSceneDepthTexture());
+            glBindFramebuffer(GL_FRAMEBUFFER, aoSource.Framebuffer);
+            glViewport(0, 0, aoSource.Width, aoSource.Height);
             ssao->Bind();
+            ssao->SetInt("u_Tiles", 1);
+            ssao->SetInt("u_HasTiles", tiles ? 1 : 0);
+            BindTexture(1, tiles ? m_DepthTiles[0].Texture : 0);
             ssao->SetInt("u_Depth", 0);
             ssao->SetMat4("u_Projection", camera.Projection);
             ssao->SetMat4("u_InvProjection", glm::inverse(camera.Projection));
@@ -2413,6 +2420,7 @@ namespace Conqueror
             ssao->SetInt("u_NoiseFrame", (m_AOView && m_JitterActive) ? (int)(m_FrameIndex % 64u) : 0);
             ssao->SetInt("u_Sets", aoSets);
             BindTexture(0, GetSceneDepthTexture());
+            CQ_PROFILE_GPU("SSAO Samples");
             PostProcess::DrawFullscreenQuad();
         }
 
@@ -4627,6 +4635,7 @@ namespace Conqueror
         glDisable(GL_CULL_FACE);
 
         m_AOValid = false;
+        m_DepthTilesOf = 0;
         const QualityPreset& quality = QualitySettings::GetPreset();
         if ((settings.Enabled || m_AOView) && settings.AmbientOcclusion && quality.EnableSSAO)
             RunSSAO(settings, camera, time);

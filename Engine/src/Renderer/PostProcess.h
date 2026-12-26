@@ -116,6 +116,12 @@ namespace Conqueror
         // r.CloudDome: volumetric clouds accumulate in a dome in direction space (360; 0: the old
         // screen-space path)
         static void SetCloudDome(bool on);
+        // r.RayDepthTiles: the SSGI and SSR rays look at the nearest depth of each block of the screen first (DepthTiles.cqsh; the same picture, 0 for comparison)
+        static bool GetRayDepthTiles() { return s_RayDepthTiles; }
+        static void SetRayDepthTiles(bool enabled) { s_RayDepthTiles = enabled; }
+        // r.TAAUPlain: the pixels of TAA + an upscaler that need only a small part of the resolve get a small program (TAAUPlain.cqsh; the same picture, 0 for comparison)
+        static bool GetTAAUPlain() { return s_TAAUPlain; }
+        static void SetTAAUPlain(bool enabled) { s_TAAUPlain = enabled; }
         static bool GetCloudDome();
         // 291: if an object was deleted / hidden in the editor while the camera was still and what is behind it opened (objectsVanished,
         // Renderer3D::HasVanishedObjects), the rest of the jitter cycle to draw in the same frame: the opened area was made of a single jittered
@@ -597,6 +603,13 @@ namespace Conqueror
         bool m_HasIndirect = false;
         bool m_IndirectClearPending = false;
         RenderTarget m_GI, m_GITemp, m_GIHistory[2];
+        static inline bool s_RayDepthTiles = true;
+        static inline bool s_TAAUPlain = true;
+        static constexpr int kDepthTileSize = 16;
+        RenderTarget m_DepthTiles[2];   // the nearest depth of every 4 x 4 and 16 x 16 block (DepthTiles.cqsh, the first look of the SSGI and SSR rays)
+        bool m_DepthTilesUsable = true;
+        uint32_t m_DepthTilesOf = 0;    // the depth they were made from in this drawing (SSAO and the rays share them), 0: none yet
+        uint32_t RunDepthTiles(uint32_t depth);
         int m_GIHistoryIndex = 0;
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)

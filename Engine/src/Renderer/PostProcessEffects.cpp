@@ -98,6 +98,7 @@ namespace Conqueror
         // 3D texture: the same path on the GL translation layers (Vulkan / D3D11 / D3D12), GLES and Metal. Generated on the
         // GPU at first use.
         uint32_t s_CloudNoise = 0;
+        uint32_t s_CloudShape = 0;          // its first channel for two neighbouring layers in one texel (the march reads that one most)
         bool s_CloudDomeEnabled = true;     // r.CloudDome
 
         uint32_t CloudNoiseTexture()
@@ -108,13 +109,16 @@ namespace Conqueror
             if (!Valid(shader))
                 return 0;
             const int size = 64, atlas = 8 * (size + 2);
-            glGenTextures(1, &s_CloudNoise);
-            glBindTexture(GL_TEXTURE_2D, s_CloudNoise);
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, atlas, atlas);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            for (auto [texture, format] : { std::pair{ &s_CloudNoise, GL_RGBA8 }, std::pair{ &s_CloudShape, GL_RG8 } })
+            {
+                glGenTextures(1, texture);
+                glBindTexture(GL_TEXTURE_2D, *texture);
+                glTexStorage2D(GL_TEXTURE_2D, 1, format, atlas, atlas);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
 
             GLint prevFBO = 0, prevViewport[4];
             glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFBO);
@@ -125,7 +129,15 @@ namespace Conqueror
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_CloudNoise, 0);
             glViewport(0, 0, atlas, atlas);
             shader->Bind();
+            shader->SetInt("u_Noise", 0);
+            shader->SetInt("u_Pairs", 0);
+            BindTexture(0, 0);
             PostProcess::DrawFullscreenQuad();
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_CloudShape, 0);
+            shader->SetInt("u_Pairs", 1);
+            BindTexture(0, s_CloudNoise);
+            PostProcess::DrawFullscreenQuad();
+            BindTexture(0, 0);
             glDeleteFramebuffers(1, &fbo);
             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFBO);
             glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
@@ -164,7 +176,7 @@ namespace Conqueror
         ReleaseCloudDome(m_CloudDome);
         m_CloudDomeValid = false;
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
-                          &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
+                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
                           &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
@@ -216,6 +228,47 @@ namespace Conqueror
 
     // ------------------------------------------------------------------ SSR + clouds + volumetric fog -> HDR
 
+    // The nearest depth of every kDepthTileSize x kDepthTileSize block of the scene depth (DepthTiles.cqsh), once per drawing. 0: not available
+    uint32_t PostProcessStack::RunDepthTiles(uint32_t depth)
+    {
+        auto shader = PostProcess::GetShader("DepthTiles");
+        if (!s_RayDepthTiles || !depth || !Valid(shader))
+            return 0;
+        if (m_DepthTilesOf == depth)
+            return m_DepthTiles[1].Texture;
+        CQ_PROFILE_GPU("Depth Tiles");
+        const uint32_t w = (m_Width + 3) / 4, h = (m_Height + 3) / 4;
+        if (m_DepthTiles[0].Width != w || m_DepthTiles[0].Height != h || !m_DepthTiles[0].Texture)
+        {
+            m_DepthTilesUsable = true;
+            for (int step = 0; step < 2; ++step)
+            {
+                EnsureTarget(m_DepthTiles[step], step ? (w + 3) / 4 : w, step ? (h + 3) / 4 : h, GL_R32F);
+                // Without filtering: a phone may not be able to filter 32-bit floats (the texture would read as 0), nor to draw into them
+                BindTexture(0, m_DepthTiles[step].Texture);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glBindFramebuffer(GL_FRAMEBUFFER, m_DepthTiles[step].Framebuffer);
+                m_DepthTilesUsable = m_DepthTilesUsable && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            }
+        }
+        if (!m_DepthTilesUsable)
+            return 0;
+        shader->Bind();
+        shader->SetInt("u_Source", 0);
+        for (int step = 0; step < 2; ++step)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_DepthTiles[step].Framebuffer);
+            glViewport(0, 0, (GLsizei)m_DepthTiles[step].Width, (GLsizei)m_DepthTiles[step].Height);
+            shader->SetInt("u_Border", step == 0 ? 1 : 0);
+            BindTexture(0, step == 0 ? depth : m_DepthTiles[0].Texture);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
+        m_DepthTilesOf = depth;
+        return m_DepthTiles[1].Texture;
+    }
+
     void PostProcessStack::RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time)
     {
         const bool ssr = settings.ScreenSpaceReflections && !camera.Orthographic && GetSceneNormalTexture() != 0;
@@ -252,6 +305,8 @@ namespace Conqueror
         // while the camera is still: the image is the same frame to frame
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         const bool fixedNoise = !m_JitterActive && cameraStill;
+        // The first look of both ray marches (drawn into its own target: before the passes set theirs)
+        const uint32_t depthTiles = gi || (ssr && !settings.RayTracedReflections) ? RunDepthTiles(depth) : 0;
         if (gi)
         {
             auto shader = PostProcess::GetShader("SSGI");
@@ -265,6 +320,9 @@ namespace Conqueror
                 const glm::vec2 texel(1.0f / (float)halfW, 1.0f / (float)halfH);
                 shader->Bind();
                 shader->SetInt("u_Scene", 0);
+                shader->SetInt("u_DepthTiles", 6);
+                shader->SetInt("u_TileSize", depthTiles ? kDepthTileSize : 0);
+                BindTexture(6, depthTiles);
                 shader->SetInt("u_Depth", 1);
                 shader->SetInt("u_GNormal", 2);
                 shader->SetInt("u_Source", 3);
@@ -288,7 +346,10 @@ namespace Conqueror
                 // 1) Trace
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
                 shader->SetInt("u_Mode", 0);
-                PostProcess::DrawFullscreenQuad();
+                {
+                    CQ_PROFILE_GPU("SSGI Trace");
+                    PostProcess::DrawFullscreenQuad();
+                }
                 // 2) Temporal accumulation (with the previous frames)
                 const int next = 1 - m_GIHistoryIndex;
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GIHistory[next].Framebuffer);
@@ -296,7 +357,10 @@ namespace Conqueror
                 shader->SetInt("u_HistoryValid", (m_GIHistoryValid && m_HasPrevViewProj) ? 1 : 0);
                 BindTexture(3, m_GITemp.Texture);
                 BindTexture(4, m_GIHistory[m_GIHistoryIndex].Texture);
-                PostProcess::DrawFullscreenQuad();
+                {
+                    CQ_PROFILE_GPU("SSGI Accumulate");
+                    PostProcess::DrawFullscreenQuad();
+                }
                 // In a debug view (wireframe) this frame's accumulation is only shown, the history stays at the last lit frame
                 // (275)
                 if (!m_HoldTemporalHistory)
@@ -305,6 +369,7 @@ namespace Conqueror
                     m_GIHistoryValid = true;
                 }
                 // 3) Spatial filter (Liste 4 item 2: in groups of pixels that share their reads where compute shaders run)
+                CQ_PROFILE_GPU("SSGI Filter");
                 auto filter = PostProcess::GetShader("SSGIFilter");
                 if (Valid(filter))
                 {
@@ -352,6 +417,9 @@ namespace Conqueror
                 shader->SetInt("u_Source", 3);
                 shader->SetInt("u_History", 4);
                 shader->SetInt("u_HitDistance", 5);
+                shader->SetInt("u_DepthTiles", 6);
+                shader->SetInt("u_TileSize", depthTiles ? kDepthTileSize : 0);
+                BindTexture(6, depthTiles);
                 shader->SetFloat3("u_CameraPos", camera.Position);
                 shader->SetMat4("u_Projection", projection);
                 shader->SetMat4("u_InvProjection", glm::inverse(projection));
@@ -510,6 +578,7 @@ namespace Conqueror
                 EnsureTarget(m_CloudDomeUpdate, kDomeW / 4, kDomeH / 4, GL_RGBA16F);
                 shader->Bind();
                 shader->SetInt("u_Noise", 0);
+                shader->SetInt("u_Shape", 3);
                 shader->SetInt("u_Dome", 1);
                 shader->SetInt("u_Update", 2);
                 shader->SetFloat("u_Coverage", std::clamp(settings.CloudCoverage, 0.0f, 1.0f));
@@ -528,6 +597,7 @@ namespace Conqueror
                 shader->SetFloat("u_WeightVisible", 0.25f);
                 shader->SetFloat("u_WeightHidden", m_CloudDomeHiddenFresh > 0 ? 1.0f : 0.25f);
                 shader->SetFloat("u_CamHeight", m_CloudDomeHeight);
+                BindTexture(3, s_CloudShape);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, noise);
                 BindTexture(1, 0);
@@ -550,10 +620,16 @@ namespace Conqueror
                 {
                     shader->SetInt("u_Restart", restart ? 1 : 0);
                     BindTexture(1, m_CloudDome.Texture);
-                    pass(1, m_CloudDomeUpdate);
+                    {
+                        CQ_PROFILE_GPU("Clouds March");
+                        pass(1, m_CloudDomeUpdate);
+                    }
                     BindTexture(1, 0);
                     BindTexture(2, m_CloudDomeUpdate.Texture);
-                    pass(2, m_CloudDome);
+                    {
+                        CQ_PROFILE_GPU("Clouds Dome Write");
+                        pass(2, m_CloudDome);
+                    }
                     BindTexture(2, 0);
                 }
                 glActiveTexture(GL_TEXTURE0);
@@ -583,6 +659,7 @@ namespace Conqueror
                     m_CloudWind = glm::mod(m_CloudWind, glm::vec2(9000.0f * 64.0f));
                 screen->Bind();
                 screen->SetInt("u_Noise", 0);
+                screen->SetInt("u_Shape", 3);
                 screen->SetInt("u_Depth", 1);
                 screen->SetMat4("u_InvViewProj", invViewProj);
                 screen->SetFloat3("u_CameraPos", camera.Position);
@@ -594,6 +671,7 @@ namespace Conqueror
                 screen->SetFloat2("u_Wind", m_CloudWind);
                 screen->SetFloat3("u_CloudColor", settings.CloudColor);
                 screen->SetFloat("u_Time", time);
+                BindTexture(3, s_CloudShape);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, noise);
                 BindTexture(1, depth);

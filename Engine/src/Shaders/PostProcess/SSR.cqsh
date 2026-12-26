@@ -25,6 +25,8 @@ in vec2 v_UV;
 uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;
 uniform sampler2D u_GNormal;        // xy octahedral world normal, z roughness, w 2 + metallic (valid)
+uniform sampler2D u_DepthTiles;     // the nearest depth of every u_TileSize x u_TileSize block of u_Depth (DepthTiles.cqsh)
+uniform int u_TileSize = 0;         // 0: no such map
 uniform mat4 u_Projection;
 uniform mat4 u_InvProjection;
 uniform mat4 u_View;
@@ -96,6 +98,8 @@ vec4 Trace(out float hitDistance)
     vec3 hitPos = origin;
     vec2 hitUV = vec2(-1.0);
     bool hit = false;
+    vec2 tiles = vec2(textureSize(u_Depth, 0)) / float(max(u_TileSize, 1));
+    ivec2 lastTile = textureSize(u_DepthTiles, 0) - 1;
     for (int i = 0; i < kSteps; ++i)
     {
         travelled += stepLen;
@@ -105,7 +109,9 @@ vec4 Trace(out float hitDistance)
         vec2 uv = Project(pos);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
             break;
-        float sd = textureLod(u_Depth, uv, 0.0).r;
+        // In front of everything in its block of the screen: no hit here, the same answer as from the depth itself
+        bool clear = u_TileSize > 0 && ViewPosition(uv, texelFetch(u_DepthTiles, min(ivec2(uv * tiles), lastTile), 0).r).z <= pos.z;
+        float sd = clear ? 1.0 : textureLod(u_Depth, uv, 0.0).r;
         if (sd < 1.0)
         {
             float sceneZ = ViewPosition(uv, sd).z;

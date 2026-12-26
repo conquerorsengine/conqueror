@@ -64,6 +64,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
+| `r.RayDepthTiles` | `1` | The rays of screen-space GI and reflections and the samples of the ambient occlusion look at the nearest depth of their block of the screen first and read the full depth only where something can be in the way (on by default): the same picture in less time; 0 for comparison |
 | `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |
 | `r.RTAO` | `0` | Ray traced ambient occlusion (scene BVH instead of the depth buffer) on/off |
 | `r.RTGI` | `0` | Ray traced global illumination (Lumen-style probes traced against the scene) on/off |

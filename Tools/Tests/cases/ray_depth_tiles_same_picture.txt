@@ -1,0 +1,57 @@
+# template: fps
+# matrix: TILES=0 1
+# Liste 1 item 14: the rays of screen-space GI and reflections look at the nearest depth of each 16 x 16 block first (r.RayDepthTiles, DepthTiles.cqsh;
+# no AA, 1080p, RX 580: SSGI 2.35 -> 0.98 ms). The answer is the same as from the full depth: two editors, one without and one with it, must show four
+# views identical in every pixel (edit mode, nothing moves; no clouds, no auto exposure: those change by themselves). "off" has neither GI nor
+# reflections: every view really shows some
+# check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=440,230,1520,770 full0_0=full1_0 full0_1=full1_1 full0_2=full1_2 full0_3=full1_3 full1_0!=off1_0 full1_1!=off1_1 full1_2!=off1_2 full1_3!=off1_3
+timeout 300
+fixed_step 60
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+random_seed 7
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+render_setting Post.SSRMaxRoughness 1
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+cvar r.RayDepthTiles {matrix}
+render_setting Post.ScreenSpaceReflections 1
+cvar r.SSGI 1
+camera 0 3 5 0 1 -20
+wait 90
+screenshot_frames {work}/full{matrix}_0 1
+wait 3
+camera 6 1 -20 0 1 -30
+wait 90
+screenshot_frames {work}/full{matrix}_1 1
+wait 3
+camera 8 2 -5 -6 1 -22
+wait 90
+screenshot_frames {work}/full{matrix}_2 1
+wait 3
+camera 20 9 10 0 0 -25
+wait 90
+screenshot_frames {work}/full{matrix}_3 1
+wait 3
+render_setting Post.ScreenSpaceReflections 0
+cvar r.SSGI 0
+camera 0 3 5 0 1 -20
+wait 20
+screenshot_frames {work}/off{matrix}_0 1
+wait 3
+camera 6 1 -20 0 1 -30
+wait 20
+screenshot_frames {work}/off{matrix}_1 1
+wait 3
+camera 8 2 -5 -6 1 -22
+wait 20
+screenshot_frames {work}/off{matrix}_2 1
+wait 3
+camera 20 9 10 0 0 -25
+wait 20
+screenshot_frames {work}/off{matrix}_3 1
+wait 3
+quit
