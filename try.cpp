@@ -44,7 +44,7 @@ int main(int argc, char** argv)
                         const int code = Run(cmd, log);
                         const bool ok = code == 0 && fs::exists(lib, ec);
                         std::printf("%s %-10ls %-8s %-3s %s %s code %d\n", ok ? "OK  " : "FAIL", folder, cc, c ? "C" : "C++", fixed == 2 ? "new+utf8" : fixed ? "new     " : "old     ", debug ? "debug" : "release", code);
-                        if (!ok) { std::printf("     %s\n", log.substr(0, 500).c_str()); bad += fixed == 2; }
+                        if (!ok) { std::printf("     %s\n", log.substr(0, 500).c_str()); bad += fixed > 0; }
                     }
     std::printf("%d of the new commands failed\n", bad);
     return bad ? 1 : 0;
