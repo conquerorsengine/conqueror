@@ -3012,7 +3012,9 @@ namespace Conqueror
         // Opaque objects in the queue one after another with the same material: its ~45 values and 6 textures are already in the program and nothing
         // between two draws of the queue changes them. (A graph material has values that change with time: always sent)
         const bool sameMaterial = fromQueue && !material->MaterialShader && s_QueuedMaterial == material.get() && s_QueuedShader == shader.get();
-        if (!sameMaterial)
+        if (sameMaterial)
+            PassSplit::MaterialBound(shader->GetRendererID(), true);
+        else
         {
             material->Bind(shader);
             if (material->MaterialShader)

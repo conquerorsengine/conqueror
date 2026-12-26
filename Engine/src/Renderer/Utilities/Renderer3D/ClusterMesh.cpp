@@ -492,12 +492,18 @@ namespace Conqueror
             s_Offsets.push_back((const void*)(uintptr_t)(c.IndexOffset * sizeof(uint32_t)));
             triangles += c.IndexCount / 3;
         }
-        PassSplit::BeforeDraw();
-        if (glMultiDrawElements)
-            glMultiDrawElements(GL_TRIANGLES, s_Counts.data(), GL_UNSIGNED_INT, s_Offsets.data(), (GLsizei)s_Counts.size());
-        else
-            for (size_t i = 0; i < s_Counts.size(); ++i)
-                glDrawElements(GL_TRIANGLES, s_Counts[i], GL_UNSIGNED_INT, s_Offsets[i]);
+        // In parts that fit into one batch of the driver (PassSplit)
+        constexpr size_t kPart = 512;
+        for (size_t first = 0; first < s_Counts.size(); first += kPart)
+        {
+            const size_t count = std::min(kPart, s_Counts.size() - first);
+            PassSplit::BeforeDraw(nullptr, (int)count);
+            if (glMultiDrawElements)
+                glMultiDrawElements(GL_TRIANGLES, s_Counts.data() + first, GL_UNSIGNED_INT, s_Offsets.data() + first, (GLsizei)count);
+            else
+                for (size_t i = first; i < first + count; ++i)
+                    glDrawElements(GL_TRIANGLES, s_Counts[i], GL_UNSIGNED_INT, s_Offsets[i]);
+        }
         return triangles;
     }
 }
