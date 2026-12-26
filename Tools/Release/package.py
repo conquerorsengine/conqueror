@@ -108,12 +108,14 @@ def main():
         path = os.path.join(args.out, name)
         info = json.dumps({"version": version, "commit": args.commit, "channel": args.channel}, indent=1).encode()
         with tarfile.open(path, "w:gz", compresslevel=9, format=tarfile.GNU_FORMAT) as tar:
-            # Layout: bin/ (editor, Hub, player; RUNPATH $ORIGIN/../lib) + lib/ (shared libraries)
+            # Layout: bin/ (editor, Hub, player; RUNPATH $ORIGIN/../lib) + lib/ (shared libraries; on macOS also Python)
             size = add_tree(tar, args.bin, "bin")
             if args.lib and os.path.isdir(args.lib):
                 for lib in sorted(os.listdir(args.lib)):
                     p = os.path.join(args.lib, lib)
                     if (".so" in lib or lib.endswith(".dylib")) and not SKIP_FILES.search(lib) and (os.path.isfile(p) or os.path.islink(p)):
+                        size += add_tree(tar, p, os.path.join("lib", lib))
+                    elif re.fullmatch(r"python3\.\d+", lib):     # macOS: the standard library of the Python that comes with the editor
                         size += add_tree(tar, p, os.path.join("lib", lib))
             # Packagers (Build looks for the scripts upward from the editor's folder): Tools/<platform>
             for tool in ("Android", "Web", "iOS", "HarmonyOS", "Linux", "Windows", "macOS", "QNX", "Hurd", "FFmpeg"):

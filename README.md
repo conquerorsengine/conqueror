@@ -103,7 +103,7 @@ Debugging: `CQ_VK_VALIDATION=1` enables the Vulkan validation layer, `CQ_VK_DEVI
 |----------|--------|
 | Linux (x86-64) | primary platform; full automated test suite passes on OpenGL and on Vulkan (with validation layers) |
 | Windows (x64) | builds with MSVC or MinGW (clang/gcc); the cross-compiled build was tested under Wine on OpenGL, Vulkan, Direct3D 11 and Direct3D 12 |
-| macOS | editor, player and hub build on Apple Silicon in CI (Xcode); the CI opens a 3D template in the editor with the Metal backend and checks the image; not tested on a physical Mac here |
+| macOS | editor, player and hub build for Apple Silicon and Intel in CI (Xcode); the CI starts the app from the disk image, opens a 3D template in the editor with the Metal backend and checks the image; not tested on a physical Mac here |
 | iOS / iPadOS | player app (UIKit, Metal) built on a Mac with Xcode, from Build Settings or `Tools/iOS/package_ios.py`; in CI the editor builds a 3D template for the iOS Simulator and the app runs and renders there; device builds compile and are signed with the team's certificate (not tested on a device) |
 | Web | WebAssembly player (WebGL 2 or WebGPU) built with Emscripten; tested in headless Chromium |
 | Android 8.0+ (arm64-v8a, x86_64) | player only (NativeActivity, OpenGL ES 3); APKs built from the editor or `Tools/Android/package_apk.py`; tested on the Android 15 emulator |

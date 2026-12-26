@@ -226,6 +226,11 @@ int main(int argc, char** argv)
     {
         std::filesystem::current_path(exeDir);
     }
+#ifdef __APPLE__
+    // Conqueror's Engine.app: the Launcher itself is in Contents/MacOS, the engine's files (bin/, lib/, Tools/) are resources of the bundle
+    if (std::error_code ec; std::filesystem::is_directory("../Resources/engine/bin", ec))
+        std::filesystem::current_path("../Resources/engine/bin", ec);
+#endif
 
     // Its own log file: the editor the Launcher starts opens Conqueror.log while the Launcher still holds it; on Windows the open file cannot be
     // renamed, so the rotation lost Conqueror.1.log and cut the Launcher's log (the editor's start-up lines were gone from the user's logs)

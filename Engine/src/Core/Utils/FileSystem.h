@@ -50,6 +50,9 @@ namespace Conqueror
 
         // File / directory operations
         CQ_API bool CreateDirectory(const std::string& path);
+        // macOS: a path inside a signed .app (always false elsewhere). Files written into it break its signature and an update replaces it:
+        // logs, modules, the shader cache and settings go to the user's own folders, as with an AppImage
+        CQ_API bool InsideAppBundle(const std::string& path);
         // Writes and removes a small file: the access bits alone are wrong for read-only mounts and Windows' Program Files
         CQ_API bool IsWritableDirectory(const std::string& path, bool create = false);
         CQ_API bool CreateDirectories(const std::string& path);

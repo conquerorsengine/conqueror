@@ -1,0 +1,18 @@
+# template: basic3d
+# A project with a Python script becomes a game for this PC (macOS: libpython and the standard library go into its lib/ folder). Started with
+# CQ_GAME_PROBE=<file>, the game writes that file from the script: the CI does so on a Mac without any other Python
+timeout 700
+wait_until 60000 layout_settled
+content_drop "{dir}/assets/languages/GameProbe.py"
+wait 10
+entity create Holder 0 0 0
+script add Holder Assets/GameProbe.py
+wait 5
+save_scene
+save_project
+build output Builds/RegressionPython
+build platform host
+build start
+wait_until 600000 build expect_done
+build expect_success
+quit
