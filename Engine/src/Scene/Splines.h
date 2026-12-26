@@ -66,7 +66,7 @@ namespace Conqueror
         float UVLength = 4.0f;           // every how many metres along the curve the texture repeats (rounded to an integer on a closed curve)
         bool SwapUV = false;             // u = along the curve, v = the cross section (horizontal textures like barrier signs)
         // Runtime
-        size_t BuiltHash = 0;
+        uint64_t BuiltHash = 0;
     };
 
     // Spline Mesh (Unreal Spline Mesh Component): a mesh bends along the curve. Source: the Source Model or the Mesh Renderer's
@@ -84,7 +84,7 @@ namespace Conqueror
         bool Tile = false;
         glm::vec2 Scale{ 1.0f, 1.0f };   // cross-section scale (right, up)
         // Runtime
-        size_t BuiltHash = 0;
+        uint64_t BuiltHash = 0;
     };
 
     struct SplineInstantiateComponent

@@ -8,6 +8,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "PostProcess.h"
 #include "ExactDepth.h"
+#include "BoxMerge.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Logging/Log.h"
@@ -1321,8 +1322,7 @@ namespace Conqueror
             MergeShadowBoxes(s_HoldShadowBoxes, 32);
             hold->SetInt("u_ShadowBoxCount", (int)(s_HoldShadowBoxes.size() / 2));
             hold->SetFloat3("u_TowardSun", towardSun);
-            for (size_t i = 0; i < s_HoldShadowBoxes.size(); ++i)
-                hold->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_HoldShadowBoxes[i]);
+            hold->SetFloat4Array("u_ShadowBoxes", s_HoldShadowBoxes.data(), (uint32_t)s_HoldShadowBoxes.size());
             hold->SetMat4("u_InvViewProj", m_FinalInvViewProj);
         }
         hold->SetInt("u_Hold", (still && m_FSR2HoldStillFrames > 20 && m_FSR2HoldValid && !reset && !lightingChanged) ? 1 : 0);
@@ -2019,43 +2019,20 @@ namespace Conqueror
         {
             if (minMax.size() <= maxBoxes * 2)
                 return;
-            struct Box { glm::vec3 Lo, Hi; };
-            std::vector<Box> boxes;
+            static BoxMerge s_Boxes;
+            s_Boxes.Clear();
             for (size_t i = 0; i + 1 < minMax.size(); i += 2)
-                boxes.push_back({ glm::vec3(minMax[i]), glm::vec3(minMax[i + 1]) });
-            auto volume = [](const glm::vec3& lo, const glm::vec3& hi) {
-                const glm::vec3 d = glm::max(hi - lo, glm::vec3(0.05f));
-                return d.x * d.y * d.z;
-            };
-            while (boxes.size() > maxBoxes)
+                s_Boxes.Add(glm::vec3(minMax[i]), glm::vec3(minMax[i + 1]));
+            while (s_Boxes.Count() > maxBoxes)
             {
-                size_t bestA = 0, bestB = 1;
-                float bestCost = std::numeric_limits<float>::max();
-                for (size_t a = 0; a < boxes.size(); ++a)
-                {
-                    const float va = volume(boxes[a].Lo, boxes[a].Hi);
-                    for (size_t b = a + 1; b < boxes.size(); ++b)
-                    {
-                        const float cost = volume(glm::min(boxes[a].Lo, boxes[b].Lo), glm::max(boxes[a].Hi, boxes[b].Hi))
-                                         - va - volume(boxes[b].Lo, boxes[b].Hi);
-                        if (cost < bestCost)
-                        {
-                            bestCost = cost;
-                            bestA = a;
-                            bestB = b;
-                        }
-                    }
-                }
-                boxes[bestA].Lo = glm::min(boxes[bestA].Lo, boxes[bestB].Lo);
-                boxes[bestA].Hi = glm::max(boxes[bestA].Hi, boxes[bestB].Hi);
-                boxes[bestB] = boxes.back();
-                boxes.pop_back();
+                const auto [a, b] = s_Boxes.Cheapest();
+                s_Boxes.Join(a, b, false);
             }
             minMax.clear();
-            for (const Box& b : boxes)
+            for (size_t i = 0; i < s_Boxes.Count(); ++i)
             {
-                minMax.push_back(glm::vec4(b.Lo, 0.0f));
-                minMax.push_back(glm::vec4(b.Hi, 0.0f));
+                minMax.push_back(glm::vec4(s_Boxes.Lo(i), 0.0f));
+                minMax.push_back(glm::vec4(s_Boxes.Hi(i), 0.0f));
             }
         }
 
@@ -2530,8 +2507,7 @@ namespace Conqueror
                 s_AOBoxes[kMaxAOBoxes * 2 - 1] = hi;
             }
             blur->SetInt("u_MovingBoxCount", (int)(s_AOBoxes.size() / 2));
-            for (size_t i = 0; i < s_AOBoxes.size(); ++i)
-                blur->SetFloat4("u_MovingBoxes[" + std::to_string(i) + "]", s_AOBoxes[i]);
+            blur->SetFloat4Array("u_MovingBoxes", s_AOBoxes.data(), (uint32_t)s_AOBoxes.size());
             if (!s_AOBoxes.empty())
             {
                 blur->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
@@ -3294,8 +3270,7 @@ namespace Conqueror
                     s_StabRects.resize(kMaxRects);
                 }
                 stab->SetInt("u_MovingCount", (int)s_StabRects.size());
-                for (size_t i = 0; i < s_StabRects.size(); ++i)
-                    stab->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_StabRects[i]);
+                stab->SetFloat4Array("u_MovingRects", s_StabRects.data(), (uint32_t)s_StabRects.size());
             }
             // The shadow volumes of moving objects (world boxes + the sun direction): the shadow slides over a static surface,
             // and the layer turns itself off there (otherwise the shadow's edge became speckled and blotched)
@@ -3307,8 +3282,7 @@ namespace Conqueror
                 MergeShadowBoxes(s_StabShadowBoxes, 32);
                 stab->SetInt("u_ShadowBoxCount", (int)(s_StabShadowBoxes.size() / 2));
                 stab->SetFloat3("u_TowardSun", towardSun);
-                for (size_t i = 0; i < s_StabShadowBoxes.size(); ++i)
-                    stab->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_StabShadowBoxes[i]);
+                stab->SetFloat4Array("u_ShadowBoxes", s_StabShadowBoxes.data(), (uint32_t)s_StabShadowBoxes.size());
             }
             BindTexture(0, cur);
             BindTexture(1, prevOut.Texture);
@@ -3558,8 +3532,7 @@ namespace Conqueror
                     fsrReactivePass->SetMat4("u_InvViewProj", m_FinalInvViewProj);
                     fsrReactivePass->SetInt("u_ShadowBoxCount", shadowReactive ? (int)(s_FSRShadowBoxes.size() / 2) : 0);
                     fsrReactivePass->SetFloat3("u_TowardSun", towardSun);
-                    for (size_t i = 0; i < s_FSRShadowBoxes.size(); ++i)
-                        fsrReactivePass->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_FSRShadowBoxes[i]);
+                    fsrReactivePass->SetFloat4Array("u_ShadowBoxes", s_FSRShadowBoxes.data(), (uint32_t)s_FSRShadowBoxes.size());
                     BindTexture(0, GetSceneDepthTexture());
                     BindTexture(1, fsrReactiveUsed ? fsrReactiveMask : 0);
                     BindTexture(2, shadowMask);
@@ -4111,8 +4084,7 @@ namespace Conqueror
                     maskShader->SetFloat2("u_InTexel", invSize);
                     maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
                     maskShader->SetFloat3("u_TowardSun", towardSun);
-                    for (size_t i = 0; i < s_TAAUShadowBoxes.size(); ++i)
-                        maskShader->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_TAAUShadowBoxes[i]);
+                    maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
                     BindTexture(0, GetSceneDepthTexture());
                     BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
                     BindTexture(2, normals);

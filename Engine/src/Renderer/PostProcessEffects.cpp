@@ -1,4 +1,5 @@
 #include "PostProcess.h"
+#include "BoxMerge.h"
 #include "Scene/FogVolume.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Profiling/FrameProfiler.h"
@@ -48,48 +49,35 @@ namespace Conqueror
             const size_t count = boxes.size() / 2;
             if (count == 0)
                 return;
-            struct Group { glm::vec3 Lo, Hi; std::vector<size_t> Boxes; };
-            std::vector<Group> open;
+            static BoxMerge s_Open;
+            static std::vector<std::vector<size_t>> s_Members;
+            s_Open.Clear();
+            s_Members.assign(count, {});
             for (size_t i = 0; i < count; ++i)
-                open.push_back({ glm::vec3(boxes[2 * i]), glm::vec3(boxes[2 * i + 1]), { i } });
-            const size_t target = (size_t)std::ceil(std::sqrt((float)count));   // 32 boxes: 6 (TAAFragment.glsl u_ShadowGroups)
-            auto volume = [](const glm::vec3& lo, const glm::vec3& hi) {
-                const glm::vec3 d = glm::max(hi - lo, glm::vec3(0.05f));
-                return d.x * d.y * d.z;
-            };
-            while (open.size() > target)
             {
-                size_t bestA = 0, bestB = 1;
-                float bestCost = std::numeric_limits<float>::max();
-                for (size_t a = 0; a < open.size(); ++a)
-                    for (size_t b = a + 1; b < open.size(); ++b)
-                    {
-                        const float cost = volume(glm::min(open[a].Lo, open[b].Lo), glm::max(open[a].Hi, open[b].Hi)) - volume(open[a].Lo, open[a].Hi)
-                                         - volume(open[b].Lo, open[b].Hi);
-                        if (cost < bestCost)
-                        {
-                            bestCost = cost;
-                            bestA = a;
-                            bestB = b;
-                        }
-                    }
-                open[bestA].Lo = glm::min(open[bestA].Lo, open[bestB].Lo);
-                open[bestA].Hi = glm::max(open[bestA].Hi, open[bestB].Hi);
-                open[bestA].Boxes.insert(open[bestA].Boxes.end(), open[bestB].Boxes.begin(), open[bestB].Boxes.end());
-                open.erase(open.begin() + (std::ptrdiff_t)bestB);
+                s_Open.Add(glm::vec3(boxes[2 * i]), glm::vec3(boxes[2 * i + 1]));
+                s_Members[i].push_back(i);
+            }
+            const size_t target = (size_t)std::ceil(std::sqrt((float)count));   // 32 boxes: 6 (TAAFragment.glsl u_ShadowGroups)
+            while (s_Open.Count() > target)
+            {
+                const auto [a, b] = s_Open.Cheapest();
+                s_Open.Join(a, b, true);
+                s_Members[a].insert(s_Members[a].end(), s_Members[b].begin(), s_Members[b].end());
+                s_Members.erase(s_Members.begin() + (std::ptrdiff_t)b);
             }
             std::vector<glm::vec4> ordered;
             ordered.reserve(boxes.size());
-            for (Group& g : open)
+            for (size_t g = 0; g < s_Open.Count(); ++g)
             {
-                std::sort(g.Boxes.begin(), g.Boxes.end());
-                groups.push_back(glm::vec4(g.Lo, (float)(ordered.size() / 2)));
-                for (size_t i : g.Boxes)
+                std::sort(s_Members[g].begin(), s_Members[g].end());
+                groups.push_back(glm::vec4(s_Open.Lo(g), (float)(ordered.size() / 2)));
+                for (size_t i : s_Members[g])
                 {
                     ordered.push_back(boxes[2 * i]);
                     ordered.push_back(boxes[2 * i + 1]);
                 }
-                groups.push_back(glm::vec4(g.Hi, (float)(ordered.size() / 2)));
+                groups.push_back(glm::vec4(s_Open.Hi(g), (float)(ordered.size() / 2)));
             }
             boxes.swap(ordered);
         }
@@ -866,6 +854,7 @@ namespace Conqueror
         const uint32_t sceneDepth = GetSceneDepthTexture();
         if (sceneDepth && m_HasPrevViewProj && Renderer3D::HasVelocityDraws(this))
         {
+            CQ_PROFILE_GPU("Object Motion");
             EnsureTarget(m_Velocity, m_Width, m_Height, GL_RGBA16F);
             if (!m_VelocityFramebuffer)
                 glCreateFramebuffers(1, &m_VelocityFramebuffer);
@@ -945,6 +934,7 @@ namespace Conqueror
             m_PrevDepthHeight = (uint32_t)h;
             m_PrevDepthFormat = (uint32_t)fmt;
         }
+        CQ_PROFILE_GPU("Previous Depth Copy");
         glCopyImageSubData(depth, GL_TEXTURE_2D, 0, 0, 0, 0, m_PrevDepth, GL_TEXTURE_2D, 0, 0, 0, 0, w, h, 1);
         m_PrevDepthValid = true;
     }
@@ -1188,48 +1178,31 @@ namespace Conqueror
                 // became a single box, the ground and the cubes counted as "inside a moving shadow" and the history was not
                 // trusted, and the gaps between the cubes blinked while walking in the game (it did not happen in the
                 // Viewport since there were no moving objects there)
-                struct Box { glm::vec4 Lo, Hi; };   // w: the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
-                static std::vector<Box> s_Merge;
-                s_Merge.clear();
+                static BoxMerge s_Boxes;
+                static std::vector<glm::vec2> s_Shifts;   // the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
+                s_Boxes.Clear();
+                s_Shifts.clear();
                 for (size_t i = 0; i + 1 < s_ShadowBoxes.size(); i += 2)
-                    s_Merge.push_back({ s_ShadowBoxes[i], s_ShadowBoxes[i + 1] });
-                auto volume = [](const glm::vec4& lo, const glm::vec4& hi) {
-                    const glm::vec3 d = glm::max(glm::vec3(hi - lo), glm::vec3(0.05f));
-                    return d.x * d.y * d.z;
-                };
-                while (s_Merge.size() > kMaxBoxes)
                 {
-                    size_t bestA = 0, bestB = 1;
-                    float bestCost = std::numeric_limits<float>::max();
-                    for (size_t a = 0; a < s_Merge.size(); ++a)
-                    {
-                        const float va = volume(s_Merge[a].Lo, s_Merge[a].Hi);
-                        for (size_t b = a + 1; b < s_Merge.size(); ++b)
-                        {
-                            const float cost = volume(glm::min(s_Merge[a].Lo, s_Merge[b].Lo), glm::max(s_Merge[a].Hi, s_Merge[b].Hi))
-                                             - va - volume(s_Merge[b].Lo, s_Merge[b].Hi);
-                            if (cost < bestCost)
-                            {
-                                bestCost = cost;
-                                bestA = a;
-                                bestB = b;
-                            }
-                        }
-                    }
+                    s_Boxes.Add(glm::vec3(s_ShadowBoxes[i]), glm::vec3(s_ShadowBoxes[i + 1]));
+                    s_Shifts.push_back(glm::vec2(s_ShadowBoxes[i].w, s_ShadowBoxes[i + 1].w));
+                }
+                while (s_Boxes.Count() > kMaxBoxes)
+                {
+                    const auto [a, b] = s_Boxes.Cheapest();
                     // One object's boxes of this and the previous frame are the usual pair: its speed changed a little in between
-                    const glm::vec2 shiftA(s_Merge[bestA].Lo.w, s_Merge[bestA].Hi.w), shiftB(s_Merge[bestB].Lo.w, s_Merge[bestB].Hi.w);
+                    const glm::vec2 shiftA = s_Shifts[a], shiftB = s_Shifts[b];
                     const bool sameShift = glm::length(shiftA - shiftB) <= 0.1f * std::max(glm::length(shiftA), glm::length(shiftB)) + 0.0005f;
-                    const glm::vec2 shift = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
-                    s_Merge[bestA].Lo = glm::vec4(glm::vec3(glm::min(s_Merge[bestA].Lo, s_Merge[bestB].Lo)), shift.x);
-                    s_Merge[bestA].Hi = glm::vec4(glm::vec3(glm::max(s_Merge[bestA].Hi, s_Merge[bestB].Hi)), shift.y);
-                    s_Merge[bestB] = s_Merge.back();
-                    s_Merge.pop_back();
+                    s_Shifts[a] = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
+                    s_Boxes.Join(a, b, false);
+                    s_Shifts[b] = s_Shifts.back();
+                    s_Shifts.pop_back();
                 }
                 s_ShadowBoxes.clear();
-                for (const Box& b : s_Merge)
+                for (size_t i = 0; i < s_Boxes.Count(); ++i)
                 {
-                    s_ShadowBoxes.push_back(b.Lo);
-                    s_ShadowBoxes.push_back(b.Hi);
+                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Lo(i), s_Shifts[i].x));
+                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Hi(i), s_Shifts[i].y));
                 }
             }
             GroupBoxes(s_ShadowBoxes, s_Groups);
@@ -1237,16 +1210,13 @@ namespace Conqueror
         const auto setMovingObjects = [&](const std::shared_ptr<Shader>& program)
         {
             program->SetInt("u_MovingCount", (int)s_Rects.size());
-            for (size_t i = 0; i < s_Rects.size(); ++i)
-                program->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_Rects[i]);
+            program->SetFloat4Array("u_MovingRects", s_Rects.data(), (uint32_t)s_Rects.size());
             program->SetInt("u_ShadowGroupCount", (int)(s_Groups.size() / 2));
-            for (size_t i = 0; i < s_Groups.size(); ++i)
-                program->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
+            program->SetFloat4Array("u_ShadowGroups", s_Groups.data(), (uint32_t)s_Groups.size());
             program->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
             program->SetFloat3("u_TowardSun", towardSun);
             program->SetFloat("u_SlideLimit", 8.0f * 2.0f / (std::max(std::abs(camera.Projection[1][1]), 1e-6f) * (float)m_Height));
-            for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
-                program->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
+            program->SetFloat4Array("u_ShadowBoxes", s_ShadowBoxes.data(), (uint32_t)s_ShadowBoxes.size());
         };
         // Liste 4 item 2: the regions a moving object reaches, one texel per 16x16 pixels. The normals and the depth have the image's size with native
         // TAA; were they not, the whole image would run the whole program
@@ -1327,8 +1297,8 @@ namespace Conqueror
             regionShader->SetInt("u_HasMotionFlag", flagAlone ? 1 : 0);
             regionShader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
             regionShader->SetInt("u_DrawnCount", drawnKnown ? (int)s_Drawn.size() : -1);
-            for (size_t i = 0; drawnKnown && i < s_Drawn.size(); ++i)
-                regionShader->SetFloat4("u_Drawn[" + std::to_string(i) + "]", s_Drawn[i]);
+            if (drawnKnown)
+                regionShader->SetFloat4Array("u_Drawn", s_Drawn.data(), (uint32_t)s_Drawn.size());
             regionShader->SetInt("u_HasCoverageHistory", coverageHistory ? 1 : 0);
             regionShader->SetFloat("u_AOReach", aoChange ? 2.0f * std::max(settings.AORadius, 0.01f) : 0.0f);
             if (movingRegions)
@@ -1363,14 +1333,15 @@ namespace Conqueror
             {
                 // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
                 const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
-                glm::vec2 sum(0.0f);
+                glm::vec2 sum(0.0f), weights[9];
                 for (int k = 0; k < 9; ++k)
                 {
                     const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
                     const glm::vec2 w(std::exp(-2.29f * glm::dot(d, d)), std::exp(-4.5f * glm::dot(d, d)));
                     sum += w;
-                    shader->SetFloat2("u_FilterW[" + std::to_string(k) + "]", w);
+                    weights[k] = w;
                 }
+                shader->SetFloat2Array("u_FilterW", weights, 9);
                 shader->SetFloat2("u_FilterWSum", sum);
             }
             shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));

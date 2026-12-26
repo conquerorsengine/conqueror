@@ -1,4 +1,5 @@
 #include <functional>
+#include "Core/Utils/FrameMap.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/PassSplit.h"
 #include "Renderer3D.h"
@@ -382,9 +383,8 @@ namespace Conqueror
     {
         struct MotionTrack
         {
-            std::unordered_map<uint64_t, glm::mat4> Prev, Cur;
-            std::unordered_map<const void*, uint32_t> Occurrence;
-            std::unordered_map<uint64_t, uint32_t> IdentityOccurrence;
+            FrameMap<glm::mat4> Prev, Cur;
+            FrameMap<uint32_t> Occurrence, IdentityOccurrence;   // (Occurrence: by the mesh's address)
             std::vector<glm::vec4> LastRects;   // the previous frame's rectangles (where the object left)
             std::vector<glm::vec4> Rects;       // this frame
             // The world boxes of the moving opaque objects (this and the previous frame; min, max pairs): TAA does not trust
@@ -446,8 +446,8 @@ namespace Conqueror
             // An opaque object of this frame has the motion flag in pixels that may be missing in the velocity buffer: it has no previous place
             // yet, a graph material (its own vertex motion) or cut-out holes
             bool FlagWithoutVelocity = false;
-            std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
-            std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
+            FrameMap<glm::mat4> PrevSkinned, CurSkinned;
+            FrameMap<std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
             // The opaque meshes drawn in this and the previous frame: the old place of an object present in the previous frame
             // and missing in this one (deleted, hidden) is marked as the "previous position" in the motion vector pass; TAA
             // does not trust the history there (when a cube is deleted its old image does not fade like a ghost)
@@ -456,7 +456,7 @@ namespace Conqueror
                 std::shared_ptr<Mesh> MeshRef;
                 glm::mat4 Transform{ 1.0f };
             };
-            std::unordered_map<uint64_t, Footprint> PrevFoot, CurFoot;
+            FrameMap<Footprint> PrevFoot, CurFoot;
             // A transparent mesh that appears / moves writes into the reactive mask in that frame (it does not go into the history: a
             // bullet trail visible for a single frame leaves no trail). If it stays in place in the next frame (a bullet hole, a hole
             // moved from the pool to a new place), its place is marked as an "opened area" in that frame and its history is renewed.
@@ -469,14 +469,13 @@ namespace Conqueror
             // a fixed-step physics body between two steps, one that stopped) from one its samples missed. Without a sample in a frame,
             // native TAA's sub-pixel offset history went on with the stored motion: a target moved every other frame slid twice as far
             // on screen, its board shown 2 pixels ahead of its place with the left edge gone
-            std::unordered_map<uint64_t, int> PrevRecentMove, CurRecentMove;
+            FrameMap<int> PrevRecentMove, CurRecentMove;
             // In a multisampled scene (MSAA / EQAA / CSAA / TXAA) the reactive mask cannot be written while the scene is drawn: the moving
             // transparent meshes are gathered here and drawn into the mask right before TAA against the resolved depth. The screen rectangle
             // used to be marked: the rectangle of a flying bullet trail was a wide area whose history was dropped when firing over a cube,
             // and its edges showed as thin lines
             std::vector<Footprint> LateReactive;
-            std::unordered_map<const void*, uint32_t> SkinnedOccurrence;
-            std::unordered_map<uint64_t, uint32_t> SkinnedIdentityOccurrence;
+            FrameMap<uint32_t> SkinnedOccurrence, SkinnedIdentityOccurrence;
             // The view matrix of this and the previous draw (for the old place of a camera-attached object,
             // CoverageTransform)
             glm::mat4 View{ 1.0f }, LastView{ 1.0f };
@@ -523,8 +522,7 @@ namespace Conqueror
         // cube activated from the pool) the order of all following cubes shifted, all of them counted as "moved" with another
         // cube's previous transform, and the TAA history was dropped on the whole screen (when firing and when the trail
         // faded, the gaps and lines between the cubes blurred and then sharpened)
-        uint64_t MotionKey(std::unordered_map<const void*, uint32_t>& occurrences, std::unordered_map<uint64_t, uint32_t>& identityOccurrences,
-                           const void* mesh)
+        uint64_t MotionKey(FrameMap<uint32_t>& occurrences, FrameMap<uint32_t>& identityOccurrences, const void* mesh)
         {
             const uint64_t m = (uint64_t)(uintptr_t)mesh * 0x9E3779B97F4A7C15ull;
             if (s_DrawIdentity != 0)
@@ -533,7 +531,7 @@ namespace Conqueror
                 const uint32_t occurrence = identityOccurrences[base]++;
                 return base ^ ((uint64_t)occurrence * 0xC2B2AE3D27D4EB4Full);
             }
-            const uint32_t occurrence = occurrences[mesh]++;
+            const uint32_t occurrence = occurrences[(uint64_t)(uintptr_t)mesh]++;
             return m ^ ((uint64_t)occurrence * 0xC2B2AE3D27D4EB4Full);
         }
         bool s_DrawCastsShadows = true;   // does the drawn object cast shadows (a shadow box only for those that do)
