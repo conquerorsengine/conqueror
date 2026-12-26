@@ -115,8 +115,8 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `key` | `key <combo>` — press and release a key or chord (`key ctrl+s`). |
 | `key_down` | `key_down <key>` — hold a key (game input tests). |
 | `key_up` | `key_up <key>` — release a held key. |
-| `layout` | layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window>: the layout (247) Usage: `layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window>` |
-| `layout_jumps` | layout_jumps clear \| expect [most allowed]: no panel or popup changes its width by itself in the frames after it appears (WatchPanelLayouts) |
+| `layout` | layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window> \| expect_width <window> <min> <max> \| expect_whole_item <window> <item>: the layout (247) Usage: `layout reset \| dock <window> toolbar \| expect_not_in_toolbar <window> \| expect_visible <window> \| expect_width <window> <min> <max> \| expect_whole_item <window> <item>` |
+| `layout_jumps` | layout_jumps clear \| expect [most allowed]: no panel, popup or table column changes its width by itself in the frames after it appears (WatchPanelLayouts) |
 | `layout_settled` | layout_settled: did the startup cover lift (259) |
 | `lighting` | Usage: `lighting generate\|expect_done\|asset\|default_params\|expect_value` |
 | `loading_screen` | stats_ready: does the FPS number show in the Stats header (with wait_until: how many frames after startup it shows) loading_screen [expect <minimum draw count>]: how many times the loading window was drawn while the project opened, the last percentage (270) Also: it was a separate splash window, had no title bar (buttons), the editor window was hidden while loading, and is closed now |

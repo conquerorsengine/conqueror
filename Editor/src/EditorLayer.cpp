@@ -6747,7 +6747,7 @@ namespace Conqueror::Editor
             }
             return true;
         });
-        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>: the layout (247)
+        // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_width <window> <min> <max> | expect_whole_item <window> <item>: the layout (247)
         Automation::RegisterCommand("layout", [this](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
@@ -12523,16 +12523,6 @@ namespace Conqueror::Editor
             }
             err = "xr expect running | frames <n> | eye_lit <eye> <lum> | mark | turned <deg>";
             return false;
-        });
-        // app_window_size <w> <h>: the size of the operating system window (to try what happens while the window
-        // grows at startup)
-        Automation::RegisterCommand("app_window_size", [](const Args& a, std::string& err) {
-            if (a.size() < 3) { err = "app_window_size <w> <h>"; return false; }
-            auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
-            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
-                glfwRestoreWindow(window);
-            glfwSetWindowSize(window, std::stoi(a[1]), std::stoi(a[2]));
-            return true;
         });
         Automation::RegisterCommand("window_size", [](const Args& a, std::string& err) {
             if (a.size() < 4) { err = "window_size <name> <w> <h>"; return false; }

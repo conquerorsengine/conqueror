@@ -33,7 +33,7 @@ namespace Conqueror
 
     void ImGuiLayer::OnAttach()
     {
-        // layout_jumps clear | expect [most allowed]: no panel or popup changes its width by itself in the frames after it appears (WatchPanelLayouts)
+        // layout_jumps clear | expect [most allowed]: no panel, popup or table column changes its width by itself in the frames after it appears (WatchPanelLayouts)
         Automation::RegisterCommand("layout_jumps", [](const Automation::CommandArgs& a, std::string& err) {
             if (a.size() > 1 && a[1] == "clear") { ClearLayoutJumps(); return true; }
             if (a.size() > 1 && a[1] == "expect")
@@ -47,6 +47,16 @@ namespace Conqueror
             }
             err = "layout_jumps clear | expect [most allowed]";
             return false;
+        });
+        // app_window_size <w> <h>: the size of the operating system window (to try what happens while the window
+        // grows at startup)
+        Automation::RegisterCommand("app_window_size", [](const Automation::CommandArgs& a, std::string& err) {
+            if (a.size() < 3) { err = "app_window_size <w> <h>"; return false; }
+            auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+                glfwRestoreWindow(window);
+            glfwSetWindowSize(window, std::stoi(a[1]), std::stoi(a[2]));
+            return true;
         });
         // Setup Dear ImGui context
         IMGUI_CHECKVERSION();
@@ -368,6 +378,44 @@ namespace Conqueror
             s.Outer = outer;
             s.Content = content;
             s.Bar = w->ScrollbarY;
+        }
+        // The same for the columns of tables: ImGui fits them to what was drawn the frame before
+        struct SeenTable { int Frame = -2, Age = 0, Rows = 0; float Width = 0.0f; bool Touched = false; std::vector<float> Columns; };
+        static std::unordered_map<ImGuiID, SeenTable> s_SeenTables;
+        for (int n = 0; n < g.Tables.GetMapSize(); ++n)
+        {
+            const ImGuiTable* t = g.Tables.TryGetMapData(n);
+            if (!t || t->LastFrameActive != g.FrameCount || !t->OuterWindow || t->OuterWindow->Hidden || t->OuterWindow->SkipItems)
+                continue;
+            SeenTable& s = s_SeenTables[t->ID];
+            const float width = t->WorkRect.GetWidth();
+            std::vector<float> columns((size_t)t->ColumnsCount);
+            for (size_t c = 0; c < columns.size(); ++c)
+                columns[c] = t->Columns[(int)c].WidthGiven;
+            if (s.Frame != s_Frame - 1 || s.Columns.size() != columns.size())
+                s = SeenTable{};
+            else
+            {
+                ++s.Age;
+                s.Touched |= touched;
+                for (size_t c = 0; c < columns.size() && s.Age <= 45 && !s.Touched && s.Rows == t->CurrentRow && s.Width == width; ++c)
+                    if (std::fabs(columns[c] - s.Columns[c]) > 1.5f)
+                    {
+                        if (s_LayoutJumps.size() < 60)
+                        {
+                            char line[320];
+                            std::snprintf(line, sizeof(line), "column %d of a table in '%s' changed its width %d frames after it appeared: %.0f -> %.0f", (int)c + 1, t->OuterWindow->Name,
+                                          s.Age, s.Columns[c], columns[c]);
+                            s_LayoutJumps.push_back(line);
+                            CQ_CORE_INFO("[UI] {0}", line);
+                        }
+                        break;
+                    }
+            }
+            s.Frame = s_Frame;
+            s.Rows = t->CurrentRow;
+            s.Width = width;
+            s.Columns = std::move(columns);
         }
     }
 

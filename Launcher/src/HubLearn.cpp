@@ -6,10 +6,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <functional>
 #include <map>
 #include <sstream>
 #include <filesystem>
 #include <fstream>
+#include <unordered_map>
 
 #include "Core/Utils/FileSystem.h"
 
@@ -298,6 +301,54 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             }
             return cells;
         }
+
+        // A table's column widths from its texts, as stretch weights. ImGui itself takes them from what it drew the frame before: a table that has just
+        // appeared was first drawn with other widths (those of the page before it, or equal ones) and jumped to its own a moment later. Columns whose texts fit
+        // into an equal share get what they need, the others divide the rest (a longer text gets more, by its square root, so that the shorter one does not
+        // become a narrow strip)
+        const std::vector<float>& TableWeights(size_t key, const std::vector<std::vector<std::string>>& rows, size_t cols)
+        {
+            struct Entry { float FontSize = 0.0f, Width = 0.0f; std::vector<float> Needs, Weights; };
+            static std::unordered_map<size_t, Entry> s_Tables;
+            Entry& e = s_Tables[key];
+            const float width = ImGui::GetContentRegionAvail().x - (float)cols * (ImGui::GetStyle().CellPadding.x * 2.0f + 1.0f);
+            if (e.FontSize != ImGui::GetFontSize())
+            {
+                e.Needs.assign(cols, 1.0f);
+                for (const auto& row : rows)
+                    for (size_t c = 0; c < row.size(); ++c)
+                        e.Needs[c] = std::max(e.Needs[c], std::ceil(ImGui::CalcTextSize(row[c].c_str()).x) + 1.0f);
+                e.FontSize = ImGui::GetFontSize();
+                e.Width = 0.0f;
+            }
+            if (e.Width != width)
+            {
+                e.Width = width;
+                e.Weights = e.Needs;
+                std::vector<bool> fits(cols, false);
+                float rest = std::max(width, 1.0f);
+                size_t open = cols;
+                for (bool again = true; again && open > 0;)
+                {
+                    again = false;
+                    const float share = rest / (float)open;
+                    for (size_t c = 0; c < cols && !again; ++c)
+                        if (!fits[c] && e.Needs[c] <= share)
+                        {
+                            fits[c] = again = true;
+                            rest -= e.Needs[c];
+                            --open;
+                        }
+                }
+                float roots = 0.0f;
+                for (size_t c = 0; c < cols; ++c)
+                    roots += fits[c] ? 0.0f : std::sqrt(e.Needs[c]);
+                for (size_t c = 0; c < cols; ++c)
+                    if (!fits[c])
+                        e.Weights[c] = rest * std::sqrt(e.Needs[c]) / roots;
+            }
+            return e.Weights;
+        }
     }
 
     // Markdown wraps paragraphs, list items and notes over several source lines: join them into one logical line each, so the
@@ -366,8 +417,14 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             if (codeBlock.empty())
                 return;
             ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.09f, 0.1f, 0.12f, 1.0f));
-            const float lines = (float)std::count(codeBlock.begin(), codeBlock.end(), '\n') + 1.0f;
-            ImGui::BeginChild(ImGui::GetID(codeBlock.c_str()), ImVec2(-1, lines * ImGui::GetTextLineHeightWithSpacing() + 16.0f), ImGuiChildFlags_Borders);
+            // As high as its lines, with its own margins (with the page's 28 x 22 pixels it had a scrollbar for nothing); a line wider than the page scrolls
+            // sideways instead of being cut off
+            const ImVec2 margin(12.0f, 8.0f), size = ImGui::CalcTextSize(codeBlock.c_str());
+            const bool wide = size.x + margin.x * 2.0f > ImGui::GetContentRegionAvail().x - 1.0f;
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, margin);
+            ImGui::BeginChild(ImGui::GetID(codeBlock.c_str()), ImVec2(-1, std::ceil(size.y) + margin.y * 2.0f + (wide ? ImGui::GetStyle().ScrollbarSize : 0.0f)),
+                              ImGuiChildFlags_Borders, wide ? ImGuiWindowFlags_HorizontalScrollbar : ImGuiWindowFlags_None);
+            ImGui::PopStyleVar();
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 0.86f, 1.0f, 1.0f));
             ImGui::TextUnformatted(codeBlock.c_str());
             ImGui::PopStyleColor();
@@ -381,8 +438,10 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             if (tableRows.empty())
                 return;
             std::vector<std::vector<std::string>> rows;
+            size_t key = 0;   // of its text: another page's table never inherits this one's state
             for (const auto& r : tableRows)
             {
+                key = key * 31 + std::hash<std::string>{}(r);
                 const std::string t = Trim(r);
                 if (t.find_first_not_of("|-: ") == std::string::npos)
                     continue;   // the separator under the header
@@ -395,8 +454,12 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             if (rows.empty() || cols == 0)
                 return;
             ImGui::PushID(tableIndex++);
+            ImGui::PushID((int)(key ^ (key >> 32)));
+            const std::vector<float>& weights = TableWeights(key, rows, cols);
             if (ImGui::BeginTable("##mdtable", (int)cols, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
             {
+                for (size_t c = 0; c < cols; ++c)
+                    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, weights[c]);
                 for (size_t r = 0; r < rows.size(); ++r)
                 {
                     ImGui::TableNextRow();
@@ -412,6 +475,7 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
                 }
                 ImGui::EndTable();
             }
+            ImGui::PopID();
             ImGui::PopID();
         };
         while (next < logical.size())

@@ -1204,7 +1204,9 @@ namespace Conqueror::Editor
         }
         ImGui::EndChild();
         ImGui::SameLine(0.0f, 20.0f);
-        ImGui::BeginChild("##learnbody", ImVec2(0, 0));
+        // Every guide has its own window: it opens at its top (it used to open where the last one was scrolled to) and is still where it was left when one
+        // comes back to it
+        ImGui::BeginChild(("##learnbody" + std::to_string(m_LearnTopic)).c_str(), ImVec2(0, 0));
         if (m_LearnTopic >= (int)guides.size())
         {
             ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.35f);
@@ -1367,7 +1369,8 @@ namespace Conqueror::Editor
     void ProjectHub::DrawSettingsPage()
     {
         DrawHeader("Settings", nullptr);
-        ImGui::BeginChild("##settings", ImVec2(std::min(720.0f * m_UIScale, ImGui::GetContentRegionAvail().x), 0));
+        // As wide as the window, like the other pages (720 pixels left more than half of a maximized window empty)
+        ImGui::BeginChild("##settings", ImVec2(0, 0));
         ImGui::SeparatorText("Projects");
         ImGui::TextUnformatted("Default location for new projects");
         char locBuf[512];
