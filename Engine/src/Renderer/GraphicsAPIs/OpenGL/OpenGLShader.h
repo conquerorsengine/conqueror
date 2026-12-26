@@ -23,20 +23,30 @@ namespace Conqueror
         OpenGLShader(const std::string& name, const std::string& vertexSrc, const std::string& fragmentSrc);
         virtual ~OpenGLShader();
 
+        // r.UniformCache: 0 every value is sent, 1 (default) a value the program already holds is not, 2 the same and each one left out is compared with the
+        // driver's (slow; for tests): the numbers left out and wrong
+        static void SetValueMode(int mode);
+        static int GetValueMode();
+        static void GetValueChecks(uint64_t& leftOut, uint64_t& wrong);
+        // Another context was made current: which program is current there is not known
+        static void ForgetCurrentProgram();
+
         void Bind() const override;
         void Unbind() const override;
 
-        void SetInt(const std::string& name, int value) override;
-        void SetIntArray(const std::string& name, int* values, uint32_t count) override;
-        void SetFloat(const std::string& name, float value) override;
-        void SetFloat2(const std::string& name, const glm::vec2& value) override;
-        void SetFloat3(const std::string& name, const glm::vec3& value) override;
-        void SetFloat4(const std::string& name, const glm::vec4& value) override;
-        void SetMat4(const std::string& name, const glm::mat4& value) override;
-        void SetMat4Array(const std::string& name, const glm::mat4* matrices, uint32_t count) override;
+        void SetInt(UniformName name, int value) override;
+        void SetIntArray(UniformName name, int* values, uint32_t count) override;
+        void SetFloat(UniformName name, float value) override;
+        void SetFloat2(UniformName name, const glm::vec2& value) override;
+        void SetFloat3(UniformName name, const glm::vec3& value) override;
+        void SetFloat4(UniformName name, const glm::vec4& value) override;
+        void SetMat4(UniformName name, const glm::mat4& value) override;
+        void SetMat4Array(UniformName name, const glm::mat4* matrices, uint32_t count) override;
 
-        void SetFloatArray(const std::string& name, const float* values, uint32_t count) override;
-        void SetFloat3Array(const std::string& name, const glm::vec3* values, uint32_t count) override;
+        void SetFloatArray(UniformName name, const float* values, uint32_t count) override;
+        void SetFloat2Array(UniformName name, const glm::vec2* values, uint32_t count) override;
+        void SetFloat3Array(UniformName name, const glm::vec3* values, uint32_t count) override;
+        void SetFloat4Array(UniformName name, const glm::vec4* values, uint32_t count) override;
 
         const std::string& GetName() const override { return m_Name; }
         bool IsValid() const override { EnsureLoaded(); return m_RendererID != 0; }
@@ -49,16 +59,16 @@ namespace Conqueror
         bool IsCompiledFromSPIRV() const override { EnsureLoaded(); return m_FromSPIRV; }
         std::string GetStageCode(int stage, const std::string& view) const override;
 
-        void UploadUniformInt(const std::string& name, int value);
-        void UploadUniformIntArray(const std::string& name, int* values, uint32_t count);
+        void UploadUniformInt(UniformName name, int value);
+        void UploadUniformIntArray(UniformName name, int* values, uint32_t count);
 
-        void UploadUniformFloat(const std::string& name, float value);
-        void UploadUniformFloat2(const std::string& name, const glm::vec2& value);
-        void UploadUniformFloat3(const std::string& name, const glm::vec3& value);
-        void UploadUniformFloat4(const std::string& name, const glm::vec4& value);
+        void UploadUniformFloat(UniformName name, float value);
+        void UploadUniformFloat2(UniformName name, const glm::vec2& value);
+        void UploadUniformFloat3(UniformName name, const glm::vec3& value);
+        void UploadUniformFloat4(UniformName name, const glm::vec4& value);
 
-        void UploadUniformMat3(const std::string& name, const glm::mat3& matrix);
-        void UploadUniformMat4(const std::string& name, const glm::mat4& matrix);
+        void UploadUniformMat3(UniformName name, const glm::mat3& matrix);
+        void UploadUniformMat4(UniformName name, const glm::mat4& matrix);
 
     private:
         // A shader made from a file is compiled when it is first USED (Bind, a uniform, IsValid ...), not when it is created: the Launcher / editor create ~70
@@ -70,7 +80,7 @@ namespace Conqueror
         bool Compile(const std::unordered_map<GLenum, std::string>& shaderSources);
         static void ApplyLinkDirectives(unsigned int program, const std::unordered_map<GLenum, std::string>& sources);
         bool LoadFromFile(const std::string& filepath);
-        int GetLocationCached(const std::string& name) const;
+        int GetLocationCached(const UniformName& name) const;
 
     private:
         uint32_t m_RendererID = 0;
@@ -79,7 +89,18 @@ namespace Conqueror
         std::string m_LastError;
         std::vector<std::string> m_Dependencies;
         std::vector<long long> m_DependencyTimes;
-        mutable std::unordered_map<std::string, int> m_UniformLocationCache;
+        // Where the uniforms are, by the hash of their name: a table of 2^n places, at most half of them taken
+        struct UniformPlace { uint64_t Hash = 0; int Location = -1; };
+        mutable std::vector<UniformPlace> m_UniformPlaces;
+        mutable size_t m_UniformsKnown = 0;
+        // The values the program holds, by location: a value it already has is not sent again (a material has about 45, most of them the same in the next one; the
+        // driver compares each with what it has, a tenth of the main thread's time in a scene of many objects)
+        enum class ValueKind : uint32_t { Unknown, Int, Float, Float2, Float3, Float4 };
+        struct HeldValue { uint32_t Bits[4]; ValueKind Kind = ValueKind::Unknown; };
+        mutable std::vector<HeldValue> m_Held;
+        mutable uint32_t m_HeldSince = 0;
+        bool Holds(int location, ValueKind kind, const void* value, size_t bytes) const;   // false: to be sent, and remembered
+        void Forget(int location, uint32_t count) const;                                   // the values there are written in another way
         ShaderReflection m_Reflection;
         std::map<ShaderStage, std::string> m_ExpandedSources;
         std::map<ShaderStage, std::string> m_CrossSources;

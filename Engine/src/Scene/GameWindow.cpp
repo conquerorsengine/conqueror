@@ -2,6 +2,7 @@
 
 #include "Core/Application.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/GraphicsAPIs/OpenGL/OpenGLShader.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RenderTargetRegistry.h"
@@ -60,9 +61,11 @@ namespace Conqueror
             if (w.VertexArray)
             {
                 glfwMakeContextCurrent(win);
+                OpenGLShader::ForgetCurrentProgram();
                 glDeleteVertexArrays(1, &w.VertexArray);
                 w.VertexArray = 0;
                 glfwMakeContextCurrent(main);
+                OpenGLShader::ForgetCurrentProgram();
             }
             glfwDestroyWindow(win);
             w.Handle = nullptr;
@@ -94,9 +97,11 @@ namespace Conqueror
                 return false;
             }
             glfwMakeContextCurrent(win);
+            OpenGLShader::ForgetCurrentProgram();
             glfwSwapInterval(0);   // do not let vertical sync hold up the main loop
             glGenVertexArrays(1, &w.VertexArray);
             glfwMakeContextCurrent(main);
+            OpenGLShader::ForgetCurrentProgram();
             w.Handle = win;
             w.Open = true;
             w.AppliedTitle = w.Title;
@@ -132,6 +137,7 @@ namespace Conqueror
             auto target = RenderTargetRegistry::Find(TargetName(entity));
             const bool program = BlitShader() && BlitShader()->IsValid();
             glfwMakeContextCurrent(win);
+            OpenGLShader::ForgetCurrentProgram();
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glViewport(0, 0, fbWidth, fbHeight);
             glDisable(GL_DEPTH_TEST);
@@ -164,6 +170,7 @@ namespace Conqueror
             }
             glfwSwapBuffers(win);
             glfwMakeContextCurrent(main);
+            OpenGLShader::ForgetCurrentProgram();
             ++w.Frames;
         }
 

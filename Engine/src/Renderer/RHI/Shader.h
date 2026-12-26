@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Base/Base.h"
+#include "UniformName.h"
 #include <glm/glm.hpp>
 
 #include <string>
@@ -16,17 +17,19 @@ namespace Conqueror
         virtual void Bind() const = 0;
         virtual void Unbind() const = 0;
 
-        virtual void SetInt(const std::string& name, int value) = 0;
-        virtual void SetIntArray(const std::string& name, int* values, uint32_t count) = 0;
-        virtual void SetFloat(const std::string& name, float value) = 0;
-        virtual void SetFloat2(const std::string& name, const glm::vec2& value) = 0;
-        virtual void SetFloat3(const std::string& name, const glm::vec3& value) = 0;
-        virtual void SetFloat4(const std::string& name, const glm::vec4& value) = 0;
-        virtual void SetMat4(const std::string& name, const glm::mat4& value) = 0;
-        virtual void SetMat4Array(const std::string& name, const glm::mat4* matrices, uint32_t count) = 0;
+        virtual void SetInt(UniformName name, int value) = 0;
+        virtual void SetIntArray(UniformName name, int* values, uint32_t count) = 0;
+        virtual void SetFloat(UniformName name, float value) = 0;
+        virtual void SetFloat2(UniformName name, const glm::vec2& value) = 0;
+        virtual void SetFloat3(UniformName name, const glm::vec3& value) = 0;
+        virtual void SetFloat4(UniformName name, const glm::vec4& value) = 0;
+        virtual void SetMat4(UniformName name, const glm::mat4& value) = 0;
+        virtual void SetMat4Array(UniformName name, const glm::mat4* matrices, uint32_t count) = 0;
 
-        virtual void SetFloatArray(const std::string& name, const float* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat(name + "[" + std::to_string(i) + "]", values[i]); }
-        virtual void SetFloat3Array(const std::string& name, const glm::vec3* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat3(name + "[" + std::to_string(i) + "]", values[i]); }
+        virtual void SetFloatArray(UniformName name, const float* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat(name.GetString() + "[" + std::to_string(i) + "]", values[i]); }
+        virtual void SetFloat2Array(UniformName name, const glm::vec2* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat2(name.GetString() + "[" + std::to_string(i) + "]", values[i]); }
+        virtual void SetFloat3Array(UniformName name, const glm::vec3* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat3(name.GetString() + "[" + std::to_string(i) + "]", values[i]); }
+        virtual void SetFloat4Array(UniformName name, const glm::vec4* values, uint32_t count) { for (uint32_t i = 0; i < count; ++i) SetFloat4(name.GetString() + "[" + std::to_string(i) + "]", values[i]); }
 
         virtual const std::string& GetName() const = 0;
         virtual bool IsValid() const { return true; }

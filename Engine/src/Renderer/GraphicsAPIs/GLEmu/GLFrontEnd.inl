@@ -238,6 +238,42 @@
                 PutBytes(*p, s->Offset + (uint32_t)k * stride, values + (size_t)k * components, sizeof(T) * (size_t)components);
         }
 
+        // glGetUniformfv / glGetUniformiv: the value the program holds (asked for with the uniform's own kind of number, which is what the engine does)
+        template <typename T>
+        void GetUniform(GLuint program, GLint location, T* params)
+        {
+            Program* p = GetProgram(program);
+            const UniformSlot* s = p && p->Linked && params ? FindUniform(*p, location) : nullptr;
+            if (!s)
+                return;
+            if (s->Image >= 0)
+            {
+                if ((size_t)s->Image < p->Images.size())
+                    *params = (T)p->Images[(size_t)s->Image].Unit;
+                return;
+            }
+            if (s->Sampler >= 0)
+            {
+                const auto& units = p->Samplers[(size_t)s->Sampler].Units;
+                if ((size_t)s->SamplerElement < units.size())
+                    *params = (T)units[(size_t)s->SamplerElement];
+                return;
+            }
+            uint32_t rows = 1, columns = 1;
+            switch (s->Type)
+            {
+                case GL_FLOAT_VEC2: case GL_INT_VEC2: case GL_UNSIGNED_INT_VEC2: case GL_BOOL_VEC2: rows = 2; break;
+                case GL_FLOAT_VEC3: case GL_INT_VEC3: case GL_UNSIGNED_INT_VEC3: case GL_BOOL_VEC3: rows = 3; break;
+                case GL_FLOAT_VEC4: case GL_INT_VEC4: case GL_UNSIGNED_INT_VEC4: case GL_BOOL_VEC4: rows = 4; break;
+                case GL_FLOAT_MAT3: rows = columns = 3; break;
+                case GL_FLOAT_MAT4: rows = columns = 4; break;
+                default: break;
+            }
+            for (uint32_t column = 0; column < columns; ++column)
+                if (const size_t from = (size_t)s->Offset + (size_t)column * s->MatrixStride; from + rows * sizeof(T) <= p->Globals.size())
+                    std::memcpy(params + column * rows, p->Globals.data() + from, rows * sizeof(T));
+        }
+
         void UniformMatrix(GLint location, GLsizei count, GLboolean transpose, const GLfloat* v, int dim)
         {
             Program* p = CurrentProgram();
@@ -1465,6 +1501,9 @@
         void APIENTRY Uniform4f(GLint loc, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3) { const GLfloat v[4] = { v0, v1, v2, v3 }; UniformVec<GLfloat>(loc, 1, 4, v); }
         void APIENTRY UniformMatrix3fv(GLint loc, GLsizei count, GLboolean transpose, const GLfloat* v) { UniformMatrix(loc, count, transpose, v, 3); }
         void APIENTRY UniformMatrix4fv(GLint loc, GLsizei count, GLboolean transpose, const GLfloat* v) { UniformMatrix(loc, count, transpose, v, 4); }
+
+        void APIENTRY GetUniformfv(GLuint program, GLint loc, GLfloat* params) { GetUniform<GLfloat>(program, loc, params); }
+        void APIENTRY GetUniformiv(GLuint program, GLint loc, GLint* params) { GetUniform<GLint>(program, loc, params); }
 
         // ── Drawing ──
         void APIENTRY DrawArrays(GLenum mode, GLint first, GLsizei count)
@@ -2819,6 +2858,7 @@
             CQ_VKGL_FN(ProgramUniform1ui, ProgramUniform1ui), CQ_VKGL_FN(ProgramUniform2f, ProgramUniform2f),
             CQ_VKGL_FN(ProgramUniform4f, ProgramUniform4f), CQ_VKGL_FN(ProgramUniform4ui, ProgramUniform4ui),
             CQ_VKGL_FN(CheckNamedFramebufferStatus, CheckNamedFramebufferStatus),
+            CQ_VKGL_FN(GetUniformfv, GetUniformfv), CQ_VKGL_FN(GetUniformiv, GetUniformiv),
             CQ_VKGL_FN(Uniform2fv, Uniform2fv), CQ_VKGL_FN(Uniform4fv, Uniform4fv), CQ_VKGL_FN(Uniform2iv, Uniform2iv), CQ_VKGL_FN(Uniform3iv, Uniform3iv),
             CQ_VKGL_FN(Uniform4iv, Uniform4iv), CQ_VKGL_FN(Uniform1ui, Uniform1ui), CQ_VKGL_FN(Uniform2ui, Uniform2ui), CQ_VKGL_FN(Uniform3ui, Uniform3ui),
             CQ_VKGL_FN(Uniform4ui, Uniform4ui), CQ_VKGL_FN(Uniform1uiv, Uniform1uiv), CQ_VKGL_FN(Uniform2uiv, Uniform2uiv), CQ_VKGL_FN(Uniform3uiv, Uniform3uiv),

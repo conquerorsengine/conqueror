@@ -18,6 +18,8 @@
 #include "Scene/MeshRendererMaterial.h"
 #include "Renderer/Utilities/Renderer3D/MaterialAsset.h"
 #include "Scene.h"
+#include <array>
+#include <atomic>
 #include <random>
 #include "Core/Localization/Localization.h"
 #include "Core/Animation/PropertyAnimation.h"
@@ -3899,12 +3901,24 @@ namespace Conqueror
 
     Entity Scene::FindEntityByUUID(uint64_t uuid)
     {
+        // Where the last searches ended, by the ID (for every scene; only a place to look first): splines and scripts ask for the same objects every frame, and each
+        // time the search went through all the objects of the scene
+        static std::array<std::atomic<uint32_t>, 1024> s_Places{};
+        std::atomic<uint32_t>& place = s_Places[(uuid * 0x9E3779B97F4A7C15ull) >> 54];
+        const auto last = (entt::entity)place.load(std::memory_order_relaxed);
+        if (m_Registry.valid(last))
+            if (const auto* id = m_Registry.try_get<IDComponent>(last); id && id->ID == uuid)
+                return Entity{ last, this };
+
         auto view = m_Registry.view<IDComponent>();
         for (auto entity : view)
         {
             const auto& id = view.get<IDComponent>(entity);
             if (id.ID == uuid)
+            {
+                place.store((uint32_t)entity, std::memory_order_relaxed);
                 return Entity{ entity, this };
+            }
         }
         return {};
     }

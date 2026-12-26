@@ -1,5 +1,6 @@
 #include "ConsoleVariables.h"
 #include "Renderer/PassSplit.h"
+#include "Renderer/GraphicsAPIs/OpenGL/OpenGLShader.h"
 #include "Renderer/AntiAliasing.h"
 #include "Renderer/UpscalerSelfTest.h"
 #include "Renderer/Upscalers/VkGLInterop.h"
@@ -538,6 +539,9 @@ namespace Conqueror
         AddValue("r.PassSplit", "The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on", CVarType::Int,
             []() { return std::to_string(PassSplit::GetMode()); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; PassSplit::SetMode(i); return true; });
+        AddValue("r.UniformCache", "A value a shader program already holds is not sent to the graphics driver again (on by default; the same image, less CPU time): 0 every value is sent, 1 on, 2 on and each value left out is compared with the driver's (slow, for tests)", CVarType::Int,
+            []() { return std::to_string(OpenGLShader::GetValueMode()); },
+            [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; OpenGLShader::SetValueMode(i); return true; });
         AddValue("t.MaxFPS", "Frame rate limit (0 = unlimited)", CVarType::Int,
             []() { return std::to_string(ProjectSettings::Quality().TargetFrameRate); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; ProjectSettings::Quality().TargetFrameRate = std::max(0, i); return true; });

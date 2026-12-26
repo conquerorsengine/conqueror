@@ -1,3 +1,4 @@
+#include "Renderer/GraphicsAPIs/OpenGL/OpenGLShader.h"
 #include "ImGuiLayer.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 #include "Core/Application.h"
@@ -238,6 +239,7 @@ namespace Conqueror
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         glfwSwapBuffers(target);
         glfwMakeContextCurrent(previous);
+        OpenGLShader::ForgetCurrentProgram();
         if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
             ImGui::UpdatePlatformWindows();
     }
@@ -416,6 +418,7 @@ namespace Conqueror
             if (!hold)
                 ImGui::RenderPlatformWindowsDefault();
             glfwMakeContextCurrent(backup_current_context);
+            OpenGLShader::ForgetCurrentProgram();
         }
     }
 

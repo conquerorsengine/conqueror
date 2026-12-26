@@ -11636,6 +11636,18 @@ namespace Conqueror::Editor
             std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u",
                           rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws);
             Automation::Report(buf);
+            // uniforms (with r.UniformCache 2): values were left out, and the driver held each of them
+            if (a.size() > 1 && a[1] == "uniforms")
+            {
+                uint64_t leftOut = 0, wrong = 0;
+                OpenGLShader::GetValueChecks(leftOut, wrong);
+                Automation::Report("UNIFORMS left out " + std::to_string(leftOut) + ", wrong " + std::to_string(wrong));
+                if (!leftOut || wrong)
+                {
+                    err = std::to_string(wrong) + " of " + std::to_string(leftOut) + " values left out were not in the program";
+                    return false;
+                }
+            }
             if (a.size() > 2 && a[1] == "plain" && (rs.PlainSurfaceDraws > 0) != (a[2] == "1"))
             {
                 err = std::to_string(rs.PlainSurfaceDraws) + " objects were drawn with a short surface program (" + (a[2] == "1" ? "some" : "none") + " expected)";
