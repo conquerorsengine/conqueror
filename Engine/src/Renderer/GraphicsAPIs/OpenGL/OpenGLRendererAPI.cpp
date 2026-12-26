@@ -101,14 +101,14 @@ namespace Conqueror
     {
         vertexArray->Bind();
         uint32_t count = indexCount ? indexCount : vertexArray->GetIndexBuffer()->GetCount();
-        PassSplit::BeforeDraw();
+        PassSplit::BeforeDraw(vertexArray.get());
         glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT, nullptr);
     }
 
     void OpenGLRendererAPI::DrawLines(const std::shared_ptr<VertexArray>& vertexArray, uint32_t vertexCount)
     {
         vertexArray->Bind();
-        PassSplit::BeforeDraw();
+        PassSplit::BeforeDraw(vertexArray.get());
         glDrawArrays(GL_LINES, 0, vertexCount);
     }
 

@@ -1,0 +1,44 @@
+# template: fps
+# serial
+# Regression of 25 December (77622691, found by QA before 0.59.16): the engine ends the scene pass's batches itself so that no object is missing for a frame on
+# AMD with Mesa's threaded driver (Renderer/PassSplit.h). It did so with glFlush: a submission to the kernel per batch, 0.3 to 1 ms each. The main thread waited
+# up to 3 ms for them, the GPU stood idle between the parts (Opaque 0.8 -> 5 ms). Now the batch ends without a submission. In the Viewport and in Play, at the
+# usual frame limit, the frames with r.PassSplit on and off must cost the same: checks/pass_split_cost.py compares the exported profiles. Other drivers do not
+# split: there both are the same frame
+# check: python3 -I {dir}/checks/pass_split_cost.py {work}
+timeout 300
+wait_until 60000 layout_settled
+idle_hold off
+profiler open
+click_item Viewport
+wait 60
+cvar r.PassSplit 0
+wait 30
+profiler record on
+wait 70
+profiler export {work}/viewport_off.json
+profiler record off
+cvar r.PassSplit -1
+wait 30
+profiler record on
+wait 70
+profiler export {work}/viewport_on.json
+profiler record off
+click_item Game
+play
+wait 100
+cvar r.PassSplit 0
+wait 30
+profiler record on
+wait 70
+profiler export {work}/play_off.json
+profiler record off
+cvar r.PassSplit -1
+wait 30
+profiler record on
+wait 70
+profiler export {work}/play_on.json
+profiler record off
+stop
+wait 5
+quit

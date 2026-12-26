@@ -527,7 +527,7 @@ namespace Conqueror
         AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });
-        AddValue("r.PassSplit", "The engine ends the scene pass's GPU command buffers itself and waits once for the pixels before each (radeonsi submits them in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on", CVarType::Int,
+        AddValue("r.PassSplit", "The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on", CVarType::Int,
             []() { return std::to_string(PassSplit::GetMode()); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; PassSplit::SetMode(i); return true; });
         AddValue("t.MaxFPS", "Frame rate limit (0 = unlimited)", CVarType::Int,

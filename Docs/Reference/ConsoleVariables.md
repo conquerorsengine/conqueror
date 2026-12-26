@@ -60,7 +60,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite` | `1` | Virtual Geometry: 1 GPU-driven clusters (LOD, frustum and occlusion culling on the GPU, instances batched), 0 CPU selection |
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
-| `r.PassSplit` | `-1` | The engine ends the scene pass's GPU command buffers itself and waits once for the pixels before each (radeonsi submits them in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
+| `r.PassSplit` | `-1` | The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
 | `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |

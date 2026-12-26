@@ -183,7 +183,7 @@ namespace Conqueror
                                          AOMap ? AOMap.get() : m_WhiteTexture.get(), EmissionMap ? EmissionMap.get() : m_BlackTexture.get() };
             static const Texture2D* s_Used[6] = {};
             static const Shader* s_Program = nullptr;
-            PassSplit::KeepsTextures(s_Program == shader.get() && !MaterialShader && std::equal(used, used + 6, s_Used));
+            PassSplit::MaterialBound(shader->GetRendererID(), s_Program == shader.get() && !MaterialShader && std::equal(used, used + 6, s_Used));
             std::copy(used, used + 6, s_Used);
             s_Program = shader.get();
         }
