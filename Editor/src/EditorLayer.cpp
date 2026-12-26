@@ -40,6 +40,7 @@
 #include <stb_image.h>
 #include <thread>
 #include "Renderer/GameViewModes.h"
+#include "Renderer/FasterOf.h"
 #include <yaml-cpp/yaml.h>
 #include "Assets/VolumeProfileInspector.h"
 #include "Assets/ShaderVariantInspector.h"
@@ -1466,6 +1467,7 @@ namespace Conqueror::Editor
         // On the battery (or with the battery saver) Windows holds the processor and the graphics card down
         if (const std::string power = Platform::GetPowerSource(); !power.empty())
             out << "Power: " << power << "\n";
+        out << FasterOf::Report();
         out << "Frames recorded: " << usedFrames << "\n";
         auto median = [](std::vector<double>& v) {
             if (v.empty())
@@ -1553,6 +1555,7 @@ namespace Conqueror::Editor
             { "SSAO off", "r.SSAO 0" },
             { "SSAO at half resolution", "r.SSAOFullRes 0" },
             { "SSGI off", "r.SSGI 0" },
+            { "SSGI filter in compute groups", "r.SSGIFilterGroups 1" },
             { "SSGI filter as a pixel shader", "r.SSGIFilterGroups 0" },
             { "TAA not by regions", "r.TAARegions 0" },
             { "Short surface programs off", "r.PlainSurfaces 0" },

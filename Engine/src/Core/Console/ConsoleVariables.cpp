@@ -452,7 +452,8 @@ namespace Conqueror
                        "in the accumulated image (the history is kept under them)", &R::SeparateTranslucency, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.PlainSurfaces", "Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or "
                        "lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program", &R::PlainSurfaces, [](Scene&) { return 1; }, 0, 1);
-        AddIntOverride("r.SSGIFilterGroups", "The spatial filter of the screen space global illumination: 1 in compute groups that share their texture reads, 0 as a pixel shader (the same image; which one is faster depends on the graphics card)", &R::SSGIFilterGroups, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.SSGIFilterGroups", "The spatial filter of the screen space global illumination: 1 in compute groups that share their texture reads, 0 as a pixel shader, -1 the engine times both when it starts and keeps the faster one (the same image)",
+                       &R::SSGIFilterGroups, [](Scene&) { return -1; }, -1, 1);
         AddIntOverride("r.TAARegions", "TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program", &R::TAARegions, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.TAADebug", "TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history)", &R::TAADebug, [](Scene&) { return 0; }, 0, 1);
         AddIntOverride("r.AntiAliasing", "Anti-aliasing method: 0 off, 1 FXAA, 2 SMAA, 3 TAA, 4 TAA+FXAA, 5 MSAA, 6 CSAA, 7 SSAA, 8 FSAA, 9 EQAA, 10 MLAA, 11 CMAA, "

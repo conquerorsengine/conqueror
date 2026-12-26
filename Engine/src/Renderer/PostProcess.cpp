@@ -193,6 +193,7 @@ namespace Conqueror
         LoadShader("SSAOBlurFull", "Engine/src/Shaders/PostProcess/SSAOBlurFull.cqsh");
         LoadShader("Composite", "Engine/src/Shaders/PostProcess/Composite.cqsh");
         LoadShader("Sharpen", "Engine/src/Shaders/PostProcess/Sharpen.cqsh");
+        LoadShader("SharpenPlain", "Engine/src/Shaders/PostProcess/SharpenPlain.cqsh");
         LoadShader("EdgeMask", "Engine/src/Shaders/PostProcess/EdgeMask.cqsh");
         LoadShader("EdgePairs", "Engine/src/Shaders/PostProcess/EdgePairs.cqsh");
         LoadShader("SSR", "Engine/src/Shaders/PostProcess/SSR.cqsh");
@@ -2999,6 +3000,10 @@ namespace Conqueror
         m_WantDepthReplayTAAU = false;
         auto fxaa = PostProcess::GetShader("FXAA");
         auto sharpen = PostProcess::GetShader("Sharpen");
+        // Without a temporal upscaler and for plain copies: the same without its parts for upscaled images, a third as long
+        auto sharpenPlain = PostProcess::GetShader("SharpenPlain");
+        if (!Valid(sharpenPlain))
+            sharpenPlain = sharpen;
         const glm::vec2 invSize(1.0f / m_Width, 1.0f / m_Height);
         const AntiAliasingMode aa = m_AAMode;
         // TAA was resolved in HDR this frame (temporal methods); no TAA with an orthographic camera
@@ -4478,35 +4483,35 @@ namespace Conqueror
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
             }
-            else if (Valid(sharpen))
+            else if (Valid(sharpenPlain))
             {
                 // Sharpening (otherwise a copy)
                 toOutput();
-                sharpen->Bind();
-                sharpen->SetInt("u_ScreenTexture", 0);
-                sharpen->SetFloat2("u_InverseScreenSize", invSize);
-                sharpen->SetFloat("u_Amount", std::min(sharpenAmount, 1.0f));
+                sharpenPlain->Bind();
+                sharpenPlain->SetInt("u_ScreenTexture", 0);
+                sharpenPlain->SetFloat2("u_InverseScreenSize", invSize);
+                sharpenPlain->SetFloat("u_Amount", std::min(sharpenAmount, 1.0f));
                 // TAA: while moving the history is resampled with a subpixel shift every frame and softens (textures, the gaps
                 // between cubes); the sharpness increases on those pixels, and when stopping (when the history sharpens with the
                 // re-accumulation) it returns to its old value
                 const bool motionSharpen = taa && !ownSharpen;
-                sharpen->SetInt("u_MotionState", 1);
-                sharpen->SetInt("u_HasMotionState", motionSharpen ? 1 : 0);
-                sharpen->SetFloat("u_MotionAmount", motionSharpen ? kTAAMotionSharpen : 0.0f);
+                sharpenPlain->SetInt("u_MotionState", 1);
+                sharpenPlain->SetInt("u_HasMotionState", motionSharpen ? 1 : 0);
+                sharpenPlain->SetFloat("u_MotionAmount", motionSharpen ? kTAAMotionSharpen : 0.0f);
                 // 366: a pixel that is only sky is not sharpened (the scene depth at the same resolution as the
                 // output)
                 const uint32_t skyDepth = (motionSharpen && !resample) ? GetSceneDepthTexture() : 0;
-                sharpen->SetInt("u_SkyMode", skyDepth ? 2 : 0);
-                sharpen->SetInt("u_SkyRange", 4);
+                sharpenPlain->SetInt("u_SkyMode", skyDepth ? 2 : 0);
+                sharpenPlain->SetInt("u_SkyRange", 4);
                 BindTexture(4, skyDepth);
                 BindTexture(0, cur);
                 BindTexture(1, motionSharpen ? m_TAAState[m_HistoryIndex].Texture : 0);
                 PostProcess::DrawFullscreenQuad();
                 BindTexture(4, 0);
-                sharpen->SetInt("u_SkyMode", 0);
+                sharpenPlain->SetInt("u_SkyMode", 0);
                 // The other sharpening passes do not set this uniform: so it does not stay on in the
                 // program state
-                sharpen->SetInt("u_HasMotionState", 0);
+                sharpenPlain->SetInt("u_HasMotionState", 0);
             }
         }
         else
@@ -4594,10 +4599,10 @@ namespace Conqueror
                 // steps form), and NIS magnifies only with non-temporal AA (FXAA, SMAA, MSAA ...); Unreal's NIS and Unity's FSR 1 do not add FXAA
                 // there either
                 toOutput();
-                sharpen->Bind();
-                sharpen->SetInt("u_ScreenTexture", 0);
-                sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / oW, 1.0f / oH));
-                sharpen->SetFloat("u_Amount", 0.0f);
+                sharpenPlain->Bind();
+                sharpenPlain->SetInt("u_ScreenTexture", 0);
+                sharpenPlain->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / oW, 1.0f / oH));
+                sharpenPlain->SetFloat("u_Amount", 0.0f);
                 BindTexture(0, m_Upscale.Texture);
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
@@ -4630,14 +4635,14 @@ namespace Conqueror
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
             }
-            else if (Valid(sharpen))
+            else if (Valid(sharpenPlain))
             {
                 // General: bilinear scaling (+ sharpening)
                 toOutput();
-                sharpen->Bind();
-                sharpen->SetInt("u_ScreenTexture", 0);
-                sharpen->SetFloat2("u_InverseScreenSize", invSize);
-                sharpen->SetFloat("u_Amount", std::min(sharpenAmount, 1.0f));
+                sharpenPlain->Bind();
+                sharpenPlain->SetInt("u_ScreenTexture", 0);
+                sharpenPlain->SetFloat2("u_InverseScreenSize", invSize);
+                sharpenPlain->SetFloat("u_Amount", std::min(sharpenAmount, 1.0f));
                 BindTexture(0, cur);
                 PostProcess::DrawFullscreenQuad();
             }
@@ -4652,10 +4657,10 @@ namespace Conqueror
             outOrigin = glm::vec2((float)outputViewport[0], (float)outputViewport[1]);
             const uint32_t held = RunStillHold(4, m_SpatialHold.Texture, outW, outH, holdReactive, holdMotion, holdStill, holdReset);
             toOutput();
-            sharpen->Bind();
-            sharpen->SetInt("u_ScreenTexture", 0);
-            sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
-            sharpen->SetFloat("u_Amount", 0.0f);
+            sharpenPlain->Bind();
+            sharpenPlain->SetInt("u_ScreenTexture", 0);
+            sharpenPlain->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+            sharpenPlain->SetFloat("u_Amount", 0.0f);
             BindTexture(0, held);
             PostProcess::DrawFullscreenQuad();
             Renderer::GetStats().PostProcessPasses++;

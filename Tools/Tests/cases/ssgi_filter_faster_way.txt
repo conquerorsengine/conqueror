@@ -1,0 +1,29 @@
+# template: fps
+# env: CQ_FASTER_OF=1
+# Liste 4 item 2: the bounce light's spatial filter in compute groups takes a fifth of the pixel shader's time on an RX 580, but on an Intel HD 620 the pass
+# became 3.5 ms slower. The engine times both ways when it starts and keeps the faster one (Renderer/FasterOf); both must give the same picture, or it would
+# change while they are timed
+wait_until 3000 layout_settled
+focus Viewport
+view_option grid off
+cvar r.AntiAliasing 0
+wait 200
+log_expect "SSGI filter:"
+cvar r.SSGIFilterGroups 1
+wait 60
+jitter_phase 0
+random_seed 7
+viewport_dump {work}/ssgi_groups 1
+wait 5
+cvar r.SSGIFilterGroups 0
+wait 60
+viewport_dump {work}/ssgi_pixel 1
+wait 5
+cvar r.SSGI 0
+wait 60
+viewport_dump {work}/ssgi_off 1
+wait 5
+image_diff {work}/ssgi_groups/frame_000000.png {work}/ssgi_pixel/frame_000000.png 0 0 1 1 max% 0.1 diff 2
+image_diff {work}/ssgi_groups/frame_000000.png {work}/ssgi_off/frame_000000.png 0 0 1 1 min% 1 diff 2
+cvar r.SSGIFilterGroups -1
+quit

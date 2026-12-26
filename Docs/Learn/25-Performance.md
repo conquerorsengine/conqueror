@@ -44,7 +44,9 @@ a widening field of view or the TAA debug view. The still program runs only in t
 (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the regions. Together they are the `TAA` row;
 `r.TAARegions 0` turns the split off to compare.
 
-The `SSGI` row (bounce light) contains `SSGI rays`, `SSGI accumulation` and `SSGI filter`.
+The `SSGI` row (bounce light) contains `SSGI rays`, `SSGI accumulation` and `SSGI filter`. The filter exists in two versions with the same image; the
+engine times both in the first seconds and keeps the one that is faster on this graphics card. The report's `SSGI filter:` line shows the choice and both
+times, `r.SSGIFilterGroups` sets one by hand.
 
 The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
 while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,
@@ -66,6 +68,7 @@ frames, of which the median is written. The steps:
 | SSAO off | `r.SSAO 0` |
 | SSAO at half resolution | `r.SSAOFullRes 0` |
 | SSGI off | `r.SSGI 0` |
+| SSGI filter in compute groups | `r.SSGIFilterGroups 1` |
 | SSGI filter as a pixel shader | `r.SSGIFilterGroups 0` |
 | TAA not by regions | `r.TAARegions 0` |
 | Short surface programs off | `r.PlainSurfaces 0` |

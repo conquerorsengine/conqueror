@@ -1,0 +1,17 @@
+#language GLSL
+// The final pass at the native resolution (native TAA, no temporal upscaler): Sharpen.cqsh without the upscalers' parts (Include/SharpenFragment.glsl)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#define CQ_SHARPEN_PLAIN 1
+#include "Include/SharpenFragment.glsl"

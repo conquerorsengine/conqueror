@@ -2,6 +2,7 @@
 #include "Scene/FogVolume.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Profiling/FrameProfiler.h"
+#include "Renderer/FasterOf.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
@@ -312,8 +313,11 @@ namespace Conqueror
                 }
                 // 3) Spatial filter (Liste 4 item 2: in groups of pixels that share their reads where compute shaders run)
                 CQ_PROFILE_GPU("SSGI filter");
-                auto filter = ConsoleSystem::Overrides().SSGIFilterGroups != 0 ? PostProcess::GetShader("SSGIFilter") : nullptr;
-                if (Valid(filter))
+                static FasterOf s_FilterWay("SSGI filter", "compute groups", "pixel shader");   // the same picture; which one is faster depends on the graphics card
+                auto filter = PostProcess::GetShader("SSGIFilter");
+                const int wanted = ConsoleSystem::Overrides().SSGIFilterGroups;
+                const bool timed = wanted < 0 && Valid(filter);
+                if (timed ? s_FilterWay.Begin((uint64_t)halfW * halfH) : wanted != 0 && Valid(filter))
                 {
                     // The accumulation target must not stay bound while it is read (Direct3D would unbind the texture)
                     glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
@@ -337,6 +341,8 @@ namespace Conqueror
                     BindTexture(3, m_GIHistory[next].Texture);
                     PostProcess::DrawFullscreenQuad();
                 }
+                if (timed)
+                    s_FilterWay.End();
                 Renderer::GetStats().PostProcessPasses += 3;
                 giDone = true;
             }
