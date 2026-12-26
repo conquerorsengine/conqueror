@@ -136,6 +136,7 @@
 #include "Core/Assets/AssetGuid.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Utils/FileSystem.h"
+#include "Core/Utils/Platform.h"
 #include "Core/Automation/Automation.h"
 #include "StartupHold.h"
 #include "Core/Recording/Recorder.h"
@@ -1402,12 +1403,15 @@ namespace Conqueror::Editor
             if (f.GPUMs >= 0.0)
                 anyGpu = true;
         double worstCpu = 0.0;
-        std::vector<double> cpuTimes;
+        std::vector<double> cpuTimes, gpuTimes;
+        std::map<std::string, std::vector<double>> gpuMs;   // name -> every frame's time: a few stopped frames move an average, not the median
+        std::vector<const FrameData*> slowest;
         for (const FrameData& f : frames)
         {
             if (anyGpu && f.GPUMs < 0.0)
                 continue;   // the GPU timestamps of the newest frames resolve later
             ++usedFrames;
+            slowest.push_back(&f);
             worstCpu = std::max(worstCpu, f.CPUMs);
             cpuTimes.push_back(f.CPUMs);
             cpuTotal += f.CPUMs;
@@ -1415,13 +1419,18 @@ namespace Conqueror::Editor
             {
                 gpuTotal += f.GPUMs;
                 ++gpuFrames;
+                gpuTimes.push_back(f.GPUMs);
             }
+            std::map<std::string, double> passMs;
             for (const GPUSample& g : f.GPUSamples)
             {
                 auto& e = gpu[g.Name];
                 e.first += g.DurationMs;
                 ++e.second;
+                passMs[g.Name] += g.DurationMs;
             }
+            for (const auto& [name, ms] : passMs)
+                gpuMs[name].push_back(ms);
             // A row's own time (without the rows inside it): time that no row inside explains stays visible
             std::vector<double> own(f.Samples.size());
             for (size_t i = 0; i < f.Samples.size(); ++i)
@@ -1448,10 +1457,26 @@ namespace Conqueror::Editor
         std::ofstream out(path, std::ios::trunc);
         out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance report\n";
         out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
-        out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
+        out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH;
+        if (m_ViewportPanel)
+            out << ", Viewport " << (int)m_ViewportPanel->GetViewportSize().x << "x" << (int)m_ViewportPanel->GetViewportSize().y;
+        if (m_GamePanel)
+            out << ", Game " << (int)m_GamePanel->GetViewportSize().x << "x" << (int)m_GamePanel->GetViewportSize().y;
+        out << "\n";
+        // On the battery (or with the battery saver) Windows holds the processor and the graphics card down
+        if (const std::string power = Platform::GetPowerSource(); !power.empty())
+            out << "Power: " << power << "\n";
         out << "Frames recorded: " << usedFrames << "\n";
+        auto median = [](std::vector<double>& v) {
+            if (v.empty())
+                return 0.0;
+            std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
         if (usedFrames > 0)
         {
+            const double midCpu = median(cpuTimes), midGpu = median(gpuTimes);
+            out << "Median CPU frame: " << midCpu << " ms, median GPU: " << midGpu << " ms -> about " << 1000.0 / std::max({ midCpu, midGpu, 0.001 }) << " FPS\n";
             const double avgGpu = gpuFrames > 0 ? gpuTotal / gpuFrames : 0.0;
             out << "Average CPU frame: " << (cpuTotal / usedFrames) << " ms, average GPU: " << avgGpu << " ms -> about " << (1000.0 / std::max(cpuTotal / usedFrames, std::max(avgGpu, 0.001))) << " FPS\n";
             std::sort(cpuTimes.begin(), cpuTimes.end());
@@ -1488,11 +1513,33 @@ namespace Conqueror::Editor
                 out << "  " << rows[i].second << "\t" << rows[i].first;
                 if (auto it = cpuOwn.find(rows[i].first); &m == &cpu && it != cpuOwn.end() && rows[i].second - it->second / std::max(n, 1) > 0.05)
                     out << "\t(own " << std::max(it->second / std::max(n, 1), 0.0) << ")";
+                if (auto it = gpuMs.find(rows[i].first); &m == &gpu && it != gpuMs.end())
+                    out << "\t(median " << median(it->second) << ", " << it->second.size() << " frames)";
                 out << "\n";
             }
         };
         dump("GPU passes", gpu, usedFrames);
         dump("CPU samples", cpu, usedFrames);
+        // What the frames that stood still did
+        std::sort(slowest.begin(), slowest.end(), [](const FrameData* a, const FrameData* b) { return a->CPUMs > b->CPUMs; });
+        out << "\nSlowest frames (number in the recording: CPU ms, GPU ms; the largest own times)\n";
+        for (size_t i = 0; i < slowest.size() && i < 8; ++i)
+        {
+            const FrameData& f = *slowest[i];
+            std::map<std::string, double> own;
+            for (const Sample& smp : f.Samples)
+            {
+                own[smp.Name] += (double)smp.DurationNs * 1e-6;
+                if (smp.Parent < f.Samples.size())
+                    own[f.Samples[smp.Parent].Name] -= (double)smp.DurationNs * 1e-6;
+            }
+            std::vector<std::pair<std::string, double>> rows(own.begin(), own.end());
+            std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
+            out << "  " << f.Index - frames.front().Index << ": " << f.CPUMs << ", " << f.GPUMs << ";";
+            for (size_t r = 0; r < rows.size() && r < 4; ++r)
+                out << " " << rows[r].first << " " << rows[r].second;
+            out << "\n";
+        }
         out.close();
         CQ_CORE_INFO("[Performance] Report written: {0} ({1} frames)", path.string(), usedFrames);
     }
@@ -1506,6 +1553,9 @@ namespace Conqueror::Editor
             { "SSAO off", "r.SSAO 0" },
             { "SSAO at half resolution", "r.SSAOFullRes 0" },
             { "SSGI off", "r.SSGI 0" },
+            { "SSGI filter as a pixel shader", "r.SSGIFilterGroups 0" },
+            { "TAA not by regions", "r.TAARegions 0" },
+            { "Short surface programs off", "r.PlainSurfaces 0" },
             { "Bloom off", "r.Bloom 0" },
             { "Shadows off", "r.Shadows 0" },
             { "Volumetric clouds off", "r.VolumetricClouds 0" },
@@ -1564,38 +1614,40 @@ namespace Conqueror::Editor
             return;
         // The step is over: its average GPU / CPU time and the slowest passes
         const auto& frames = FrameProfiler::GetFrames();
-        std::map<std::string, std::pair<double, int>> gpu;
-        double gpuTotal = 0.0, cpuTotal = 0.0;
-        int gpuFrames = 0, used = 0;
+        // Medians: a frame in which the computer did something else does not count
+        std::map<std::string, std::vector<double>> gpu;
+        std::vector<double> gpuTimes;
         for (const FrameData& f : frames)
         {
             if (f.GPUMs < 0.0)
                 continue;
-            ++used;
-            cpuTotal += f.CPUMs;
-            gpuTotal += f.GPUMs;
-            ++gpuFrames;
+            gpuTimes.push_back(f.GPUMs);
+            std::map<std::string, double> passMs;
             for (const GPUSample& g : f.GPUSamples)
-            {
-                auto& e = gpu[g.Name];
-                e.first += g.DurationMs;
-                ++e.second;
-            }
+                passMs[g.Name] += g.DurationMs;
+            for (const auto& [name, ms] : passMs)
+                gpu[name].push_back(ms);
         }
+        const int used = (int)gpuTimes.size();
+        auto median = [](std::vector<double>& v) {
+            if (v.empty())
+                return -1.0;
+            std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
         std::vector<std::pair<std::string, double>> rows;
         for (auto& [name, v] : gpu)
-            rows.emplace_back(name, v.first / std::max(used, 1));
+            rows.emplace_back(name, median(v));
         std::sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.second > b.second; });
         char line[256];
-        std::snprintf(line, sizeof(line), "%-38s GPU %8.2f ms  (%d of %d frames)   ", kPerfExperiments[m_PerfExpStep].Name, gpuFrames > 0 ? gpuTotal / gpuFrames : -1.0, used, (int)frames.size());
+        std::snprintf(line, sizeof(line), "%-38s GPU %8.2f ms  (%d of %d frames)   ", kPerfExperiments[m_PerfExpStep].Name, median(gpuTimes), used, (int)frames.size());
         m_PerfExpText += line;
-        for (size_t i = 0; i < rows.size() && i < 6; ++i)
+        for (size_t i = 0; i < rows.size() && i < 10; ++i)
         {
             std::snprintf(line, sizeof(line), "%s %.2f   ", rows[i].first.c_str(), rows[i].second);
             m_PerfExpText += line;
         }
         m_PerfExpText += "\n";
-        (void)cpuTotal;
 
         ++m_PerfExpStep;
         ConsoleSystem::ClearOverrides();
@@ -1612,7 +1664,7 @@ namespace Conqueror::Editor
             out << "Conqueror's Engine " << CQ_ENGINE_VERSION << " - performance experiments\n";
             out << "GPU: " << RendererAPI::GetDeviceDescription() << "\n";
             out << "Window: " << (int)m_StartupLastW << "x" << (int)m_StartupLastH << "\n";
-            out << "Every step: " << kPerfExpWarmFrames << " warm-up frames, then " << kPerfExpFrames << " rendered frames; one setting changed at a time; the six slowest GPU passes (ms per frame)\n\n";
+            out << "Every step: " << kPerfExpWarmFrames << " warm-up frames, then " << kPerfExpFrames << " rendered frames; one setting changed at a time; the ten slowest GPU passes (median ms per frame)\n\n";
             out << m_PerfExpText;
             out.close();
             CQ_CORE_INFO("[Performance] Experiments written: {0}", path.string());
@@ -9546,6 +9598,11 @@ namespace Conqueror::Editor
                 const bool slowest = text.find("Slowest frame (CPU)") != std::string::npos;
                 const size_t gpuAt = text.find("GPU passes");
                 const bool passRows = gpuAt != std::string::npos && text.find('\t', gpuAt) != std::string::npos;
+                if (text.find("Median CPU frame: ") == std::string::npos || text.find("(median ", gpuAt) == std::string::npos || text.find("Slowest frames (") == std::string::npos)
+                {
+                    err = "PerformanceReport.txt: the medians or the slowest frames are missing";
+                    return false;
+                }
                 Automation::Report("Performance report: " + std::to_string(frames) + " frames, slowest frame line " + (slowest ? "yes" : "no") + ", GPU pass rows " + (passRows ? "yes" : "no"));
                 // gpu expect_perf_report [min frames]: the report stops after 45 s; a slow device (the FPS template on the Windows probe's software device,
                 // ~3 FPS) records fewer than the default 200 frames in that time

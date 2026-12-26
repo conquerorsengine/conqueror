@@ -403,6 +403,16 @@ namespace Conqueror
 #endif
         }
 
+        std::string GetPowerSource()
+        {
+#ifdef CQ_PLATFORM_WINDOWS
+            SYSTEM_POWER_STATUS power{};
+            if (GetSystemPowerStatus(&power) && power.ACLineStatus <= 1)
+                return std::string(power.ACLineStatus == 0 ? "battery" : "plugged in") + (power.SystemStatusFlag == 1 ? ", battery saver on" : "");
+#endif
+            return {};
+        }
+
         std::string GetUserHomeDirectory()
         {
 #ifdef CQ_PLATFORM_POSIX

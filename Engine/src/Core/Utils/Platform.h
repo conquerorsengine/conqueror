@@ -39,6 +39,9 @@ namespace Conqueror
         CQ_API std::string GetWorkingDirectory();
         CQ_API bool SetWorkingDirectory(const std::string& path);
         
+        // Windows: "plugged in" / "battery", "battery saver on" (Windows holds the processor and the graphics card down); empty elsewhere
+        CQ_API std::string GetPowerSource();
+
         // System paths
         CQ_API std::string GetUserHomeDirectory();
         CQ_API std::string GetUserDocumentsDirectory();

@@ -20,15 +20,19 @@ text and the memory used by textures and meshes.
 **Debug > Performance Report** records 240 rendered frames (about 4 seconds at 60 FPS, 25 seconds at 10 FPS) and writes
 `PerformanceReport.txt` into the project folder:
 
-- the GPU name and graphics API, the window size and the number of frames;
-- the average CPU and GPU frame time and the frame rate they allow;
+- the GPU name and graphics API, the size of the window, the Viewport and the Game view, and the number of frames; on Windows also
+  whether the computer is plugged in or runs on its battery, where Windows holds the processor and the graphics card down;
+- the median CPU and GPU frame time and the frame rate they allow: the usual frame, which a few stopped frames do not change;
+- the average CPU and GPU frame time;
 - the slowest frame and the 99th percentile;
 - on Direct3D 11, the draw calls, binding calls, target changes and buffer writes per frame, and the time spent inside the graphics
   driver's calls (measured in 40 extra frames, because timing every call slows the frame down). The number in brackets is waiting: the driver holds the CPU until the GPU has caught up. On a slow GPU this wait is
   also inside the CPU sample of whatever pass made the call, so a pass can look expensive on the CPU without doing any work;
-- **GPU passes**: the average milliseconds per frame of every render pass, largest first;
+- **GPU passes**: the average milliseconds per frame of every render pass, largest first, with the median and the number of frames the pass
+  ran in;
 - **CPU samples**: the same for the CPU. A row contains the rows that ran inside it; `(own ...)` is the time without them. Every open
-  panel of the editor has its own row (`GUI.Hierarchy`, `GUI.Inspector`, `GUI.ContentBrowser` ...).
+  panel of the editor has its own row (`GUI.Hierarchy`, `GUI.Inspector`, `GUI.ContentBrowser` ...);
+- **Slowest frames**: the eight longest frames, their place in the recording and the rows that took the time in them.
 
 Keep the editor window open while it records: a minimized window renders nothing and its frames are not counted (it gives up
 after 45 seconds with what it has).
@@ -39,6 +43,8 @@ a widening field of view or the TAA debug view. The still program runs only in t
 (the object, its shadow, its occlusion); the rest of the image runs its shorter form, `TAA program: still, plain regions
 (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the regions. Together they are the `TAA` row;
 `r.TAARegions 0` turns the split off to compare.
+
+The `SSGI` row (bounce light) contains `SSGI rays`, `SSGI accumulation` and `SSGI filter`.
 
 The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
 while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,
@@ -52,7 +58,7 @@ nothing. So a scene lit by the sun and the sky draws fastest, and a small **Rang
 
 **Debug > Performance Experiments** runs the open scene several times with one setting changed at a time and writes the GPU time
 of every step to `PerformanceExperiments.txt` in the project folder. Every step renders 30 warm-up frames and then 90 measured
-frames. The steps:
+frames, of which the median is written. The steps:
 
 | Step | Console command |
 |------|-----------------|
@@ -60,6 +66,9 @@ frames. The steps:
 | SSAO off | `r.SSAO 0` |
 | SSAO at half resolution | `r.SSAOFullRes 0` |
 | SSGI off | `r.SSGI 0` |
+| SSGI filter as a pixel shader | `r.SSGIFilterGroups 0` |
+| TAA not by regions | `r.TAARegions 0` |
+| Short surface programs off | `r.PlainSurfaces 0` |
 | Bloom off | `r.Bloom 0` |
 | Shadows off | `r.Shadows 0` |
 | Volumetric clouds off | `r.VolumetricClouds 0` |

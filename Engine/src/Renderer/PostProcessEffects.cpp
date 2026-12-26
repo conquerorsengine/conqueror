@@ -288,7 +288,10 @@ namespace Conqueror
                 // 1) Trace
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GITemp.Framebuffer);
                 shader->SetInt("u_Mode", 0);
-                PostProcess::DrawFullscreenQuad();
+                {
+                    CQ_PROFILE_GPU("SSGI rays");
+                    PostProcess::DrawFullscreenQuad();
+                }
                 // 2) Temporal accumulation (with the previous frames)
                 const int next = 1 - m_GIHistoryIndex;
                 glBindFramebuffer(GL_FRAMEBUFFER, m_GIHistory[next].Framebuffer);
@@ -296,7 +299,10 @@ namespace Conqueror
                 shader->SetInt("u_HistoryValid", (m_GIHistoryValid && m_HasPrevViewProj) ? 1 : 0);
                 BindTexture(3, m_GITemp.Texture);
                 BindTexture(4, m_GIHistory[m_GIHistoryIndex].Texture);
-                PostProcess::DrawFullscreenQuad();
+                {
+                    CQ_PROFILE_GPU("SSGI accumulation");
+                    PostProcess::DrawFullscreenQuad();
+                }
                 // In a debug view (wireframe) this frame's accumulation is only shown, the history stays at the last lit frame
                 // (275)
                 if (!m_HoldTemporalHistory)
@@ -305,7 +311,8 @@ namespace Conqueror
                     m_GIHistoryValid = true;
                 }
                 // 3) Spatial filter (Liste 4 item 2: in groups of pixels that share their reads where compute shaders run)
-                auto filter = PostProcess::GetShader("SSGIFilter");
+                CQ_PROFILE_GPU("SSGI filter");
+                auto filter = ConsoleSystem::Overrides().SSGIFilterGroups != 0 ? PostProcess::GetShader("SSGIFilter") : nullptr;
                 if (Valid(filter))
                 {
                     // The accumulation target must not stay bound while it is read (Direct3D would unbind the texture)

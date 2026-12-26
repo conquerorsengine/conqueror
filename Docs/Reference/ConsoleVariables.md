@@ -83,6 +83,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.SSAOFullRes` | `1` | SSAO at full resolution (sharper, about twice the cost) or half resolution |
 | `r.SSGI` | `1` | Screen space global illumination (Lumen-style screen traces) on/off |
 | `r.SSGI.Intensity` | `0.8` | Screen space GI bounce strength |
+| `r.SSGIFilterGroups` | `1` | The spatial filter of the screen space global illumination: 1 in compute groups that share their texture reads, 0 as a pixel shader (the same image; which one is faster depends on the graphics card) |
 | `r.SSR` | `0` | Screen space reflections on/off |
 | `r.TAADebug` | `0` | TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history) |
 | `r.TAARegions` | `1` | TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program |
