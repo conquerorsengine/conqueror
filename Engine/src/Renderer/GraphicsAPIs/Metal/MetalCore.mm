@@ -166,7 +166,7 @@ namespace Conqueror::MTL
                          m_Split ? std::to_string(m_Split) : "all", Join(m_Skipped));
         // One less than the pieces of the ring: the frame that is being made has a piece too. With kFrames here the fourth frame wrote its data over that of
         // the first while the GPU still read it, whenever the GPU was three frames behind
-        NewInflight(kFrames - 1);
+        NewInflight(EnvInt("CQ_TRIAL_INFLIGHT") > 0 ? EnvInt("CQ_TRIAL_INFLIGHT") : kFrames - 1);
         for (Frame& f : m_Frames)
             if (!NewChunk(f, kChunkSize))
             {
@@ -429,6 +429,9 @@ namespace Conqueror::MTL
         m_FrameIndex = (m_FrameIndex + 1) % kFrames;
         // Wait until the frame that used the next piece of the ring is done
         Await(m_Inflight);
+        static uint32_t s_InUse = 0;
+        if (m_CompletedFrame + kFrames < m_FrameSerial && (++s_InUse <= 20 || s_InUse % 50 == 0))
+            CQ_CORE_WARN("[Metal] TRIAL {0}: frame {1} writes over the data of frame {2}, completed is {3}", s_InUse, m_FrameSerial, m_FrameSerial - kFrames, (uint64_t)m_CompletedFrame);
         Recover();
         Frame& f = m_Frames[m_FrameIndex];
         if (f.Chunks.size() > 1)
