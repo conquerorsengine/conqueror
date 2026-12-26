@@ -211,6 +211,8 @@ namespace Conqueror::Editor
         // Create a prefab from an entity dropped from the hierarchy
         void CreatePrefabFrom(Entity entity, const std::filesystem::path& directory);
         std::shared_ptr<Texture2D> GetThumbnail(const Entry& entry);
+        // The key of a file's thumbnail (Entry::Key): the path with the system's own separators ("Assets/a.png" of a project path is "Assets\\a.png" on Windows)
+        static std::string ThumbnailKey(const std::filesystem::path& file);
         bool IsImage(const std::string& ext) const;
 
         // File operations

@@ -1402,7 +1402,7 @@ namespace Conqueror::Editor
         }
         else
             ImportActivity::Add(path.string(), IsAudioFile(path) ? "Audio" : ext == ".cqmat" ? "Material" : "Asset", 0.0, true, "reimport requested", true);
-        m_Thumbnails.erase(path.string());
+        m_Thumbnails.erase(ThumbnailKey(path));
         m_Dirty = true;
     }
 
