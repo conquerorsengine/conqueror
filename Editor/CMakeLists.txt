@@ -35,6 +35,11 @@ target_link_libraries(${PROJECT_NAME} PUBLIC
     nfd
 )
 
+if(APPLE)
+    # libpython of the release packages (lib/)
+    set_target_properties(${PROJECT_NAME} PROPERTIES BUILD_RPATH "@executable_path/../lib" INSTALL_RPATH "@executable_path/../lib")
+endif()
+
 cq_apply_sanitizers(${PROJECT_NAME})
 
 # Build the Python script module together with the editor

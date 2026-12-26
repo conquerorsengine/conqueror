@@ -1,0 +1,7 @@
+using nativebridge;
+var e = FindEntity("Placed Lounge Chair 1");
+var s = EntityGetScale(e);
+var r = EntityGetRotation(e);
+var m = CreateEntity("TouchBefore");
+EntitySetPosition(m, s.x, r.y, 0);
+LogInfo("REGRESSION ar_touch before scale=" + s.x + " yaw=" + r.y + " fingers=" + GetTouchCount());

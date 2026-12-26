@@ -1,3 +1,4 @@
+#include "Core/Input/Touches.h"
 #include "Input.h"
 #include "Core/Application.h"
 #include "Core/Logging/Log.h"
@@ -423,6 +424,7 @@ namespace Conqueror
 
     void Input::Update()
     {
+        Touches::NewFrame();
         s_PreviousKeyStates = s_KeyStates;
         s_PreviousMouseButtonStates = s_MouseButtonStates;
         

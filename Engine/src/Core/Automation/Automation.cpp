@@ -1,4 +1,5 @@
 #include "Automation.h"
+#include "Core/Input/Touches.h"
 #include "Core/Logging/Log.h"
 #include "Core/Debug/CrashHandler.h"
 #include "Core/Input/Input.h"
@@ -448,6 +449,13 @@ namespace Conqueror
             if (cmd == "rdrag" || cmd == "mdrag")
             {
                 QueueDrag(origin.x + argf(1), origin.y + argf(2), origin.x + argf(3), origin.y + argf(4), (int)argf(5, 12), cmd == "rdrag" ? 1 : 2);
+                return true;
+            }
+            // touch <finger> <x> <y> began|moved|ended: one event of a finger on the screen (two fingers: pinch, twist)
+            if (cmd == "touch" && t.size() > 4)
+            {
+                Touches::Feed((int)argf(1), origin.x + argf(2), origin.y + argf(3),
+                              t[4] == "began" ? TouchPhase::Began : t[4] == "ended" ? TouchPhase::Ended : TouchPhase::Moved);
                 return true;
             }
             if (cmd == "scroll")

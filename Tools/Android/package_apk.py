@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Conqueror Engine -> Android APK paketleyici.
+"""Conqueror Engine -> Android APK packager.
 
 Turns a built game folder (the folder Build makes in the editor: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
 into a NativeActivity-based APK. The player (libconqueror.so) is compiled with the Android NDK; there is no Java code.
@@ -8,7 +8,7 @@ into a NativeActivity-based APK. The player (libconqueror.so) is compiled with t
                                        [--automotive | --tv | --chromeos] [--install] [--run]
 
 Requirements: the Android SDK (build-tools: aapt2, zipalign, apksigner; platforms/android-NN/android.jar), the NDK (only
---build), JDK (keytool / apksigner). SDK yolu $ANDROID_HOME, $ANDROID_SDK_ROOT ya da ~/Android/Sdk.
+--build), JDK (keytool / apksigner). The SDK path is $ANDROID_HOME, $ANDROID_SDK_ROOT or ~/Android/Sdk.
 """
 
 import argparse
@@ -341,8 +341,25 @@ def arcore_aar(cache_dir):
     return out
 
 
+# A change that is not listed here ends the activity, and with it the game: a system font / theme change (assetsPaths, also sent right after
+# the first boot), the language, the font size, a SIM card. The game handles all of them by itself, so every change this SDK knows is listed
+CONFIG_CHANGES = ("mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|density|"
+                  "screenSize|smallestScreenSize|layoutDirection|colorMode|grammaticalGender|fontWeightAdjustment|assetsPaths")
+
+
+def known_config_changes(platform):
+    """CONFIG_CHANGES without the names an older SDK platform does not know (aapt2 refuses those)"""
+    attrs = Path(platform) / "data" / "res" / "values" / "attrs_manifest.xml"
+    if not attrs.is_file():
+        return CONFIG_CHANGES
+    text = attrs.read_text(encoding="utf-8", errors="replace")
+    start = text.find('<attr name="configChanges"')
+    names = set(re.findall(r'<flag name="(\w+)"', text[start:text.find("</attr>", start)])) if start >= 0 else set()
+    return "|".join(n for n in CONFIG_CHANGES.split("|") if n in names) or CONFIG_CHANGES
+
+
 def manifest_xml(package, label, version_code, version_name, orientation, automotive, debuggable, icon=False, variant="phone",
-                 banner=False, arcore=False, player=False):
+                 banner=False, arcore=False, player=False, config_changes=CONFIG_CHANGES):
     automotive_feature = ('    <uses-feature android:name="android.hardware.type.automotive" android:required="true"/>\n'
                           if automotive else "")
     # Android TV: the TV launcher (leanback), remote / gamepad; the same APK runs on a phone too
@@ -436,7 +453,7 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
 {queries}    <application android:label="{label}"{icon_attr} android:hasCode="{has_code}" android:extractNativeLibs="true"
         android:isGame="true" android:appCategory="game" android:debuggable="{str(debuggable).lower()}">
 {app_meta}        <activity android:name="android.app.NativeActivity" android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density"
+            android:configChanges="{config_changes}"
             android:screenOrientation="{orientation}" android:launchMode="singleTask"
             android:theme="{theme}"{resizable}>
             <meta-data android:name="android.app.lib_name" android:value="conqueror"/>
@@ -591,7 +608,8 @@ def main():
         orientation = "unspecified" if args.chromeos else "landscape" if xr else args.orientation
         (tmp / "AndroidManifest.xml").write_text(manifest_xml(package, label, args.version_code, version_name,
                                                               orientation, args.automotive, not args.release, has_icon,
-                                                              variant, has_banner, args.arcore, args.player),
+                                                              variant, has_banner, args.arcore, args.player,
+                                                              known_config_changes(platform)),
                                                  encoding="utf-8")
         base = tmp / "base.apk"
         run([aapt2, "link", "-o", base, "-I", platform / "android.jar", "--manifest", tmp / "AndroidManifest.xml",

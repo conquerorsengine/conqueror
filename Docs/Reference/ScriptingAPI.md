@@ -728,6 +728,8 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `GetMouseDelta() -> {x, y}` | Cursor movement since last frame. |
 | `GetMousePosition() -> {x, y}` | Cursor position in window pixels. |
 | `GetMouseScrollDelta() -> float` | Wheel movement this frame. |
+| `GetTouch(index) -> {id, x, y, dx, dy, phase} \| null` | One finger: position and movement in window pixels, phase Began, Moved, Stationary, Ended or Canceled. Two of them make a pinch or a twist. |
+| `GetTouchCount() -> int` | Fingers on the screen (phones and tablets); the first one is the left mouse button as well. |
 | `GetMouseX() -> float` | Horizontal position of the mouse in the game view. |
 | `GetMouseY() -> float` | Vertical position of the mouse in the game view. |
 | `GetViewportBoundsMax() -> {x, y}` | Bottom right corner of the view on the screen, in pixels. |

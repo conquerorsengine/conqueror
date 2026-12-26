@@ -1,0 +1,30 @@
+# template: ar
+# AR template on a phone: two fingers on the selected furniture. Pinch (200 -> 300 pixels) = 1.5 times the size, twist by a quarter
+# turn clockwise = 90 degrees clockwise seen from above; the finger count and the phases reach the scripts, every phase for one frame
+wait 30
+focus Game
+script_errors mark
+play
+wait 420
+run_cqs_file "{dir}/checks/ar_touch_place.cqs"
+wait 60
+run_cqs_file "{dir}/checks/ar_touch_before.cqs"
+touch 0 400 400 began
+touch 1 600 400 began
+wait 3
+touch 1 700 400 moved
+wait 3
+touch 1 612 612 moved
+wait 3
+touch 1 400 700 moved
+wait 3
+run_cqs_file "{dir}/checks/ar_touch_after.cqs"
+touch 1 400 700 ended
+touch 0 400 400 ended
+wait 5
+run_cqs_file "{dir}/checks/ar_touch_lifted.cqs"
+entity expect_active RegressionCheckOK true
+entity expect_active RegressionLiftedOK true
+script_errors expect 0
+stop
+quit

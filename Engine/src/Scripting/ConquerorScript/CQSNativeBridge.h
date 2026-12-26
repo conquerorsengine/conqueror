@@ -96,6 +96,8 @@ namespace Conqueror::CQS
         static Value GetMouseY(int argCount, Value* args);
         static Value GetMouseDelta(int argCount, Value* args);
         static Value GetMouseScrollDelta(int argCount, Value* args);
+        static Value GetTouchCount(int argCount, Value* args);
+        static Value GetTouch(int argCount, Value* args);
         static Value SetCursorMode(int argCount, Value* args);
 
         // ── Input: Gamepad ──

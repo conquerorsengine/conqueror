@@ -233,6 +233,8 @@ namespace Conqueror::Scripting
             { "GetMousePosition", { "GetMousePosition() -> {x, y}", "Cursor position in window pixels.", "Input" } },
             { "GetMouseDelta", { "GetMouseDelta() -> {x, y}", "Cursor movement since last frame.", "Input" } },
             { "GetMouseScrollDelta", { "GetMouseScrollDelta() -> float", "Wheel movement this frame.", "Input" } },
+            { "GetTouchCount", { "GetTouchCount() -> int", "Fingers on the screen (phones and tablets); the first one is the left mouse button as well.", "Input" } },
+            { "GetTouch", { "GetTouch(index) -> {id, x, y, dx, dy, phase} | null", "One finger: position and movement in window pixels, phase Began, Moved, Stationary, Ended or Canceled. Two of them make a pinch or a twist.", "Input" } },
             { "SetCursorMode", { "SetCursorMode(mode)", "0 normal, 1 hidden, 2 locked (FPS camera). Esc or losing focus releases the lock (the cursor appears in the middle of the game view and the game gets no mouse input); clicking the game view locks it again without passing that click to the game.", "Input" } },
             { "GetGamepadLeftStick", { "GetGamepadLeftStick(pad) -> {x, y}", "Left stick (-1..1).", "Input" } },
             { "GetGamepadRightStick", { "GetGamepadRightStick(pad) -> {x, y}", "Right stick (-1..1).", "Input" } },

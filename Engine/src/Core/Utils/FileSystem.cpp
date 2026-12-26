@@ -144,10 +144,23 @@ namespace Conqueror
             return std::filesystem::create_directories(path);
         }
 
+        bool InsideAppBundle([[maybe_unused]] const std::string& path)
+        {
+#ifdef __APPLE__
+            std::error_code ec;
+            for (const auto& part : std::filesystem::absolute(path, ec))
+                if (part.extension() == ".app")
+                    return true;
+#endif
+            return false;
+        }
+
         bool IsWritableDirectory(const std::string& path, bool create)
         {
             std::error_code ec;
             const std::filesystem::path dir(path);
+            if (InsideAppBundle(path))
+                return false;
             if (create)
                 std::filesystem::create_directories(dir, ec);
             if (!std::filesystem::is_directory(dir, ec))
