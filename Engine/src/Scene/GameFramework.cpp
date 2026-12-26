@@ -1,4 +1,5 @@
 #include "GameFramework.h"
+#include "Core/Math/Between.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Scene/Components.h"
@@ -252,7 +253,7 @@ namespace Conqueror
                 if (sa.EnableCameraLag && sa.HasLagged && !sa.Colliding)
                 {
                     float k = 1.0f - std::exp(-std::max(0.0f, sa.CameraLagSpeed) * dt);
-                    socket = glm::mix(sa.LaggedSocket, socket, k);
+                    socket = Math::Between(sa.LaggedSocket, socket, k);
                 }
                 sa.LaggedSocket = socket;
                 sa.HasLagged = true;

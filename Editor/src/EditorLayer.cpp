@@ -108,6 +108,7 @@
 #include "Core/Assets/AssetBundle.h"
 #include <fstream>
 #include <sstream>
+#include <iomanip>
 #include "Panels/GameViewSettings.h"
 #include "Core/Audio/AudioMixer.h"
 #include "UI/UISystem.h"
@@ -7326,6 +7327,28 @@ namespace Conqueror::Editor
                 auto* runtime = Scripting::ScriptRuntimes::ForLanguage(a[2]);
                 if (!runtime) { err = "no script language '" + a[2] + "'"; return false; }
                 std::filesystem::path path = a[3];
+        Automation::RegisterCommand("pose", [this](const Args& a, std::string& err) {
+            // pose mark <name> | pose expect_same <name>: the world transform is the same as at the mark, to the last bit
+            if (a.size() < 3 || !m_ActiveScene) { err = "pose mark|expect_same <name>"; return false; }
+            Entity found{};
+            m_ActiveScene->m_Registry.view<TagComponent>().each([&](auto id, auto& tag) { if (!found && tag.Tag == a[2]) found = Entity{ id, m_ActiveScene.get() }; });
+            if (!found) { err = "entity not found"; return false; }
+            static std::unordered_map<std::string, glm::mat4> s_Marks;
+            const glm::mat4 now = found.GetComponent<TransformComponent>().WorldTransform;
+            if (a[1] == "mark") { s_Marks[a[2]] = now; return true; }
+            const auto mark = s_Marks.find(a[2]);
+            if (mark == s_Marks.end()) { err = "no mark"; return false; }
+            for (int column = 0; column < 4; ++column)
+                for (int row = 0; row < 4; ++row)
+                    if (now[column][row] != mark->second[column][row])
+                    {
+                        std::ostringstream text;
+                        text << std::setprecision(10) << a[2] << ": column " << column << " row " << row << " was " << mark->second[column][row] << ", is " << now[column][row];
+                        err = text.str();
+                        return false;
+                    }
+            return true;
+        });
                 if (path.is_relative() && Project::GetActive()) path = Project::GetActiveProjectDirectory() / path;
                 std::error_code ec;
                 std::filesystem::create_directories(path.parent_path(), ec);
