@@ -95,6 +95,7 @@ namespace Conqueror
             FileSystem::FileStamp Stamp;
             std::string Source;   // the file it was loaded from (an image or .crn)
             bool Missing = false;
+            uint8_t Looks = 0;
         };
         std::unordered_map<std::string, WatchedFile>& Watched()
         {
@@ -140,7 +141,14 @@ namespace Conqueror
                 ++it;
                 continue;
             }
+            // Three of four looks only ask whether the known file still has its time and size (Windows: 45 us instead of 190). The whole look also finds a new .crn
+            // beside the image, and on Windows a file replaced by one with the same time and size
             FileSystem::FileStamp stamp;
+            if (it->second.Looks++ % 4 && !it->second.Missing && FileSystem::GetFileStamp(it->second.Source, stamp, &it->second.Stamp) && stamp == it->second.Stamp)
+            {
+                ++it;
+                continue;
+            }
             const std::string source = SourceFile(it->first, stamp);
             const bool exists = !source.empty();
             if (!exists)

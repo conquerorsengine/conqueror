@@ -69,7 +69,9 @@ namespace Conqueror
             uint64_t Size = 0;
             bool operator==(const FileStamp&) const = default;
         };
-        CQ_API bool GetFileStamp(const std::string& path, FileStamp& stamp);   // false: there is no such file
+        // false: there is no such file. With the last known stamp it is a quick look: Windows tells Write and Size without opening the file, and Change (which
+        // costs several times as much) is only asked when one of them differs. Other systems tell everything at once
+        CQ_API bool GetFileStamp(const std::string& path, FileStamp& stamp, const FileStamp* known = nullptr);
         CQ_API bool ChangedWithin(const FileStamp& stamp, int milliseconds);   // changed in the last ... ms: perhaps still being written
         CQ_API std::string GetExtension(const std::string& path);
         CQ_API std::string GetFileName(const std::string& path);

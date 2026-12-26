@@ -233,11 +233,21 @@ namespace Conqueror
             }
         }
 
-        bool GetFileStamp(const std::string& path, FileStamp& stamp)
+        bool GetFileStamp(const std::string& path, FileStamp& stamp, [[maybe_unused]] const FileStamp* known)
         {
 #ifdef _WIN32
+            const std::filesystem::path name(path);
+            WIN32_FILE_ATTRIBUTE_DATA quick{};
+            if (!GetFileAttributesExW(name.c_str(), GetFileExInfoStandard, &quick) || (quick.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+                return false;
+            const int64_t write = (int64_t)(((uint64_t)quick.ftLastWriteTime.dwHighDateTime << 32) | quick.ftLastWriteTime.dwLowDateTime) * 100;
+            if (known && known->Write == write && known->Size == (((uint64_t)quick.nFileSizeHigh << 32) | quick.nFileSizeLow))
+            {
+                stamp = *known;
+                return true;
+            }
             // Only the attributes are opened: works while another program writes the file
-            const HANDLE file = CreateFileW(std::filesystem::path(path).c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            const HANDLE file = CreateFileW(name.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                             nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (file == INVALID_HANDLE_VALUE)
                 return false;
