@@ -10,12 +10,17 @@ int cqLoopOne = 1;
 #ifdef CQ_EXPLICIT_LOD
 #define texture(s, uv) textureLod(s, uv, 0.0)
 #endif
+#include "Include/GatherCompat.glsl"
 // Liste 1 item 8: the slots in the order of how often they are bound (PostProcess.cpp binds every slot below the highest one it needs: no
 // empty draw buffer below a bound one; with radeonsi from Mesa 26.1 the outputs after an empty slot were lost)
 layout(location = 1) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
 layout(location = 3) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
+#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
+vec2 v_UV;                        // the pixel's place: from gl_FragCoord (main), the same value in both programs of a frame drawn by regions
+#else
 in vec2 v_UV;
+#endif
 uniform int u_Debug = 0;
 uniform int u_LightingFreeze = 0;   // 338: a short light change (a muzzle flash, reported by the engine: at most 6 frames): not written into the history, only shown
 uniform int u_ParticleFreeze = 0;   // 349: this frame has a particle reactive mask and the shown colour is written into a separate target (DisplayOut)
@@ -305,8 +310,130 @@ vec3 MixLight(vec3 a, vec3 b, float t)
     return sqrt(max(mix(a * a, b * b, t), vec3(0.0)));
 }
 
+#ifdef CQ_TAAU_PLAIN
+// Liste 1 item 14: the plain pixels of a frame in which the camera moves (ExactHist.cqsh marks them): the 3x3 internal samples all lie on the one surface
+// (or in the sky) the exact depth shows, the previous frame's exact depth confirms the history's place, nothing moves here and the history is not young.
+// This is what the whole program below comes to for such a pixel, step by step the same: whoever changes the one changes the other
+// (test taau_plain_same_picture). Every pixel used to pay for the whole program, also in the sky: 3.4 ms at 1080p on an RX 580
 void main()
 {
+    v_UV = gl_FragCoord.xy * u_OutTexel;
+    ivec2 outPix = ivec2(gl_FragCoord.xy);
+    vec4 exHist = texelFetch(u_ExactHist, outPix, 0);
+    vec2 inSize = 1.0 / u_InTexel;
+    ivec2 inMax = ivec2(inSize) - 1;
+    vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
+    ivec2 base = ivec2(floor(inPos + 0.5));
+    float exactW = texelFetch(u_ExactRange, outPix, 0).r;
+    bool exactSky = exactW > 1e29;
+    // This frame's colour: on a surface the Blackman-Harris approximation, in the sky the wide Gauss
+    vec3 sum = vec3(0.0), mn = vec3(1e9), mx = vec3(-1e9);
+    float wsum = 0.0, wmax = 0.0, m1 = 0.0, closest = 1.0, bestDistance = 1e30;
+    ivec2 closestTex = clamp(base, ivec2(0), inMax), fogTex = clamp(base - 1, ivec2(0), inMax);
+    for (int k = 0; k < 9; ++k)
+    {
+        ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
+        vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
+        vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
+        float w = exp((exactSky ? -0.62 : -2.7) * dot(d, d));
+        sum += c * w;
+        wsum += w;
+        wmax = max(wmax, w);
+        vec3 yc = RGBToYCoCg(c);
+        mn = min(mn, yc);
+        mx = max(mx, yc);
+        m1 += yc.x;
+        float dep = texelFetch(u_Depth, t, 0).r;
+        if (dep < closest)
+        {
+            closest = dep;
+            closestTex = t;
+        }
+        if (u_HasFogDelta == 1 && !exactSky)
+        {
+            float e = abs(ViewW((vec2(t) + 0.5) * u_InTexel, dep) - exactW);
+            if (e < bestDistance)
+            {
+                bestDistance = e;
+                fogTex = t;
+            }
+        }
+    }
+    vec3 current = sum / wsum;
+    // The speed on the screen (the 3x3's nearest depth) and the history's place (the exact depth)
+    vec2 closestUV = (vec2(closestTex) + 0.5) * u_InTexel;
+    vec4 world = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closest * 2.0 - 1.0, 1.0);
+    float curW = 1.0 / max(abs(world.w), 1e-8);
+    world /= world.w;
+    vec4 prevClip = u_PrevViewProj * world;
+    vec2 velocity = prevClip.w <= 0.0 ? vec2(0.0) : (closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+    float speedPx = length(velocity * inSize);
+    vec4 wp = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, exactSky ? 0.999999 : u_ProjZ.y / exactW - u_ProjZ.x, 1.0);
+    wp /= wp.w;
+    vec4 pc = u_PrevViewProj * wp;
+    vec2 prevUV = pc.xy / pc.w * 0.5 + 0.5;
+    vec3 history = max(exHist.rgb, vec3(0.0));
+    if (u_HasFogDelta == 1)
+        history = max(history + texelFetch(u_FogDelta, fogTex, 0).rgb, vec3(0.0));
+    vec2 outSize = 1.0 / u_OutTexel;
+    float stateBefore = mod(max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0), 4096.0);
+    float lowBefore = stateBefore - 64.0 * floor(stateBefore / 64.0 + 1e-3);
+    float flickerBefore = floor(lowBefore * 0.5 + 1e-3);
+    bool outsideBefore = lowBefore - 2.0 * flickerBefore > 0.5;
+    vec3 historyY = RGBToYCoCg(history);
+    bool outsideNow = any(lessThan(historyY, mn - vec3(0.01))) || any(greaterThan(historyY, mx + vec3(0.01)));
+    float flicker = exactSky ? 0.0 : clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore) ? 6.0 : 0.0), 0.0, 16.0);
+    float magnify = closest < 1.0 ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
+    // The history confirmed from the same surface all around its place stays unclipped (352)
+    bool verifiedHistory = false, verifiedDark = false;
+    if (speedPx < 2.0)
+    {
+        ivec2 psz = textureSize(u_ExactPrevRange, 0);
+        vec2 pp = prevUV * vec2(psz);
+        float nearMin = 1e30, farMax = 0.0;
+        for (int k = 0; k < 5; ++k)
+        {
+            vec2 o = k == 4 ? vec2(0.0) : vec2(float(k & 1) * 3.0 - 1.5, float(k >> 1) * 3.0 - 1.5);
+            vec2 rr = texelFetch(u_ExactPrevRange, clamp(ivec2(floor(pp + o)), ivec2(0), psz - 1), 0).rg;
+            nearMin = min(nearMin, rr.x);
+            farMax = max(farMax, rr.y);
+        }
+        float magnifyNow = prevClip.w > 0.0 ? magnify : 0.0;
+        bool oneSurface = farMax < 1e29 && farMax <= nearMin * 1.05 + 0.05;
+        verifiedHistory = oneSurface && magnifyNow < 0.002;
+        verifiedDark = oneSurface && !verifiedHistory && magnifyNow < 0.02 && farMax > nearMin * 1.005 + 0.005;
+    }
+    if (!verifiedHistory)
+    {
+        vec3 lo = mn;
+        if (verifiedDark)
+            lo.x = min(lo.x, historyY.x);
+        history = YCoCgToRGB(clamp(historyY, lo, mx));
+    }
+    float feedback = mix(u_Feedback, 0.85, clamp(speedPx / 16.0, 0.0, 1.0));
+    if (magnify > 0.0)
+        feedback = min(feedback, 0.12 / (0.12 + magnify));
+    float alpha = max((1.0 - feedback) * (exactSky ? 1.0 : wmax), 0.02);
+    vec3 accumulated = max(mix(history, current, alpha), vec3(0.0));
+    float lightOver = max(RGBToYCoCg(history).x, RGBToYCoCg(current).x) - m1 / 9.0;
+    if (lightOver > 0.06)
+        accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
+    FragColor = vec4(accumulated, 512.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0));
+    ShadowOut = 0.0;
+    if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
+    {
+        float shadow = 0.0;
+        for (int k = 0; k < 9; ++k)
+            shadow += texelFetch(u_InternalMask, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax), 0).a;
+        ShadowOut = shadow / 9.0 + 2.0;
+    }
+}
+#else
+void main()
+{
+#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
+    v_UV = gl_FragCoord.xy * u_OutTexel;
+#endif
 #ifdef CQ_TAAU_QUIET
     // As a minimum with 1 the compiler still knows the longest run: it unrolls the loop but keeps its exits, the reads stay one after the other (the
     // moving program 3.85 -> 3.6 ms, the still one 2.05 -> 1.8 on an RX 580)
@@ -935,6 +1062,10 @@ void main()
     // 352: ExactFill's Lanczos-3 sample, if the history's place was computed the same as its (tracking with the exact depth or the camera
     // motion of the nearest depth); otherwise Catmull-Rom
     vec4 exHist = u_HasExactHist == 1 ? texelFetch(u_ExactHist, outPix, 0) : vec4(0.0);
+#ifdef CQ_TAAU_QUIET
+    if (exHist.a > 4.5)
+        exHist.a = 1.0;   // a plain pixel in a region with others
+#endif
     // 401: a = 3: the same place, sampled from the surface's own history pixels only (the sky is in the footprint)
     bool useExHist = exactTrack ? (exHist.a > 0.5 && (exHist.a < 1.5 || exHist.a > 2.5)) : (exHist.a > 1.5 && exHist.a < 2.5 && !objectVelocity && !closestMoved && !ownMoved);
     vec3 history = useExHist ? max(exHist.rgb, vec3(0.0)) : (objectNear ? SampleHistoryLanczos(prevUV) : SampleHistory(prevUV));
@@ -978,13 +1109,8 @@ void main()
     // movedBefore): as the object's edge passed, the jitter moved the object in and out of the pixel's box, the flicker counter filled,
     // and when the object left the flicker hold left the old edge in place. Even while the camera was still, a faint second board
     // showed behind the moving target board ("a double board" while jumping)
-    bool movedBefore = false;
-    {
-        vec2 hp = prevUV * outSize - 0.5;
-        ivec2 h0 = clamp(ivec2(floor(hp)), ivec2(0), ivec2(outSize) - 1);
-        for (int k = 0; k < 4 * cqLoopOne; ++k)
-            movedBefore = movedBefore || (u_HistoryCarry == 0 && texelFetch(u_History, clamp(h0 + ivec2(k & 1, k >> 1), ivec2(0), ivec2(outSize) - 1), 0).a >= 4095.5);
-    }
+    vec2 h0 = clamp(floor(prevUV * outSize - 0.5), vec2(0.0), outSize - 1.0);
+    bool movedBefore = u_HistoryCarry == 0 && any(greaterThanEqual(textureGather(u_History, (h0 + 1.0) * u_OutTexel, 3), vec4(4095.5)));
     float stateBefore = mod(stateRaw, 4096.0);
     float accBefore = floor(stateBefore / 64.0 + 1e-3);
     float lowBefore = stateBefore - 64.0 * accBefore;
@@ -1476,3 +1602,4 @@ void main()
         DebugOut = vec4(mix(vec3(l), tint, 0.65), 1.0);
     }
 }
+#endif

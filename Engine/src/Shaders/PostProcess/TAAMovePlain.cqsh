@@ -1,0 +1,13 @@
+#language GLSL
+// The plain regions of a frame without events in which the camera moves (Include/TAAFragment.glsl, ResolvePlain); TAAMove.cqsh draws the others
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_TAA_QUIET 1
+#define CQ_TAA_CAMERA_STILL 0
+#define CQ_TAA_REGION 0
+#define CQ_TAA_PLAIN 1
+#include "Include/TAAFragment.glsl"

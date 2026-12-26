@@ -13,6 +13,7 @@ namespace Conqueror
     namespace
     {
         std::shared_ptr<Shader> s_RangeShader;
+        std::shared_ptr<Shader> s_WideShader;   // ExactDepthWide.cqsh: s_RangeShader's modes 1 / 2 for the radius 2 (none: s_RangeShader draws them)
         bool s_RangeFailed = false;
         uint32_t s_EmptyVAO = 0;
 
@@ -29,6 +30,9 @@ namespace Conqueror
                     s_RangeFailed = true;
                     return false;
                 }
+                s_WideShader = Shader::Create("Engine/src/Shaders/PostProcess/ExactDepthWide.cqsh");
+                if (s_WideShader && !s_WideShader->IsValid())
+                    s_WideShader.reset();
                 glGenVertexArrays(1, &s_EmptyVAO);
             }
             return true;
@@ -93,6 +97,7 @@ namespace Conqueror
     void ExactDepth::ShutdownShared()
     {
         s_RangeShader.reset();
+        s_WideShader.reset();
         if (s_EmptyVAO)
         {
             glDeleteVertexArrays(1, &s_EmptyVAO);
@@ -222,12 +227,19 @@ namespace Conqueror
         {
             // (2 r + 1)^2 nearest / farthest: first horizontal, then vertical
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideTmpFramebuffer);
-            s_RangeShader->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
-            s_RangeShader->SetInt("u_Mode", 1);
+            const auto& wide = neighbourhoodRadius == 2 && s_WideShader ? s_WideShader : s_RangeShader;
+            if (wide == s_WideShader)
+            {
+                wide->Bind();
+                wide->SetInt("u_RangeIn", 1);
+            }
+            else
+                wide->SetInt("u_Radius", std::min(neighbourhoodRadius, 5));
+            wide->SetInt("u_Mode", 1);
             glBindTextureUnit(1, m_Range);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_WideFramebuffer);
-            s_RangeShader->SetInt("u_Mode", 2);
+            wide->SetInt("u_Mode", 2);
             glBindTextureUnit(1, m_WideTmp);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             Renderer::GetStats().DrawCalls += 2;

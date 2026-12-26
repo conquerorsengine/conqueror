@@ -8,18 +8,16 @@
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
-layout(location = 1) in vec2 a_TexCoord;
-out vec2 v_UV;
 void main()
 {
-    v_UV = a_TexCoord;
     gl_Position = vec4(a_Position, 0.0, 1.0);
 }
 
 #type fragment
 #version 450 core
+#include "Include/GatherCompat.glsl"
 layout(location = 0) out vec4 FragColor;
-in vec2 v_UV;
+vec2 v_UV;                           // from gl_FragCoord (main), the same value as in TAAU's two programs
 
 uniform sampler2D u_History;         // TAAU's previous output (at the output resolution)
 uniform sampler2D u_Depth;           // depth at the internal resolution (jittered)
@@ -29,8 +27,14 @@ uniform mat4 u_InvViewProjNow;       // the unjittered inverse view-projection
 uniform mat4 u_PrevViewProj;         // the previous frame's unjittered view-projection
 uniform vec2 u_ProjZ;                // distance = y / (z_ndc + x)
 uniform vec2 u_InTexel;
+uniform vec2 u_OutTexel;
 uniform vec2 u_JitterUV;
 uniform sampler2D u_ExactPrevRange;  // 401: the previous frame's exact depth (near / far distance per output pixel)
+// Liste 1 item 14: the plain pixels, a = 5 (TAAUFragment.glsl, CQ_TAAU_PLAIN)
+uniform int u_Plain = 0;             // 1: mark them
+uniform sampler2D u_ExactWide;       // the nearest / farthest of u_ExactRange over 5x5 output pixels
+uniform sampler2D u_MotionTiles;     // MotionTiles.cqsh, around the pixel: r an object velocity, a mark, a moving object or a moving shadow volume
+uniform int u_HasMotionTiles = 0;
 
 // 352: Lanczos-3 history sampling (6x6 taps; the same as native TAA). While moving the history is resampled every frame with a sub-pixel
 // shift; at a half-pixel shift Catmull-Rom weakened a thin line (the gap between the pyramid's cubes, a texture line) by ~12 % per frame,
@@ -156,9 +160,10 @@ bool SampleHistorySurface(vec2 uv, float prevW, out vec3 result)
 // The place of TAAU's history: in a single-surface pixel the surface's place tracked with the exact depth (TAAU's exactTrack), in a
 // two-surface pixel the camera motion of the nearest depth of the 3x3 internal samples (TAAU's default reprojection). a: 1 / 2, 0: off
 // screen
-vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV)
+vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV, out float prevW)
 {
     sampleUV = vec2(0.0);
+    prevW = 0.0;
     if (!mixed)
     {
         bool sky = r.x > 1e29;
@@ -192,6 +197,7 @@ vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV)
                 return vec4(own, 3.0);
         }
         sampleUV = puv;
+        prevW = pc.w;
         return vec4(0.0, 0.0, 0.0, 1.0);
     }
     vec2 inSize = 1.0 / u_InTexel;
@@ -224,14 +230,79 @@ vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV)
     return vec4(0.0, 0.0, 0.0, 2.0);
 }
 
+float ViewW(vec2 uv, float depth)
+{
+    vec4 w = u_InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return 1.0 / max(abs(w.w), 1e-8);
+}
+
+float Largest(vec4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }
+
+// Does TAAU's whole program come to its short form in this single-surface pixel (r the exact depth, uv the history's place, prevW the surface's distance
+// there)? Every question it asks about the 3x3 internal samples, the history's place and the motion around, a hair stricter: a pixel may be left to the
+// whole program without need, never the other way round
+bool PlainPixel(vec2 r, vec2 uv, float prevW)
+{
+    bool sky = r.x > 1e29;
+    vec2 size = vec2(textureSize(u_History, 0));
+    // Near the picture's border the whole program may find no history at all
+    if (any(lessThan(uv * size, vec2(8.0))) || any(greaterThan(uv * size, size - 8.0)))
+        return false;
+    vec2 inSize = 1.0 / u_InTexel;
+    ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize - 0.5 + 0.5));
+    ivec2 center = clamp(base, ivec2(0), ivec2(inSize) - 1);
+    if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, center / 4, 0).r > 0.1)
+        return false;
+    // The 3x3's depths (a gather's corner is the point its four texels share)
+    vec2 g = vec2(base) * u_InTexel, gx = vec2(u_InTexel.x, 0.0), gy = vec2(0.0, u_InTexel.y);
+    vec4 a = textureGather(u_Depth, g, 0), b = textureGather(u_Depth, g + gx, 0), c = textureGather(u_Depth, g + gy, 0), d = textureGather(u_Depth, g + u_InTexel, 0);
+    vec4 lo4 = min(min(a, b), min(c, d));
+    float nearest = min(min(lo4.x, lo4.y), min(lo4.z, lo4.w)), farthest = Largest(max(max(a, b), max(c, d)));
+    vec2 wide = texelFetch(u_ExactWide, ivec2(gl_FragCoord.xy), 0).rg;
+    if (sky)
+    {
+        if (nearest < 1.0 || wide.y < 1e29)
+            return false;
+    }
+    else
+    {
+        if (farthest >= 1.0)
+            return false;
+        float lo = ViewW((vec2(center) + 0.5) * u_InTexel, nearest) * 0.9999, hi = ViewW((vec2(center) + 0.5) * u_InTexel, farthest) * 1.0001;
+        float tol = 0.0299 * r.x + 0.0199;
+        if (hi - lo > 0.0199 * lo + 0.0199 || lo < r.x - tol || hi > r.x + tol || lo < wide.x * 0.97 - 0.0199 || (wide.y < 1e29 && hi > wide.y * 1.0299 + 0.0199))
+            return false;
+    }
+    // The previous frame's exact depth confirms the surface (or the sky, without a surface in the history's 2x2)
+    vec2 corner = (floor(uv * size - 0.5) + 1.0) / size;
+    vec4 prevNear = textureGather(u_ExactPrevRange, corner, 0), prevFar = textureGather(u_ExactPrevRange, corner, 1);
+    bool confirmed = false;
+    if (sky)
+        confirmed = all(greaterThan(prevNear, vec4(1e29)));
+    else
+        for (int k = 0; k < 4; ++k)
+            confirmed = confirmed || (prevW > prevNear[k] * 0.97 - 0.0199 && prevW < (prevFar[k] > 1e29 ? 1e30 : prevFar[k] * 1.03 + 0.0199));
+    if (!confirmed)
+        return false;
+    // The history is neither young nor a moving object's (the state in its alpha: 4096 a moving object, from 64 on the accumulated weight x 2)
+    vec4 state = textureGather(u_History, corner, 3);
+    if (Largest(state) >= 4095.0)
+        return false;
+    ivec2 at = ivec2(uv * size);
+    return floor(mod(max(texelFetch(u_History, at, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5 >= 3.99;
+}
+
 void main()
 {
+    v_UV = gl_FragCoord.xy * u_OutTexel;
     vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
     vec2 uv;
-    vec4 h = HistoryForTAAU(r, mixed, uv);
+    float prevW;
+    vec4 h = HistoryForTAAU(r, mixed, uv, prevW);
+    bool plain = u_Plain == 1 && h.a == 1.0 && PlainPixel(r, uv, prevW);   // before the sampling: few registers are in use here
     // Both paths sample here: neighbouring pixels on different paths run the 36 reads once, not twice
     if (h.a == 1.0 || h.a == 2.0)
         h.rgb = SampleHistoryL3(uv);
-    FragColor = h;
+    FragColor = vec4(h.rgb, plain ? 5.0 : h.a);
 }

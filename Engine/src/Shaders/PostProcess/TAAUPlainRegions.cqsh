@@ -1,0 +1,30 @@
+#language GLSL
+// Liste 1 item 14: the 16x16 pixel regions of a frame with a moving camera in which not every pixel is a plain one (ExactHist.cqsh, a = 5): one texel per
+// region, 1: TAAUMove.cqsh draws it (the whole resolve), 0: TAAUPlain.cqsh (Include/TAARegionVertex.glsl). Leaving out single pixels in both programs
+// was slower: the whole one still took 1.7 ms for the 5 % of the pixels around the weapon, they kept all its registers (RX 580, looking at the sky);
+// regions of 8x8 pixels need 8 % less of the whole program but four times the triangles (0.08 ms slower)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+layout(location = 0) out vec4 Region;
+uniform sampler2D u_ExactHist;
+uniform vec2 u_OutTexel;
+// 1, set by the C++ side: not known at compile time, so the loop is not unrolled (all 64 reads at once need a register each)
+uniform int u_LoopOne = 1;
+#define CQ_AT(i) textureGather(u_ExactHist, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_OutTexel, 3)
+void main()
+{
+    vec2 first = floor(gl_FragCoord.xy) * 16.0 + 1.0;
+    vec4 least = vec4(5.0);
+    for (int j = 0; j < 8 * u_LoopOne; ++j)   // a row of eight reads at a time
+        least = min(least, min(min(min(CQ_AT(0), CQ_AT(1)), min(CQ_AT(2), CQ_AT(3))), min(min(CQ_AT(4), CQ_AT(5)), min(CQ_AT(6), CQ_AT(7)))));
+    Region = vec4(min(min(least.x, least.y), min(least.z, least.w)) < 4.5 ? 1.0 : 0.0);
+}

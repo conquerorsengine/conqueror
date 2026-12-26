@@ -178,7 +178,7 @@ namespace Conqueror
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
                           &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta,
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_TAACells, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_TAAUPlainRegions, &m_FogDelta,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
@@ -1096,7 +1096,9 @@ namespace Conqueror
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
         // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
         const char* taaProgramLabel = "TAA program: full (TAA)";
-        std::shared_ptr<Shader> plainShader;   // set with TAAStill
+        std::shared_ptr<Shader> plainShader;   // set with TAAStill / TAAMove
+        std::shared_ptr<Shader> nearShader;    // set with TAAMove
+        bool ownTriangles = false, movingRegions = false;
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
@@ -1109,10 +1111,17 @@ namespace Conqueror
                 {
                     shader = quietShader;
                     taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
-                    // The regions no moving object reaches run the plain program (TAARegions.cqsh). Only while the camera stands still: a moving one needs
-                    // most of the paths everywhere, and in two parts it took longer (RX 580, strafing in the FPS template: 1.88 ms against 1.67)
+                    ownTriangles = true;   // these programs make them themselves (Include/TAARegionVertex.glsl)
+                    // The regions no moving object reaches run the plain program (TAARegions.cqsh). A moving camera needs most of the paths at the edges
+                    // of the surfaces too: a map of its own (TAAMoveRegions.cqsh) and a short form of the resolve written for the rest
                     if (stillQuiet)
                         plainShader = PostProcess::GetShader("TAAStillPlain");
+                    else if (m_TAAVariant == 0 && m_HistoryValid && m_HasPrevViewProj && m_TAACoverageValid && ConsoleSystem::Overrides().TAAMoveRegions != 0)
+                    {
+                        plainShader = PostProcess::GetShader(ConsoleSystem::Overrides().TAAMoveRegions == 2 ? "TAAMoveCheck" : "TAAMovePlain");
+                        nearShader = PostProcess::GetShader(ConsoleSystem::Overrides().TAAMoveRegions == 2 ? "TAAMoveCheck" : "TAAMoveNear");
+                        movingRegions = true;
+                    }
                 }
             }
         }
@@ -1230,6 +1239,7 @@ namespace Conqueror
                 program->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
             program->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
             program->SetFloat3("u_TowardSun", towardSun);
+            program->SetFloat("u_SlideLimit", 8.0f * 2.0f / (std::max(std::abs(camera.Projection[1][1]), 1e-6f) * (float)m_Height));
             for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
                 program->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
         };
@@ -1242,15 +1252,34 @@ namespace Conqueror
             glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_HEIGHT, &h);
             return (uint32_t)w == m_Width && (uint32_t)h == m_Height;
         };
-        auto regionShader = PostProcess::GetShader("TAARegions");
-        const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
+        auto regionShader = PostProcess::GetShader(movingRegions ? "TAAMoveRegions" : "TAARegions");
+        auto cellShader = movingRegions ? PostProcess::GetShader("TAAMoveCells") : nullptr;
+        const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && (!movingRegions || (Valid(cellShader) && nearShader && Valid(nearShader))) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
                              && (!normals || hasImageSize(normals));
         const RenderTarget& regionsBefore = m_TAARegions[m_HistoryIndex];
         RenderTarget& regionsNow = m_TAARegions[1 - m_HistoryIndex];
+        if (regions && movingRegions)
+        {
+            CQ_PROFILE_GPU("TAA cells");
+            EnsureTarget(m_TAACells, (m_Width + 3) / 4, (m_Height + 3) / 4, GL_RGBA32F);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_TAACells.Framebuffer);
+            glViewport(0, 0, (GLsizei)m_TAACells.Width, (GLsizei)m_TAACells.Height);
+            cellShader->Bind();
+            cellShader->SetInt("u_Depth", 0);
+            cellShader->SetInt("u_History", 1);
+            cellShader->SetInt("u_CoverageHistory", 2);
+            cellShader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+            cellShader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            BindTexture(0, GetSceneDepthTexture());
+            BindTexture(1, prev.Texture);
+            BindTexture(2, m_TAACoverage[m_HistoryIndex].Texture);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
         if (regions)
         {
             CQ_PROFILE_GPU("TAA regions");
-            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_R8);
+            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_RG8);
             glBindFramebuffer(GL_FRAMEBUFFER, regionsNow.Framebuffer);
             glViewport(0, 0, (GLsizei)regionsNow.Width, (GLsizei)regionsNow.Height);
             // Every texture read over the whole image costs as much as the arithmetic of this pass (memory: most on a GPU without its own), so each is
@@ -1288,6 +1317,13 @@ namespace Conqueror
                 regionShader->SetFloat4("u_Drawn[" + std::to_string(i) + "]", s_Drawn[i]);
             regionShader->SetInt("u_HasCoverageHistory", coverageHistory ? 1 : 0);
             regionShader->SetFloat("u_AOReach", aoChange ? 2.0f * std::max(settings.AORadius, 0.01f) : 0.0f);
+            if (movingRegions)
+            {
+                regionShader->SetMat4("u_PrevViewProj", m_PrevViewProj);
+                regionShader->SetFloat2("u_ImageSize", glm::vec2((float)m_Width, (float)m_Height));
+                regionShader->SetInt("u_Cells", 5);
+                BindTexture(5, m_TAACells.Texture);
+            }
             setMovingObjects(regionShader);
             BindTexture(0, m_TAACoverage[m_HistoryIndex].Texture);
             BindTexture(1, hasVelocity ? m_Velocity.Texture : 0);
@@ -1300,7 +1336,7 @@ namespace Conqueror
         m_TAARegionsChained = regions;
         glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
         glViewport(0, 0, next.Width, next.Height);
-        const auto draw = [&](const std::shared_ptr<Shader>& shader, bool plain, const char* label)
+        const auto draw = [&](const std::shared_ptr<Shader>& shader, int regionValue, const char* label)
         {
             shader->Bind();
             shader->SetInt("u_Current", 0);
@@ -1358,7 +1394,7 @@ namespace Conqueror
             shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
             shader->SetInt("u_Variant", m_TAAVariant);
-            if (!plain)
+            if (regionValue > 0 || ConsoleSystem::Overrides().TAAMoveRegions == 2)
                 setMovingObjects(shader);
             shader->SetInt("u_GNormal", 3);
             shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
@@ -1410,17 +1446,20 @@ namespace Conqueror
             shader->SetInt("u_Regions", regions ? 1 : 0);
             BindTexture(13, regions ? regionsNow.Texture : 0);
             CQ_PROFILE_GPU(label);
-            // TAAStill makes its own triangles (Include/TAARegionVertex.glsl): over the marked regions, or the image
-            if (plain || !plainShader)
+            // Over the regions the map gives them, or the image. TAAStillPlain covers the image and leaves the marked regions out itself
+            shader->SetInt("u_RegionValue", regionValue);
+            if (!ownTriangles || (regionValue == 0 && !movingRegions))
                 PostProcess::DrawFullscreenQuad();
             else
                 PostProcess::DrawWithoutBuffers(regions ? 6 * regionsNow.Width * regionsNow.Height : 3);
             Renderer::GetStats().PostProcessPasses++;
         };
         // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them
-        draw(shader, false, taaProgramLabel);
+        draw(shader, 2, taaProgramLabel);
+        if (regions && movingRegions)
+            draw(nearShader, 1, "TAA program: moving, near a moving object (TAAMoveNear)");
         if (regions)
-            draw(plainShader, true, "TAA program: still, plain regions (TAAStillPlain)");
+            draw(plainShader, 0, movingRegions ? "TAA program: moving, plain regions (TAAMovePlain)" : "TAA program: still, plain regions (TAAStillPlain)");
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         if (m_DeferredSSRTexture && !taaDebug)

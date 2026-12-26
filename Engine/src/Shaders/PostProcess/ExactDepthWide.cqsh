@@ -1,0 +1,25 @@
+#language GLSL
+// Liste 1 item 14: ExactDepthRange.cqsh's modes 1 / 2 (the nearest / farthest of the neighbours in a row, then in a column) for the radius TAAU and FSR 2
+// use (2): the five reads written out go out together, in the loop up to the uniform radius each waited for the one before. The same values
+#type vertex
+#version 450 core
+void main()
+{
+    vec2 pos = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec2 Range;
+uniform sampler2D u_RangeIn;
+uniform int u_Mode = 1;   // 1: the row, 2: the column
+void main()
+{
+    ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(u_RangeIn, 0) - 1;
+    ivec2 axis = u_Mode == 1 ? ivec2(1, 0) : ivec2(0, 1);
+    vec2 a = texelFetch(u_RangeIn, max(p - 2 * axis, ivec2(0)), 0).rg, b = texelFetch(u_RangeIn, max(p - axis, ivec2(0)), 0).rg;
+    vec2 c = texelFetch(u_RangeIn, p, 0).rg;
+    vec2 d = texelFetch(u_RangeIn, min(p + axis, last), 0).rg, e = texelFetch(u_RangeIn, min(p + 2 * axis, last), 0).rg;
+    Range = vec2(min(min(min(a.x, b.x), min(d.x, e.x)), c.x), max(max(max(a.y, b.y), max(d.y, e.y)), c.y));
+}

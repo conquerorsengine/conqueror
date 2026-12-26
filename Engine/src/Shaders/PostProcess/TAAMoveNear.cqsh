@@ -1,0 +1,14 @@
+#language GLSL
+// As TAAMovePlain.cqsh, for the regions within reach of a moving object's shadow or occlusion (the floor around the player's weapon)
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_TAA_QUIET 1
+#define CQ_TAA_CAMERA_STILL 0
+#define CQ_TAA_REGION 1
+#define CQ_TAA_NEAR 1
+#define CQ_TAA_PLAIN 1
+#include "Include/TAAFragment.glsl"

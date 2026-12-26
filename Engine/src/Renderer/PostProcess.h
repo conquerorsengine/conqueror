@@ -299,7 +299,7 @@ namespace Conqueror
         // centre, e.g. releasing the aim). Such a motion does not blur the history: it is resampled at a smaller scale
         bool IsFieldOfViewWidening(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
-        uint32_t RunMotionTiles();
+        uint32_t RunMotionTiles(uint32_t mask = 0);   // mask: MovingShadowMask.cqsh's (TAAU), 0 none
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA
@@ -480,6 +480,7 @@ namespace Conqueror
         RenderTarget m_EdgeAny;                                 // 1 where one of m_EdgePairs' four values is not 0
         RenderTarget m_MotionTiles;                             // MotionTiles.cqsh: motion / a depth edge near each 4x4 internal pixels
         RenderTarget m_MotionTilesRaw;                          // its first step
+        RenderTarget m_TAAUPlainRegions;                        // TAAUPlainRegions.cqsh: the regions TAAU's whole resolve draws while the camera moves
         uint32_t m_MotionTilesFrame = 0;                        // m_FrameIndex + 1 of the frame it was made in
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;
@@ -551,6 +552,7 @@ namespace Conqueror
         glm::mat4 m_StabInvViewProj{ 1.0f };   // the stability layer: this frame's unjittered inverse view-projection
         RenderTarget m_TAADisplay;                    // the image shown in a frame with smoke / sparks / a flash (they are not written into the history)
         RenderTarget m_TAARegions[2];                 // one texel per 16x16 pixels, 1: a moving object is in reach (TAA runs its whole program there); as m_History
+        RenderTarget m_TAACells;                      // one texel per 4x4 pixels: depth range and history marks, from which those are found while the camera moves (TAAMoveCells)
         bool m_TAARegionsChained = false;             // the last TAA frame was drawn by regions: stored offsets only in its marked ones
         int m_LightChangeFrames = 0;                  // for how many consecutive frames a light's power has been changing
         int m_FramesSinceLightChange = 1000;          // 382: frames since a light's power last changed (TAA u_LightingSince)
