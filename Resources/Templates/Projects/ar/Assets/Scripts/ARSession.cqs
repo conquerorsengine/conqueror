@@ -261,6 +261,7 @@ script ARSession : ConquerorScript
                 var room = FindEntity("AR Simulation Environment");
                 if (room >= 0) { EntitySetActive(room, false); }
                 if (points >= 0) { EntitySetActive(points, false); }
+                RenderSettingSet("Post.Vignette", false);   // the camera's picture stays as it is up to the corners
             }
             UpdateReal(dt);
             return;

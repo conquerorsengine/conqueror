@@ -55,5 +55,10 @@ namespace Conqueror
         // if none
         CQ_API uint32_t BackgroundTexture();
         CQ_API uint64_t FramesUpdated();
+#if !defined(__ANDROID__) && !defined(CQ_PLATFORM_IOS)
+        // Tests on a computer: a picture in the place of the camera picture, sliding from one offset to another (picture pixels, step per frame);
+        // an empty file name ends it
+        CQ_API void SetTestPicture(const std::string& file, float from, float to, float step);
+#endif
     }
 }

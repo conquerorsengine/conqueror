@@ -1,0 +1,29 @@
+# template: ar
+# matrix: AA=3 7 13 34
+# The AR camera picture (here a test picture sliding 12 pixels per frame, like a phone being moved) is in every frame the picture of that
+# frame: the temporal methods have no motion vectors for it and kept the frames before it, everything in the camera picture had trails. The
+# same offset standing still is the reference. First with a still device, then with the hand's small movement. Mean difference 12.3 before,
+# 1.2 now (while sliding), 4.6 and 0.6 (a second after it stopped)
+wait 20
+focus Game
+cvar r.AntiAliasing {matrix}
+play
+wait 30
+run_cqs_file "{dir}/checks/ar_background_only.cqs"
+ar_camera_image "{dir}/assets/ar/camera.png" 480 480 0
+wait 90
+game_region_change mark 0.0 0.2 1.0 0.8
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 41
+game_region_change expect 0.0 0.2 1.0 0.8 <2.5
+screenshot "{work}/ar_background_{matrix}.png"
+wait 60
+game_region_change expect 0.0 0.2 1.0 0.8 <1.2
+run_cqs_file "{dir}/checks/ar_background_shake.cqs"
+wait 10
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 41
+game_region_change expect 0.0 0.2 1.0 0.8 <2.5
+ar_camera_image off
+stop
+quit

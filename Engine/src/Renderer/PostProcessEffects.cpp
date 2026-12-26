@@ -167,7 +167,7 @@ namespace Conqueror
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
                           &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta,
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta, &m_BackgroundBefore,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
@@ -1076,6 +1076,8 @@ namespace Conqueror
         // exists
         const uint32_t normals = GetSceneNormalTexture();
         const bool coverageHistory = m_TAACoverageValid && m_HistoryValid && m_HasPrevViewProj;
+        if (m_HistoryValid)
+            ExchangeBackgroundInHistory(prev, coverageHistory, camera, settings.Exposure);
         // The screen rectangles of moving objects (the extra ones merge into the last rectangle)
         static std::vector<glm::vec4> s_Rects;
         {
@@ -1367,6 +1369,61 @@ namespace Conqueror
         m_TAACoverageFrame = m_FrameIndex;
         m_TAARanFrame = m_FrameIndex;
         m_TAAResolved = true;
+    }
+
+    void PostProcessStack::ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure)
+    {
+        const uint32_t image = Renderer3D::GetBackgroundImage();
+        auto shader = PostProcess::GetShader("BackgroundHistory");
+        if (!image || !HasBackgroundBefore() || !Valid(shader))
+            return;
+        CQ_PROFILE_GPU("AR background in the history");
+        glBindFramebuffer(GL_FRAMEBUFFER, history.Framebuffer);
+        glViewport(0, 0, (GLsizei)history.Width, (GLsizei)history.Height);
+        const GLboolean blend = glIsEnabled(GL_BLEND);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_ONE, GL_ONE);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+        shader->Bind();
+        shader->SetInt("u_Mode", 0);
+        shader->SetInt("u_Now", 0);
+        shader->SetInt("u_Before", 1);
+        shader->SetInt("u_Coverage", 2);
+        shader->SetInt("u_HasCoverage", hasCoverage ? 1 : 0);
+        shader->SetMat4("u_InvPrevViewProj", glm::inverse(m_PrevViewProj));
+        shader->SetMat4("u_ViewProj", camera.Projection * camera.View);
+        shader->SetFloat("u_InvExposure", 1.0f / std::max(1e-4f, std::exp2(exposure)));
+        BindTexture(0, image);
+        BindTexture(1, m_BackgroundBefore.Texture);
+        BindTexture(2, hasCoverage ? m_TAACoverage[m_HistoryIndex].Texture : 0);
+        PostProcess::DrawFullscreenQuad();
+        Renderer::GetStats().PostProcessPasses++;
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (!blend)
+            glDisable(GL_BLEND);
+    }
+
+    void PostProcessStack::KeepBackgroundImage()
+    {
+        const uint32_t image = Renderer3D::GetBackgroundImage();
+        auto shader = PostProcess::GetShader("BackgroundHistory");
+        if (!image || !(m_WantTAA || m_WantFogDelta) || !Valid(shader))
+            return;
+        GLint w = 0, h = 0;
+        glGetTextureLevelParameteriv(image, 0, GL_TEXTURE_WIDTH, &w);
+        glGetTextureLevelParameteriv(image, 0, GL_TEXTURE_HEIGHT, &h);
+        if (w <= 0 || h <= 0)
+            return;
+        EnsureTarget(m_BackgroundBefore, (uint32_t)w, (uint32_t)h, GL_RGBA8);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_BackgroundBefore.Framebuffer);
+        glViewport(0, 0, w, h);
+        shader->Bind();
+        shader->SetInt("u_Mode", 1);
+        shader->SetInt("u_Now", 0);
+        BindTexture(0, image);
+        PostProcess::DrawFullscreenQuad();
+        m_BackgroundBeforeFrame = m_FrameIndex;
     }
 
     void PostProcessStack::ApplyDeferredSSR(const RenderCamera& /*camera*/)

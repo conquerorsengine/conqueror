@@ -2,6 +2,7 @@
 #ifndef GLFW_INCLUDE_NONE
     #define GLFW_INCLUDE_NONE
 #endif
+#include "XR/ARCore.h"
 #include "Scene/GodotNodes.h"
 #include "Core/Utils/ShellCompat.h"
 #include "Core/Debug/StartupTrace.h"
@@ -8006,6 +8007,13 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("game_region", [this, regionProbe](const Args& a, std::string& err) {
             return regionProbe(m_GamePanel ? m_GamePanel->GetFramebuffer() : nullptr, a, err);
+        });
+        // ar_camera_image <picture> [<from> <to> <step>] | off: the AR camera picture of a phone, sliding (picture pixels, step per frame)
+        Automation::RegisterCommand("ar_camera_image", [](const Args& a, std::string& err) {
+            if (a.size() < 2) { err = "ar_camera_image <picture> [<from> <to> <step>] | off"; return false; }
+            const auto value = [&a](size_t i) { return a.size() > i ? std::stof(a[i]) : 0.0f; };
+            ARCore::SetTestPicture(a[1] == "off" ? "" : a[1], value(2), value(3), value(4));
+            return true;
         });
         // viewport_region: the same statistic on the Viewport (scene view) image
         Automation::RegisterCommand("viewport_region", [this, regionProbe](const Args& a, std::string& err) {

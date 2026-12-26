@@ -1,0 +1,2 @@
+using nativebridge;
+foreach (var e in FindEntitiesWithScript("ARDevice")) { SetScriptField(e, "handShake", true); }

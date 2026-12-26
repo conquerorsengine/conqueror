@@ -1,0 +1,43 @@
+#language GLSL
+// The AR camera picture (Renderer3D BackgroundTexture) under a temporal history. The picture has no motion vectors and changes in every frame:
+// the history kept the frames before, and with the phone moving everything in the camera picture left trails. The change of the picture is
+// known, though: this pass takes the previous picture out of the history and puts the current one in, at the place the temporal filter will
+// read it for this frame's pixel. What is drawn over the picture (a found plane, a line, a silhouette's edge) keeps its accumulated part.
+// u_Mode 0: added to the history (RGB, linear, alpha untouched). 1: a copy of the picture for the next frame
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 FragColor;
+in vec2 v_UV;
+uniform sampler2D u_Now;           // this frame's camera picture (sRGB)
+uniform sampler2D u_Before;        // the previous frame's
+uniform sampler2D u_Coverage;      // r: the accumulated share of geometry in the history pixel (TAA CoverageOut)
+uniform int u_Mode = 0;
+uniform int u_HasCoverage = 0;
+uniform mat4 u_InvPrevViewProj;    // unjittered: the history's pixel -> direction
+uniform mat4 u_ViewProj;           // -> this frame's pixel
+uniform float u_InvExposure = 1.0;
+void main()
+{
+    if (u_Mode == 1)
+    {
+        FragColor = vec4(texture(u_Now, v_UV).rgb, 1.0);
+        return;
+    }
+    vec4 world = u_InvPrevViewProj * vec4(v_UV * 2.0 - 1.0, 1.0, 1.0);
+    vec4 clip = u_ViewProj * (world / world.w);
+    vec2 uv = clip.w > 0.0 ? clip.xy / clip.w * 0.5 + 0.5 : v_UV;
+    float share = u_HasCoverage == 1 ? 1.0 - clamp(texture(u_Coverage, v_UV).r, 0.0, 1.0) : 1.0;
+    vec3 now = pow(texture(u_Now, uv).rgb, vec3(2.2)), before = pow(texture(u_Before, v_UV).rgb, vec3(2.2));
+    FragColor = vec4((now - before) * (u_InvExposure * share), 0.0);
+}
