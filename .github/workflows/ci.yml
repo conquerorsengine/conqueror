@@ -21,32 +21,27 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: base, env: "", edit: "pass" }
-          - { name: nodiscard, env: "", edit: "s=re.sub(r'if \\(c\\.a < 0\\.003\\)\\s*discard;','',s)" }
-          - { name: constant, env: "", edit: "s=s[:s.rindex('void main()')]+'void main() { FragColor = vec4(1.0, 0.0, 0.0, 1.0); }\\n'" }
-          - { name: degenerate, env: "", edit: "s=s.replace('gl_Position = CQ_Frame.ViewProjection * vec4(a_Position, 1.0);','gl_Position = vec4(0.0, 0.0, 0.0, 1.0);')" }
-          - { name: notexture, env: "", edit: "s=s.replace('u_HasTexture == 1 ? texture(u_Texture, v_UV) : vec4(1.0)','vec4(1.0)')" }
-          - { name: nocolour, env: "", edit: "s=s.replace('v_Color = a_Color;','v_Color = vec4(1.0);').replace('v_UV = a_UV;','v_UV = vec2(0.0);')" }
+          - { name: clean1, env: "", load: "" }
+          - { name: memory1, env: "", load: "memory" }
+          - { name: cpu1, env: "", load: "cpu" }
+          - { name: both1, env: "", load: "memory cpu" }
+          - { name: clean2, env: "", load: "" }
+          - { name: memory2, env: "", load: "memory" }
+          - { name: cpu2, env: "", load: "cpu" }
+          - { name: both2, env: "", load: "memory cpu" }
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: ar-app
-          run-id: 51855886258
+          run-id: 51865110624
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run
         env:
-          EDIT: ${{ matrix.edit }}
+          LOAD: ${{ matrix.load }}
         run: |
           set +e
           tar xzf ar.tgz; app=$(ls -d *.app | head -1)
-          f=$(find "$app" -name Ribbon.cqsh | head -1); echo "shader: $f"; cp "$f" before.cqsh
-          cat > edit.py <<'P'
-          import re,sys
-          p=sys.argv[1]; s=open(p).read(); b=s
-          exec(sys.argv[2])
-          print('changed' if s!=b else 'unchanged'); open(p,'w').write(s)
-          P
-          python3 edit.py "$f" "$EDIT"; diff before.cqsh "$f"; codesign --force --sign - "$app" 2>&1 | tail -1
+          sysctl hw.memsize hw.ncpu; vm_stat | head -8
           id=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
           udid=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
@@ -61,11 +56,28 @@ jobs:
           export SIMCTL_CHILD_CQ_METAL_TIMES=1
           for e in ${{ matrix.env }}; do export "SIMCTL_CHILD_$e"; done
           env | grep SIMCTL
+          # The load of the machine that built the app: little free memory and / or busy processors
+          cat > eat.py <<'P'
+          import os,time,sys
+          keep=[]
+          for i in range(int(sys.argv[1])):
+              keep.append(bytearray(os.urandom(1<<20))*64)
+          print("holding",len(keep)*64,"MB",flush=True)
+          while True:
+              for k in keep:
+                  for o in range(0,len(k),16384): k[o]=(k[o]+1)&255
+              time.sleep(0.2)
+          P
+          case "$LOAD" in *memory*) for i in 1 2; do nohup python3 eat.py 44 > eat$i.log 2>&1 & done; sleep 25; cat eat*.log;; esac
+          case "$LOAD" in *cpu*) for i in 1 2 3 4 5 6; do nohup sh -c 'while :; do :; done' > /dev/null 2>&1 & done;; esac
+          vm_stat | head -14; sysctl vm.swapusage; uptime
           xcrun simctl launch --stdout="$PWD/game.log" --stderr="$PWD/game.log" $udid $id
           sleep 50
           xcrun simctl io $udid screenshot game1.png
-          sleep 5
+          sleep 40
           xcrun simctl io $udid screenshot game2.png
+          vm_stat | head -14; sysctl vm.swapusage; uptime
+          echo "RESULT stopped $(grep -c 'GPU stopped' game.log) frames $(grep -c 'GPU frame' game.log)"
           xcrun simctl spawn $udid log show --last 3m --style compact --predicate 'process == "conqueror"' > system.log
           grep -E "Diagnostics|stopped|encoder [0-9]+ " game.log | cut -c1-700 | head -80
           grep "GPU frame" game.log | grep -c Ribbon
