@@ -6,6 +6,7 @@
 # movement. Mean difference 13.5-21 before, about 1.1 now (the histories are at the output resolution and get the change of the picture there)
 wait 20
 focus Game
+resolution 5
 cvar r.AntiAliasing 3
 cvar r.Upscaler {matrix}
 play

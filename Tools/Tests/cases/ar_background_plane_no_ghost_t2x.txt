@@ -1,0 +1,25 @@
+# template: ar
+# Like ar_background_plane_no_ghost with SMAA T2x's own resolve (Temporal Stability off): 1.08 with the whole picture exchanged, now 0.35
+cvar t.MaxFPS 60
+wait 20
+focus Game
+resolution 5
+cvar r.AntiAliasing 15
+cvar r.TemporalStability 0
+random_seed 7
+play
+wait 300
+run_cqs_file "{dir}/checks/ar_background_only.cqs"
+run_cqs_file "{dir}/checks/ar_planes_on.cqs"
+ar_camera_image "{dir}/assets/ar/camera.png" 480 480 0
+wait 90
+entity expect_active "AR Plane 1" true
+game_region_change mark 0.0 0.2 1.0 0.8
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 40
+game_region_change expect 0.0 0.2 1.0 0.8 <0.7
+wait 60
+game_region_change expect 0.0 0.2 1.0 0.8 <0.1
+ar_camera_image off
+stop
+quit

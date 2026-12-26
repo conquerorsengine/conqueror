@@ -2922,7 +2922,7 @@ namespace Conqueror
     void PostProcessStack::ExchangeBackgroundInDisplayHistories(Shader& composite, float exposure)
     {
         const uint32_t image = Renderer3D::GetBackgroundImage();
-        if (!image || !HasBackgroundBefore() || !PrevDepthUsable() || m_BackgroundExchangedFrame == m_FrameIndex)
+        if (!image || !HasBackgroundBefore() || m_BackgroundExchangedFrame == m_FrameIndex)
             return;
         m_BackgroundExchangedFrame = m_FrameIndex;
         struct History { uint32_t Texture, Width, Height; glm::vec2 JitterUV{ 0.0f }; };
@@ -2948,7 +2948,9 @@ namespace Conqueror
         composite.SetMat4("u_BackgroundInvPrevViewProj", glm::inverse(m_PrevViewProj));
         composite.SetMat4("u_BackgroundViewProj", m_FinalViewProj);
         composite.SetFloat("u_BackgroundInvExposure", 1.0f / std::max(1e-4f, std::exp2(exposure)));
-        BindTexture(3, m_PrevDepth);
+        composite.SetFloat2("u_BackgroundSceneJitterUV", m_JitterNDC * 0.5f);
+        BindTexture(0, m_TranslucencyDone ? m_TranslucencyBefore.Texture : GetSceneColorTexture());
+        BindTexture(3, m_BackgroundShare.Texture);   // u_Depth
         BindTexture(7, image);
         BindTexture(8, m_BackgroundBefore.Texture);
         if (!m_BackgroundFramebuffer)

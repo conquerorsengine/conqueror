@@ -98,6 +98,9 @@ namespace Conqueror
         static glm::vec2 GetShadowFade();
         // The AR camera picture drawn behind this view (SceneEnvironment::BackgroundTexture); 0: none
         static uint32_t GetBackgroundImage();
+        // The blending of a transparent surface / line in the scene. Over the AR camera picture the scene's alpha keeps the part of the
+        // picture that is still seen (1: nothing in front of it), for PostProcessStack::KeepBackgroundImage
+        static void SetSceneBlend(bool additive = false);
         static void DrawEnvironment();          // skybox / procedural sky
         static void EndScene();                 // draws the transparent queue, closes the frame
         // The opaque queue: the opaque meshes gathered in the frame are drawn from near to far from the camera (the early

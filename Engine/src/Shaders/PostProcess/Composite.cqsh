@@ -73,13 +73,15 @@ uniform vec3 u_FogCameraPos;            // this and the previous frame's camera 
 uniform vec3 u_FogPrevCameraPos;
 // The AR camera picture behind the scene changes every frame and has no motion vectors. 1: a draw of its own into a history of display colours (TAAU,
 // FSR 2, SGSR 2, SMAA T2x), at that history's resolution: it adds this frame's picture and takes the previous one out, both through
-// this display chain (BackgroundHistory.cqsh does the same in TAA's linear history). u_Depth is then the previous frame's
+// this display chain (BackgroundHistory.cqsh does the same in TAA's linear history). u_Depth is then where the previous
+// picture was seen (r nothing solid in front of it, g what transparent surfaces left of it) and u_Scene this frame's scene (alpha: the same as g)
 uniform int u_BackgroundExchange = 0;
 uniform sampler2D u_BackgroundNow;
 uniform sampler2D u_BackgroundBefore;
 uniform mat4 u_BackgroundInvPrevViewProj;   // unjittered: the history's pixel -> direction
 uniform mat4 u_BackgroundViewProj;          // -> this frame's pixel
 uniform vec2 u_BackgroundJitterUV;          // the jitter the history was drawn with (SMAA T2x: the previous frame itself; the others: 0)
+uniform vec2 u_BackgroundSceneJitterUV;     // the jitter this frame's scene was drawn with
 uniform float u_BackgroundInvExposure;
 
 // Khronos PBR Neutral. The "offset" in the dark tones compensates for PBR's 4 % Fresnel specular
@@ -164,18 +166,19 @@ vec3 BackgroundChange()
     vec4 world = u_BackgroundInvPrevViewProj * vec4(prevUV * 2.0 - 1.0, 1.0, 1.0);
     vec4 clip = u_BackgroundViewProj * (world / world.w);
     vec2 uv = clip.w > 0.0 ? clip.xy / clip.w * 0.5 + 0.5 : prevUV;
-    ivec2 size = textureSize(u_Depth, 0);
-    vec2 place = v_UV * vec2(size) - 0.5, part = fract(place);
-    float share = 0.0;
-    for (int k = 0; k < 4; ++k)
-    {
-        ivec2 corner = ivec2(k & 1, k >> 1);
-        vec2 w = mix(1.0 - part, part, vec2(corner));
-        share += texelFetch(u_Depth, clamp(ivec2(floor(place)) + corner, ivec2(0), size - 1), 0).r >= 1.0 ? w.x * w.y : 0.0;
-    }
+    vec2 share = texture(u_Depth, v_UV).rg;
     vec3 bloom = u_UseBloom == 1 ? texture(u_Bloom, uv).rgb * u_BloomIntensity * u_BloomTint : vec3(0.0);
     vec3 now = pow(texture(u_BackgroundNow, uv).rgb, vec3(2.2)) * u_BackgroundInvExposure, before = pow(texture(u_BackgroundBefore, prevUV).rgb, vec3(2.2)) * u_BackgroundInvExposure;
-    return (clamp(Display(now, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0) - clamp(Display(before, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0)) * share;
+    // Behind a transparent surface (a found plane) both pictures are seen through it, with the surface's own light over them
+    float left = share.r > 0.004 ? min(share.g / share.r, 1.0) : 1.0;
+    if (left < 0.996)
+    {
+        vec4 scene = textureLod(u_Scene, uv + u_BackgroundSceneJitterUV, 0.0);
+        vec3 surface = max(scene.rgb - now * scene.a, vec3(0.0));
+        now = now * left + surface;
+        before = before * left + surface;
+    }
+    return (clamp(Display(now, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0) - clamp(Display(before, 1.0, vec3(0.0), bloom, uv), 0.0, 1.0)) * share.r;
 }
 
 void main()

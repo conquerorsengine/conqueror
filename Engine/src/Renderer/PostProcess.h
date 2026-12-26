@@ -430,6 +430,8 @@ namespace Conqueror
         // The AR camera picture (Renderer3D::GetBackgroundImage) changes every frame without motion vectors: the temporal histories exchange
         // the previous picture for the current one (BackgroundHistory.cqsh for TAA's linear history, Composite.cqsh for those of display colours)
         RenderTarget m_BackgroundBefore;     // the picture of frame m_BackgroundBeforeFrame
+        RenderTarget m_BackgroundShare;      // where it was seen in that frame: r nothing solid in front of it, g what transparent surfaces left of it
+        glm::vec2 m_BackgroundShareJitterUV{ 0.0f };
         uint64_t m_BackgroundBeforeFrame = ~0ull;
         bool HasBackgroundBefore() const { return m_BackgroundBefore.Texture && m_BackgroundBeforeFrame + 1 == m_FrameIndex && m_HasPrevViewProj; }
         void ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure);

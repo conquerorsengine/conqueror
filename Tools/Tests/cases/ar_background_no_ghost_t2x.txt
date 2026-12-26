@@ -3,6 +3,7 @@
 # picture was seen double (mean difference 7.9 in the last frame of the slide). Without anti-aliasing the difference is 0
 wait 20
 focus Game
+resolution 5
 cvar r.AntiAliasing 15
 cvar r.TemporalStability 0
 play

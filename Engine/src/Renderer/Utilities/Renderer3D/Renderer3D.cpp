@@ -2118,6 +2118,15 @@ namespace Conqueror
 
     uint32_t Renderer3D::GetBackgroundImage() { return s ? s->Env.BackgroundTexture : 0; }
 
+    void Renderer3D::SetSceneBlend(bool additive)
+    {
+        const GLenum source = additive ? GL_ONE : GL_SRC_ALPHA, destination = additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA;
+        if (GetBackgroundImage())
+            glBlendFuncSeparate(source, destination, GL_ZERO, destination);
+        else
+            glBlendFunc(source, destination);
+    }
+
     void Renderer3D::UploadFrameData()
     {
         if (s->FrameActive && s->EnvCheckedFrame == 0)
@@ -3045,7 +3054,7 @@ namespace Conqueror
         if (transparent)
         {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            SetSceneBlend();
             glDepthMask(GL_FALSE);
         }
 
@@ -3079,6 +3088,7 @@ namespace Conqueror
         {
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             Renderer::GetStats().TransparentDraws++;
             // A moving transparent mesh (a bullet trail, a muzzle flash): only the pixels it covers are written into the TAA
             // reactive mask. If the mask cannot be written (the scene target is not bound) it falls back to the screen
@@ -3175,7 +3185,7 @@ namespace Conqueror
         if (transparent)
         {
             glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            SetSceneBlend();
             glDepthMask(GL_FALSE);
         }
         if (s->Wireframe)
@@ -3191,6 +3201,7 @@ namespace Conqueror
         {
             glDepthMask(GL_TRUE);
             glDisable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         }
         glDisable(GL_CULL_FACE);
 

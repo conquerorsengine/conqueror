@@ -158,8 +158,7 @@ namespace Conqueror
         GLboolean depthMask = GL_TRUE;
         glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
         glEnable(GL_BLEND);
-        if (params.Additive) glBlendFunc(GL_ONE, GL_ONE);
-        else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        Renderer3D::SetSceneBlend(params.Additive);
         glDisable(GL_CULL_FACE);
         glDepthMask(GL_FALSE);
         glBindVertexArray(st->VAO);

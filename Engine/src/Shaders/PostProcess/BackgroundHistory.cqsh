@@ -3,7 +3,9 @@
 // the history kept the frames before, and with the phone moving everything in the camera picture left trails. The change of the picture is
 // known, though: this pass takes the previous picture out of the history and puts the current one in, at the place the temporal filter will
 // read it for this frame's pixel. What is drawn over the picture (a found plane, a line, a silhouette's edge) keeps its accumulated part.
-// u_Mode 0: added to the history (RGB, linear, alpha untouched). 1: a copy of the picture for the next frame
+// u_Mode 0: added to the history (RGB, linear, alpha untouched). 1: a copy of the picture for the next frame. 2: where the picture is seen,
+// for the next frame: r nothing solid in front of it, g what the transparent surfaces leave of it (u_Now: the scene with that in alpha; u_Before:
+// its depth)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -22,11 +24,20 @@ in vec2 v_UV;
 uniform sampler2D u_Now;           // this frame's camera picture (sRGB)
 uniform sampler2D u_Before;        // the previous frame's
 uniform sampler2D u_Coverage;      // r: the accumulated share of geometry in the history pixel (TAA CoverageOut)
+uniform sampler2D u_Share;         // the previous frame's part of the picture (u_Mode 2), drawn with u_ShareJitterUV
+uniform vec2 u_ShareJitterUV = vec2(0.0);
 uniform int u_Mode = 0;
 uniform int u_HasCoverage = 0;
 uniform mat4 u_InvPrevViewProj;    // unjittered: the history's pixel -> direction
 uniform mat4 u_ViewProj;           // -> this frame's pixel
 uniform float u_InvExposure = 1.0;
+// The part of the picture that the transparent surfaces leave; solid surfaces are in u_Coverage already
+float Seen(vec2 uv)
+{
+    vec2 share = texture(u_Share, uv).rg;
+    return share.r > 0.004 ? min(share.g / share.r, 1.0) : 1.0;
+}
+
 void main()
 {
     if (u_Mode == 1)
@@ -34,10 +45,17 @@ void main()
         FragColor = vec4(texture(u_Now, v_UV).rgb, 1.0);
         return;
     }
+    if (u_Mode == 2)
+    {
+        float open = texture(u_Before, v_UV).r >= 1.0 ? 1.0 : 0.0;
+        FragColor = vec4(open, open * clamp(texture(u_Now, v_UV).a, 0.0, 1.0), 0.0, 1.0);
+        return;
+    }
     vec4 world = u_InvPrevViewProj * vec4(v_UV * 2.0 - 1.0, 1.0, 1.0);
     vec4 clip = u_ViewProj * (world / world.w);
     vec2 uv = clip.w > 0.0 ? clip.xy / clip.w * 0.5 + 0.5 : v_UV;
     float share = u_HasCoverage == 1 ? 1.0 - clamp(texture(u_Coverage, v_UV).r, 0.0, 1.0) : 1.0;
+    share *= Seen(v_UV + u_ShareJitterUV);
     vec3 now = pow(texture(u_Now, uv).rgb, vec3(2.2)), before = pow(texture(u_Before, v_UV).rgb, vec3(2.2));
     FragColor = vec4((now - before) * (u_InvExposure * share), 0.0);
 }

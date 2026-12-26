@@ -1,0 +1,27 @@
+# template: ar
+# matrix: AA=3 13 34
+# Like ar_background_no_ghost with a found plane over the camera picture (half-transparent, with dots), as a phone shows it while something is
+# placed: the histories exchange only the part of the picture that is seen through the plane. With the whole picture exchanged the dots
+# got dark rims and the picture a faint copy: mean difference TAA 1.82 in the last frame of the slide and 0.88 a second later, now 1.30 and 0.66
+cvar t.MaxFPS 60
+wait 20
+focus Game
+resolution 5
+cvar r.AntiAliasing {matrix}
+random_seed 7
+play
+wait 300
+run_cqs_file "{dir}/checks/ar_background_only.cqs"
+run_cqs_file "{dir}/checks/ar_planes_on.cqs"
+ar_camera_image "{dir}/assets/ar/camera.png" 480 480 0
+wait 90
+entity expect_active "AR Plane 1" true
+game_region_change mark 0.0 0.2 1.0 0.8
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 40
+game_region_change expect 0.0 0.2 1.0 0.8 <1.55
+wait 60
+game_region_change expect 0.0 0.2 1.0 0.8 <0.75
+ar_camera_image off
+stop
+quit

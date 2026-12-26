@@ -167,7 +167,7 @@ namespace Conqueror
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
                           &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta, &m_BackgroundBefore,
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta, &m_BackgroundBefore, &m_BackgroundShare,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
@@ -1396,6 +1396,9 @@ namespace Conqueror
         BindTexture(0, image);
         BindTexture(1, m_BackgroundBefore.Texture);
         BindTexture(2, hasCoverage ? m_TAACoverage[m_HistoryIndex].Texture : 0);
+        shader->SetInt("u_Share", 3);
+        shader->SetFloat2("u_ShareJitterUV", m_BackgroundShareJitterUV);
+        BindTexture(3, m_BackgroundShare.Texture);
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses++;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -1423,6 +1426,16 @@ namespace Conqueror
         shader->SetInt("u_Now", 0);
         BindTexture(0, image);
         PostProcess::DrawFullscreenQuad();
+        // Where it was seen: nothing behind solid surfaces, through transparent ones what they left (the scene's alpha, Renderer3D::SetSceneBlend)
+        EnsureTarget(m_BackgroundShare, m_Width, m_Height, GL_RG8);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_BackgroundShare.Framebuffer);
+        glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+        shader->SetInt("u_Mode", 2);
+        shader->SetInt("u_Before", 1);
+        BindTexture(0, m_TranslucencyDone ? m_TranslucencyBefore.Texture : GetSceneColorTexture());   // the history has no particles then
+        BindTexture(1, GetSceneDepthTexture());
+        PostProcess::DrawFullscreenQuad();
+        m_BackgroundShareJitterUV = m_JitterNDC * 0.5f;
         m_BackgroundBeforeFrame = m_FrameIndex;
     }
 

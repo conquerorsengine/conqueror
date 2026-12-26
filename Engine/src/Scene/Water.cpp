@@ -254,7 +254,7 @@ namespace Conqueror
                 }
                 sh->SetInt("u_ReactivePass", 0);
                 glEnable(GL_BLEND);
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                Renderer3D::SetSceneBlend();
                 glDisable(GL_CULL_FACE);
                 glDepthMask(GL_FALSE);
                 const Grid& g = GridOf(res);

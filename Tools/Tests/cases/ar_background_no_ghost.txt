@@ -6,6 +6,7 @@
 # movement. Mean difference with TAA 12.3 before, 1.2 now; FSR AA 4.6 without its own history exchanged, 0.8 now; a second later 4.6 and 0.6
 wait 20
 focus Game
+resolution 5
 cvar r.AntiAliasing {matrix}
 play
 wait 30

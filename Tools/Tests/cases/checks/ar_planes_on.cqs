@@ -1,0 +1,3 @@
+using nativebridge;
+// The planes found in the simulation room (half-transparent, with dots) over the camera picture
+SetScriptField(FindEntity("AR Session"), "showPlanes", true);
