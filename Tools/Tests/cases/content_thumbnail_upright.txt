@@ -2,12 +2,12 @@
 # 278: when the same photo was dropped from the file manager a second time ("updown 1") its Content Browser thumbnail came out
 # upside down: the thumbnail relied on stb_image's process-wide "flip vertically" setting, and the load made just before for the
 # selected sprite's frame had turned it off, so it loaded upside down. The image's top half is red, its bottom half blue: both cards
-# must show red on top
+# must show red on top. The card is found by its name and dragged up and to the right, which ends in the Viewport in every window size (1024 x 768 on the CI machines)
 wait 40
 camera 8 20 0 0 1 0
 content_drop "{dir}/assets/photo/updown.png"
 wait 20
-drag 987 900 920 600 30
+drag_item "##cell_updown.png" 200 -300 "Content Browser"
 wait 20
 expect_entities 1 updown
 content_drop "{dir}/assets/photo/updown.png"

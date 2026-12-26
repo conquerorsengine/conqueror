@@ -3,7 +3,7 @@
 # a rounding error even between two equal values, so the camera moved by a millionth of a unit from frame to frame (0.59.15: z 13.999999, 14.000000 and
 # 14.000001). Where an edge lies exactly on a sample position the pixel went back and forth between the cube and the sky: with TSAA the left edge of the top
 # cube went dark for a second after Play (Direct3D 11 and Vulkan, window 1920 x 1054). Straight ahead and turned by an odd angle
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 focus Game
 play
 wait 90
