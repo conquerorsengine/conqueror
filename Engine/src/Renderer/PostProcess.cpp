@@ -214,6 +214,7 @@ namespace Conqueror
         LoadShader("TAARegions", "Engine/src/Shaders/PostProcess/TAARegions.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
+        LoadShader("BackgroundHistory", "Engine/src/Shaders/PostProcess/BackgroundHistory.cqsh");
         LoadShader("FSR2Reactive", "Engine/src/Shaders/PostProcess/FSR2Reactive.cqsh");
         LoadShader("FSR2Hold", "Engine/src/Shaders/PostProcess/FSR2Hold.cqsh");
         LoadShader("FSR2FreezeMask", "Engine/src/Shaders/PostProcess/FSR2FreezeMask.cqsh");
@@ -2886,6 +2887,18 @@ namespace Conqueror
             composite->SetMat4("u_FogInvViewProj", m_FogInvViewProj);
             composite->SetFloat3("u_FogCameraPos", m_FogCameraPos);
             composite->SetFloat3("u_FogPrevCameraPos", m_FogPrevCameraPos);
+            const uint32_t background = HasBackgroundBefore() ? Renderer3D::GetBackgroundImage() : 0;
+            composite->SetInt("u_HasBackground", background ? 1 : 0);
+            composite->SetInt("u_BackgroundNow", 7);
+            composite->SetInt("u_BackgroundBefore", 8);
+            if (background)
+            {
+                composite->SetMat4("u_BackgroundPrevViewProj", m_PrevViewProj);
+                composite->SetFloat2("u_BackgroundJitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+                composite->SetFloat("u_BackgroundInvExposure", 1.0f / std::max(1e-4f, std::exp2(settings.Exposure)));
+                BindTexture(7, background);
+                BindTexture(8, m_BackgroundBefore.Texture);
+            }
         }
 
         BindTexture(0, source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
@@ -4933,7 +4946,7 @@ namespace Conqueror
             const auto eyeOf = [](const glm::vec4& e) { return std::abs(e.w) > 1e-12f ? glm::vec3(e) / e.w : glm::vec3(0.0f); };
             m_FogPrevCameraPos = eyeOf(glm::inverse(m_PrevViewProj)[2]);
             m_FogCameraPos = eyeOf(glm::inverse(camera.Projection * camera.View)[2]);
-            if (glm::distance(m_FogCameraPos, m_FogPrevCameraPos) > 1e-5f)
+            if (glm::distance(m_FogCameraPos, m_FogPrevCameraPos) > 1e-5f || (Renderer3D::GetBackgroundImage() && HasBackgroundBefore()))
             {
                 m_FogDeltaRun = true;
                 m_FogInvViewProj = glm::inverse(JitteredProjection(camera) * camera.View);
@@ -4998,6 +5011,8 @@ namespace Conqueror
         if (!m_HoldTemporalHistory)
         {
             SavePrevDepth(aaFx && !camera.Orthographic && m_JitterActive);
+            if (aaFx)
+                KeepBackgroundImage();
             // For the next frame: the unjittered view-projection (TAA / motion blur reprojection), the requests
             m_PrevViewProj = camera.Projection * camera.View;
             m_HasPrevViewProj = true;

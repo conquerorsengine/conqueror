@@ -96,6 +96,8 @@ namespace Conqueror
         // cascade), y the band width; (0, 0) if there are no shadows. TAA uses it so it does not keep the old state of a fading
         // shadow while the camera moves away and closer
         static glm::vec2 GetShadowFade();
+        // The AR camera picture drawn behind this view (SceneEnvironment::BackgroundTexture); 0: none
+        static uint32_t GetBackgroundImage();
         static void DrawEnvironment();          // skybox / procedural sky
         static void EndScene();                 // draws the transparent queue, closes the frame
         // The opaque queue: the opaque meshes gathered in the frame are drawn from near to far from the camera (the early

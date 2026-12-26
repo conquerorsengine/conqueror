@@ -1,0 +1,5 @@
+using nativebridge;
+// The chair on the found floor, as after a tap
+var hit = InvokeMethod(FindEntity("AR Session"), "RaycastPlanes", 0.0, 1.5, 0.0, 0.0, -1.0, 0.0);
+LogInfo("REGRESSION ar_touch hit=" + (hit != null));
+if (hit != null) { InvokeMethod(FindEntity("AR Interaction"), "Place", hit); }

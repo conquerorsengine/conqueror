@@ -9,6 +9,7 @@
 
 #include "iOSPlatform.h"
 #include "Core/Application.h"
+#include "Core/Input/Touches.h"
 
 #import <UIKit/UIKit.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -136,6 +137,29 @@ namespace
         w->CursorX = p.x * scale;
         w->CursorY = p.y * scale;
         if (w->CursorPosCallback) w->CursorPosCallback(w, w->CursorX, w->CursorY);
+    }
+
+    // Every finger for the scripts (Touches); a UITouch object lives as long as its finger is down
+    void FeedTouches(UIView* view, NSSet<UITouch*>* touches, Conqueror::TouchPhase phase)
+    {
+        static std::vector<const void*> s_Fingers;   // the index is the finger's number
+        const float scale = Scale();
+        for (UITouch* t in touches)
+        {
+            const void* key = (__bridge const void*)t;
+            auto it = std::find(s_Fingers.begin(), s_Fingers.end(), key);
+            if (it == s_Fingers.end())
+            {
+                it = std::find(s_Fingers.begin(), s_Fingers.end(), nullptr);
+                if (it == s_Fingers.end())
+                    it = s_Fingers.insert(s_Fingers.end(), nullptr);
+                *it = key;
+            }
+            const CGPoint p = [t locationInView:view];
+            Conqueror::Touches::Feed((int)(it - s_Fingers.begin()), (float)p.x * scale, (float)p.y * scale, phase);
+            if (phase == Conqueror::TouchPhase::Ended)
+                *it = nullptr;
+        }
     }
 
     void SyncSize()
@@ -355,6 +379,7 @@ namespace
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
     GLFWwindow* w = s.Window;
+    FeedTouches(self, touches, Conqueror::TouchPhase::Began);
     for (UITouch* t in touches)
         if (!s.PrimaryTouch)
         {
@@ -366,12 +391,14 @@ namespace
 
 - (void)touchesMoved:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
+    FeedTouches(self, touches, Conqueror::TouchPhase::Moved);
     if (s.PrimaryTouch && [touches containsObject:s.PrimaryTouch])
         SetCursor(s.Window, [s.PrimaryTouch locationInView:self]);
 }
 
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event
 {
+    FeedTouches(self, touches, Conqueror::TouchPhase::Ended);
     if (s.PrimaryTouch && [touches containsObject:s.PrimaryTouch])
     {
         SetCursor(s.Window, [s.PrimaryTouch locationInView:self]);

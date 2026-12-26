@@ -71,6 +71,13 @@ uniform int u_FogDelta = 0;
 uniform mat4 u_FogInvViewProj;          // this frame's jittered inverse view-projection
 uniform vec3 u_FogCameraPos;            // this and the previous frame's camera position
 uniform vec3 u_FogPrevCameraPos;
+// The AR camera picture behind the scene changes every frame: the same second output carries its change (BackgroundHistory.cqsh does it for TAA)
+uniform int u_HasBackground = 0;
+uniform sampler2D u_BackgroundNow;
+uniform sampler2D u_BackgroundBefore;
+uniform mat4 u_BackgroundPrevViewProj;
+uniform vec2 u_BackgroundJitterUV;
+uniform float u_BackgroundInvExposure;
 
 // Khronos PBR Neutral. The "offset" in the dark tones compensates for PBR's 4 % Fresnel specular
 // contribution; so it is applied only to lit geometry, and the background (the clear colour / sky) stays the
@@ -189,6 +196,15 @@ void main()
                 vec3 before = max(fog + (color - fog) * ((1.0 - fPrev) / (1.0 - fNow)), vec3(0.0));
                 delta = srgb - clamp(Display(before, ao, indirect, bloom, uv), 0.0, 1.0);
             }
+        }
+        else if (depth >= 1.0 && u_HasBackground == 1)
+        {
+            vec4 dir = u_FogInvViewProj * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+            vec4 prev = u_BackgroundPrevViewProj * (dir / dir.w);
+            vec2 prevUV = prev.w > 0.0 ? prev.xy / prev.w * 0.5 + 0.5 : uv;
+            vec3 before = color + (pow(texture(u_BackgroundBefore, prevUV).rgb, vec3(2.2)) - pow(texture(u_BackgroundNow, uv - u_BackgroundJitterUV).rgb, vec3(2.2)))
+                                  * u_BackgroundInvExposure;
+            delta = srgb - clamp(Display(max(before, vec3(0.0)), ao, indirect, bloom, uv), 0.0, 1.0);
         }
         FogDeltaOut = vec4(delta, 0.0);
     }

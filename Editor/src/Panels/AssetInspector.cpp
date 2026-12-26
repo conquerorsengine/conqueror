@@ -368,7 +368,7 @@ namespace Conqueror::Editor::AssetInspector
                         UI::Text("Pivot", "%.2f, %.2f", slice->Pivot.x, slice->Pivot.y);
                         // The texture is held until the drawing ends (the texture cache holds a
                         // weak reference)
-                        static std::shared_ptr<Texture2D> s_SliceTexture;
+                        static std::shared_ptr<Texture2D>& s_SliceTexture = *new std::shared_ptr<Texture2D>();   // not deleted by the end of the process: no graphics context then
                         if (!s_SliceTexture || s_SliceTexture->GetPath() != path)
                             s_SliceTexture = Texture2D::Create(path);
                         if (auto texture = s_SliceTexture; texture && texture->GetWidth() > 0 && texture->GetHeight() > 0 && slice->Rect.z > 0.0f && slice->Rect.w > 0.0f)

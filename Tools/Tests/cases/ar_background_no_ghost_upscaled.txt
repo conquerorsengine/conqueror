@@ -1,0 +1,30 @@
+# template: ar
+# matrix: UP=3 4 10
+# Like ar_background_no_ghost with the upscalers. The AR camera picture (here a test picture sliding 12 pixels per frame, like a phone being moved) is in every frame the picture of that
+# frame: the temporal methods have no motion vectors for it and kept the frames before it, everything in the camera picture had trails. The
+# same offset standing still is the reference. First with a still device, then with the hand's small movement. Mean difference
+# 13.5-21 before, 5.7-10 now: the internal samples carry the change of the picture, its fine detail is not exact
+wait 20
+focus Game
+cvar r.AntiAliasing 3
+cvar r.Upscaler {matrix}
+play
+wait 30
+run_cqs_file "{dir}/checks/ar_background_only.cqs"
+ar_camera_image "{dir}/assets/ar/camera.png" 480 480 0
+wait 90
+game_region_change mark 0.0 0.2 1.0 0.8
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 41
+game_region_change expect 0.0 0.2 1.0 0.8 <11.5
+screenshot "{work}/ar_background_up{matrix}.png"
+wait 60
+game_region_change expect 0.0 0.2 1.0 0.8 <2.0
+run_cqs_file "{dir}/checks/ar_background_shake.cqs"
+wait 10
+ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
+wait 41
+game_region_change expect 0.0 0.2 1.0 0.8 <11.5
+ar_camera_image off
+stop
+quit

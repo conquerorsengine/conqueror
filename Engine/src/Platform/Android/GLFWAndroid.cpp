@@ -6,6 +6,8 @@
 #ifdef __ANDROID__
 
 #include "AndroidPlatform.h"
+#include "Core/Input/Touches.h"
+#include "Core/Logging/Log.h"
 
 #include <android/asset_manager.h>
 #include <android/configuration.h>
@@ -353,20 +355,44 @@ namespace
                 SetMouse(w, GLFW_MOUSE_BUTTON_MIDDLE, (buttons & AMOTION_EVENT_BUTTON_TERTIARY) != 0);
                 return 1;
             }
-            // Touch: the first finger = the left mouse button
+            // Touch: every finger for the scripts (Touches); the first finger = the left mouse button until it leaves the screen
+            static int32_t s_MouseFinger = -1;
+            const size_t count = AMotionEvent_getPointerCount(event);
+            const size_t changed = std::min<size_t>((AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT,
+                                                    count ? count - 1 : 0);
+            auto finger = [&](size_t i, Conqueror::TouchPhase phase)
+            {
+                const int32_t id = AMotionEvent_getPointerId(event, i);
+                const float px = AMotionEvent_getX(event, i), py = AMotionEvent_getY(event, i);
+                Conqueror::Touches::Feed(id, px - (float)w->ContentX, py - (float)w->ContentY, phase);
+                if (action == AMOTION_EVENT_ACTION_DOWN)
+                    s_MouseFinger = id;
+                if (id != s_MouseFinger)
+                    return;
+                SetCursor(w, px, py);
+                if (action == AMOTION_EVENT_ACTION_DOWN)
+                    SetMouse(w, GLFW_MOUSE_BUTTON_LEFT, true);
+                else if (phase == Conqueror::TouchPhase::Ended || phase == Conqueror::TouchPhase::Canceled)
+                {
+                    SetMouse(w, GLFW_MOUSE_BUTTON_LEFT, false);
+                    s_MouseFinger = -1;
+                }
+            };
             switch (action)
             {
                 case AMOTION_EVENT_ACTION_DOWN:
-                    SetCursor(w, x, y);
-                    SetMouse(w, GLFW_MOUSE_BUTTON_LEFT, true);
+                case AMOTION_EVENT_ACTION_POINTER_DOWN:
+                    finger(changed, Conqueror::TouchPhase::Began);
                     break;
                 case AMOTION_EVENT_ACTION_MOVE:
-                    SetCursor(w, x, y);
+                    for (size_t i = 0; i < count; ++i) finger(i, Conqueror::TouchPhase::Moved);
                     break;
                 case AMOTION_EVENT_ACTION_UP:
+                case AMOTION_EVENT_ACTION_POINTER_UP:
+                    finger(changed, Conqueror::TouchPhase::Ended);
+                    break;
                 case AMOTION_EVENT_ACTION_CANCEL:
-                    SetCursor(w, x, y);
-                    SetMouse(w, GLFW_MOUSE_BUTTON_LEFT, false);
+                    for (size_t i = 0; i < count; ++i) finger(i, Conqueror::TouchPhase::Canceled);
                     break;
                 default:
                     break;
@@ -546,6 +572,82 @@ namespace
     }
 }
 
+namespace
+{
+    // The whole screen for the game (Unity: Hide Navigation Bar + Render outside safe area, both on by default): the navigation bar comes back for a
+    // moment when swiped in from the edge, and the picture goes on beside the camera hole. Without it a black band stayed along the edges of
+    // the screen. Android allows this only on its main thread: called from the activity's callbacks, which run there
+    void HideSystemBars(ANativeActivity* activity)
+    {
+        JNIEnv* env = activity->env;
+        const auto failed = [env]
+        {
+            if (!env->ExceptionCheck())
+                return false;
+            env->ExceptionClear();
+            return true;
+        };
+        env->PushLocalFrame(24);
+        const jclass activityClass = env->GetObjectClass(activity->clazz);
+        const jobject window = env->CallObjectMethod(activity->clazz, env->GetMethodID(activityClass, "getWindow", "()Landroid/view/Window;"));
+        if (!failed() && window)
+        {
+            const jclass windowClass = env->GetObjectClass(window);
+            if (activity->sdkVersion >= 28)
+            {
+                const jobject attributes = env->CallObjectMethod(window, env->GetMethodID(windowClass, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;"));
+                const jclass attributesClass = env->GetObjectClass(attributes);
+                const jfieldID mode = env->GetFieldID(attributesClass, "layoutInDisplayCutoutMode", "I");
+                if (!failed() && env->GetIntField(attributes, mode) != 1)
+                {
+                    env->SetIntField(attributes, mode, 1);   // LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    env->CallVoidMethod(window, env->GetMethodID(windowClass, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V"), attributes);
+                    failed();
+                }
+            }
+            if (activity->sdkVersion >= 30)
+            {
+                env->CallVoidMethod(window, env->GetMethodID(windowClass, "setDecorFitsSystemWindows", "(Z)V"), JNI_FALSE);
+                const jobject controller = failed() ? nullptr : env->CallObjectMethod(window, env->GetMethodID(windowClass, "getInsetsController", "()Landroid/view/WindowInsetsController;"));
+                if (!failed() && controller)
+                {
+                    const jclass controllerClass = env->FindClass("android/view/WindowInsetsController"), typeClass = env->FindClass("android/view/WindowInsets$Type");
+                    env->CallVoidMethod(controller, env->GetMethodID(controllerClass, "setSystemBarsBehavior", "(I)V"), 2);   // BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    env->CallVoidMethod(controller, env->GetMethodID(controllerClass, "hide", "(I)V"), env->CallStaticIntMethod(typeClass, env->GetStaticMethodID(typeClass, "systemBars", "()I")));
+                    failed();
+                }
+            }
+            else
+            {
+                const jobject view = env->CallObjectMethod(window, env->GetMethodID(windowClass, "getDecorView", "()Landroid/view/View;"));
+                if (!failed() && view)
+                {
+                    // IMMERSIVE_STICKY | FULLSCREEN | HIDE_NAVIGATION and the three LAYOUT flags (the picture keeps its size when a bar comes back)
+                    env->CallVoidMethod(view, env->GetMethodID(env->GetObjectClass(view), "setSystemUiVisibility", "(I)V"), 0x1000 | 0x4 | 0x2 | 0x100 | 0x200 | 0x400);
+                    failed();
+                }
+            }
+        }
+        env->PopLocalFrame(nullptr);
+    }
+
+    void (*s_GlueFocusChanged)(ANativeActivity*, int) = nullptr;
+    void (*s_GlueWindowCreated)(ANativeActivity*, ANativeWindow*) = nullptr;
+    void OnWindowFocusChanged(ANativeActivity* activity, int focused)
+    {
+        if (focused)
+            HideSystemBars(activity);
+        if (s_GlueFocusChanged)
+            s_GlueFocusChanged(activity, focused);
+    }
+    void OnNativeWindowCreated(ANativeActivity* activity, ANativeWindow* window)
+    {
+        HideSystemBars(activity);
+        if (s_GlueWindowCreated)
+            s_GlueWindowCreated(activity, window);
+    }
+}
+
 namespace Conqueror::Android
 {
     void SetApp(android_app* app)
@@ -558,8 +660,16 @@ namespace Conqueror::Android
         // cannot be hidden: the window goes into the area between the bars (otherwise the bottom of the game stays
         // behind the bars)
         const bool car = app->config && AConfiguration_getUiModeType(app->config) == ACONFIGURATION_UI_MODE_TYPE_CAR;
-        if (app->activity)
-            ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | (car ? 0 : AWINDOW_FLAG_FULLSCREEN), 0);
+        if (!app->activity)
+            return;
+        if (!car)
+        {
+            s_GlueFocusChanged = app->activity->callbacks->onWindowFocusChanged;
+            s_GlueWindowCreated = app->activity->callbacks->onNativeWindowCreated;
+            app->activity->callbacks->onWindowFocusChanged = &OnWindowFocusChanged;
+            app->activity->callbacks->onNativeWindowCreated = &OnNativeWindowCreated;
+        }
+        ANativeActivity_setWindowFlags(app->activity, AWINDOW_FLAG_KEEP_SCREEN_ON | (car ? 0 : AWINDOW_FLAG_FULLSCREEN), 0);
     }
 
     android_app* GetApp() { return s.App; }
@@ -677,16 +787,40 @@ extern "C"
         // Wait for the activity window
         while (s.App && !s.App->window && !s.Destroy)
             PumpEvents(-1);
-        if (!InitDisplay()) return nullptr;
+        // Every step can fail for a moment while the phone is busy with the app's first start (display, context) or takes the window away
+        // to turn the screen (surface): the game ended at once with "Could not create the window" and opened at the second try. Tried
+        // again for 10 s; without a window (the player left the game) it waits until it is back
         auto* w = new GLFWwindow();
-        for (int minor : { std::max(s.MinorHint, 2), 1, 0 })
+        const char* step = "";
+        auto attempt = [&]
         {
-            const EGLint ctx[] = { 0x3098 /* EGL_CONTEXT_MAJOR_VERSION */, 3, 0x30FB /* EGL_CONTEXT_MINOR_VERSION */, minor, EGL_NONE };
-            w->Context = eglCreateContext(s.Display, s.Config, EGL_NO_CONTEXT, ctx);
-            if (w->Context != EGL_NO_CONTEXT) break;
+            step = "display / configuration";
+            if (!InitDisplay()) return false;
+            step = "OpenGL ES 3 context";
+            for (int minor = std::max(s.MinorHint, 2); minor >= 0 && w->Context == EGL_NO_CONTEXT; --minor)
+            {
+                const EGLint ctx[] = { 0x3098 /* EGL_CONTEXT_MAJOR_VERSION */, 3, 0x30FB /* EGL_CONTEXT_MINOR_VERSION */, minor, EGL_NONE };
+                w->Context = eglCreateContext(s.Display, s.Config, EGL_NO_CONTEXT, ctx);
+            }
+            if (w->Context == EGL_NO_CONTEXT) return false;
+            step = "window surface";
+            return CreateSurface(w);
+        };
+        bool ready = false;
+        for (int tries = 0; !(ready = attempt());)
+        {
+            const EGLint error = eglGetError();
+            const bool window = s.App && s.App->window;
+            if (tries == 0 || tries == 500)
+                CQ_CORE_WARN("[Android] {0} failed (EGL error {1:#x}, window {2}), trying again", step, (unsigned)error, window ? "there" : "gone");
+            if (s.Destroy || !s.App || (window && ++tries > 500))
+                break;
+            PumpEvents(window ? 20 : -1);
         }
-        if (w->Context == EGL_NO_CONTEXT || !CreateSurface(w))
+        if (!ready)
         {
+            CQ_CORE_ERROR("[Android] No window: {0}", step);
+            if (w->Context != EGL_NO_CONTEXT) eglDestroyContext(s.Display, w->Context);
             delete w;
             return nullptr;
         }
@@ -742,7 +876,16 @@ extern "C"
         PumpEvents(0);
         // In the background (no surface): wait until the window comes back or quitting is requested
         while (s.Window && s.Window->Surface == EGL_NO_SURFACE && !s.Destroy)
-            PumpEvents(-1);
+        {
+            // The new window's surface can fail in the same way (glfwCreateWindow): the game stayed black then, no further event came
+            const bool window = s.App && s.App->window;
+            if (window && CreateSurface(s.Window))
+            {
+                if (s.Window->SizeCallback) s.Window->SizeCallback(s.Window, s.Window->ContentW, s.Window->ContentH);
+                break;
+            }
+            PumpEvents(window ? 20 : -1);
+        }
     }
 
     void glfwWaitEvents(void) { PumpEvents(-1); }

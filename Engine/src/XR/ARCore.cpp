@@ -2,6 +2,13 @@
 
 #include "Core/Logging/Log.h"
 #include "Core/Project/Project.h"
+#if !defined(__ANDROID__) && !defined(CQ_PLATFORM_IOS)
+#include "Renderer/RHI/Shader.h"
+#include "Renderer/RHI/Texture.h"
+
+#include <algorithm>
+#include <glad/glad.h>
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -76,15 +83,102 @@ namespace Conqueror::ARCore
     uint32_t BackgroundTexture() { return ARKitBridge::BackgroundTexture(); }
     uint64_t FramesUpdated() { return ARKitBridge::FramesUpdated(); }
 #elif !defined(__ANDROID__)
+    // No device here. A test (ar_camera_image) puts a sliding picture in the place of the phone's camera picture
+    namespace
+    {
+        struct TestFeed
+        {
+            std::shared_ptr<Texture2D> Picture;
+            std::shared_ptr<Shader> Program;
+            float At = 0.0f, To = 0.0f, Step = 0.0f;   // picture pixels
+            GLuint Texture = 0, Framebuffer = 0, VAO = 0;
+        };
+        TestFeed* s_Test = nullptr;   // deleted by "off" while the graphics context lives, never by the end of the process
+        uint64_t s_TestFrames = 0;
+    }
+    void SetTestPicture(const std::string& file, float from, float to, float step)
+    {
+        if (s_Test)
+        {
+            glDeleteFramebuffers(1, &s_Test->Framebuffer);
+            glDeleteTextures(1, &s_Test->Texture);
+            glDeleteVertexArrays(1, &s_Test->VAO);
+            delete s_Test;
+            s_Test = nullptr;
+        }
+        if (file.empty())
+            return;
+        s_Test = new TestFeed;
+        s_Test->Picture = Texture2D::Create(file);
+        s_Test->At = from;
+        s_Test->To = to;
+        s_Test->Step = step;
+    }
     bool Start() { s_State = "Unavailable"; s_Error = "ARCore runs on Android phones and tablets, ARKit on iPhone and iPad"; return false; }
-    void Stop() {}
-    void Update() {}
+    void Stop() { SetTestPicture("", 0.0f, 0.0f, 0.0f); }
+    void Update()
+    {
+        if (!s_Test)
+            return;
+        if (!s_Test->Program)
+            s_Test->Program = Shader::Create("ARTestPicture", R"(
+                #version 450 core
+                out vec2 v_UV;
+                void main()
+                {
+                    v_UV = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+                    gl_Position = vec4(v_UV * 2.0 - 1.0, 0.0, 1.0);
+                }
+            )", R"(
+                #version 450 core
+                in vec2 v_UV;
+                layout(location = 0) out vec4 o_Color;
+                uniform sampler2D u_Picture;
+                uniform float u_Shift;
+                void main() { o_Color = vec4(texture(u_Picture, vec2(fract(v_UV.x + u_Shift), v_UV.y)).rgb, 1.0); }
+            )");
+        const GLsizei w = (GLsizei)s_Test->Picture->GetWidth(), h = (GLsizei)s_Test->Picture->GetHeight();
+        if (!s_Test->Texture)
+        {
+            glCreateTextures(GL_TEXTURE_2D, 1, &s_Test->Texture);
+            glTextureStorage2D(s_Test->Texture, 1, GL_RGBA8, w, h);
+            glTextureParameteri(s_Test->Texture, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTextureParameteri(s_Test->Texture, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTextureParameteri(s_Test->Texture, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTextureParameteri(s_Test->Texture, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glCreateFramebuffers(1, &s_Test->Framebuffer);
+            glNamedFramebufferTexture(s_Test->Framebuffer, GL_COLOR_ATTACHMENT0, s_Test->Texture, 0);
+            glCreateVertexArrays(1, &s_Test->VAO);
+        }
+        GLint framebuffer = 0, viewport[4] = {}, vao = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+        glBindFramebuffer(GL_FRAMEBUFFER, s_Test->Framebuffer);
+        glViewport(0, 0, w, h);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        s_Test->Program->Bind();
+        s_Test->Program->SetInt("u_Picture", 0);
+        s_Test->Program->SetFloat("u_Shift", s_Test->At / (float)w);
+        s_Test->Picture->Bind(0);
+        glBindVertexArray(s_Test->VAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindVertexArray((GLuint)vao);
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_BLEND);
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)framebuffer);
+        glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+        ++s_TestFrames;
+        s_Test->At = s_Test->Step >= 0.0f ? std::min(s_Test->At + s_Test->Step, s_Test->To) : std::max(s_Test->At + s_Test->Step, s_Test->To);
+    }
     bool IsRunning() { return false; }
     bool CameraPose(glm::vec3&, glm::quat&) { return false; }
     float CameraFovY() { return 0.0f; }
     bool Raycast(float, float, HitResult&) { return false; }
-    uint32_t BackgroundTexture() { return 0; }
-    uint64_t FramesUpdated() { return 0; }
+    uint32_t BackgroundTexture() { return s_Test ? s_Test->Texture : 0; }
+    uint64_t FramesUpdated() { return s_TestFrames; }
 #else
     namespace
     {

@@ -57,7 +57,7 @@ namespace Conqueror
     static std::shared_ptr<Texture2D> s_TerrainWhite;
     // Editor icons (light / camera): released in Shutdown before the GL context closes (glDeleteTextures crashed in the static
     // destructor)
-    static std::shared_ptr<Shader> s_IconShader;
+    static std::shared_ptr<Shader> s_IconShader, s_BackgroundShader;   // s_BackgroundShader: the AR camera picture
     static std::unordered_map<std::string, std::shared_ptr<Texture2D>> s_Icons;
     std::shared_ptr<Shader> Renderer3D::s_SkyboxShader = nullptr;
 
@@ -359,6 +359,7 @@ namespace Conqueror
         s_TerrainShader.reset();
         s_TerrainWhite.reset();
         s_IconShader.reset();
+        s_BackgroundShader.reset();
         s_Icons.clear();
         s_SkyboxShader.reset();
         // Static meshes must be released before the GL context closes (otherwise a crash on exit)
@@ -2115,6 +2116,8 @@ namespace Conqueror
     static glm::vec2 s_ShadowFade = glm::vec2(0.0f);
     glm::vec2 Renderer3D::GetShadowFade() { return s_ShadowFade; }
 
+    uint32_t Renderer3D::GetBackgroundImage() { return s ? s->Env.BackgroundTexture : 0; }
+
     void Renderer3D::UploadFrameData()
     {
         if (s->FrameActive && s->EnvCheckedFrame == 0)
@@ -2406,7 +2409,6 @@ namespace Conqueror
         // the colour does not change)
         if (env.BackgroundTexture)
         {
-            static std::shared_ptr<Shader> s_BackgroundShader;
             if (!s_BackgroundShader)
                 s_BackgroundShader = Shader::Create("ARCameraBackground", R"(
                     #version 450 core
@@ -2423,9 +2425,10 @@ namespace Conqueror
                     layout(location = 0) out vec4 o_Color;
                     uniform sampler2D u_Image;
                     uniform float u_InvExposure;
+                    uniform vec2 u_JitterUV;
                     void main()
                     {
-                        vec3 c = texture(u_Image, v_UV).rgb;
+                        vec3 c = texture(u_Image, v_UV - u_JitterUV).rgb;
                         o_Color = vec4(pow(c, vec3(2.2)) * u_InvExposure, 1.0);
                     }
                 )");
@@ -2440,6 +2443,9 @@ namespace Conqueror
                 s_BackgroundShader->Bind();
                 s_BackgroundShader->SetInt("u_Image", 0);
                 s_BackgroundShader->SetFloat("u_InvExposure", 1.0f / std::max(1e-4f, std::exp2(env.Settings.Post.Exposure)));
+                // With the temporal methods' subpixel offset, like everything else in the frame (without it the picture wobbled by the offset)
+                glm::vec2 jitter(0.0f);
+                s_BackgroundShader->SetFloat2("u_JitterUV", PostProcessStack::GetCurrentJitter(jitter) ? jitter * 0.5f : glm::vec2(0.0f));
                 glBindTextureUnit(0, env.BackgroundTexture);
                 static uint32_t s_BgVAO = 0;
                 if (!s_BgVAO)

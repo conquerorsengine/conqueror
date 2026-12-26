@@ -424,6 +424,13 @@ namespace Conqueror
         bool m_FogDeltaRun = false;          // set before the composite: write the fog difference this frame
         glm::mat4 m_FogInvViewProj{ 1.0f };  // this frame's jittered inverse view-projection (scene depth -> world)
         glm::vec3 m_FogCameraPos{ 0.0f }, m_FogPrevCameraPos{ 0.0f };
+        // The AR camera picture (Renderer3D::GetBackgroundImage) changes every frame without motion vectors: the temporal histories exchange
+        // the previous picture for the current one (BackgroundHistory.cqsh for TAA, the composite's second output for the others)
+        RenderTarget m_BackgroundBefore;     // the picture of frame m_BackgroundBeforeFrame
+        uint64_t m_BackgroundBeforeFrame = ~0ull;
+        bool HasBackgroundBefore() const { return m_BackgroundBefore.Texture && m_BackgroundBeforeFrame + 1 == m_FrameIndex && m_HasPrevViewProj; }
+        void ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure);
+        void KeepBackgroundImage();
         // The jitter phase count: native TAA 16, TAAU 8 x (output / internal)² (at least 16, at
         // most 64)
         uint32_t JitterPhaseCount() const

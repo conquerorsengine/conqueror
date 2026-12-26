@@ -1,0 +1,6 @@
+using nativebridge;
+// Only the camera picture: the simulation room and the simulated points away, the device still
+EntitySetActive(FindEntity("AR Simulation Environment"), false);
+var points = FindEntity("AR Feature Points");
+if (points >= 0) { EntitySetActive(points, false); }
+foreach (var e in FindEntitiesWithScript("ARDevice")) { SetScriptField(e, "handShake", false); }

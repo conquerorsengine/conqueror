@@ -1,0 +1,9 @@
+using nativebridge;
+var e = FindEntity("Placed Lounge Chair 1");
+var s = EntityGetScale(e);
+var r = EntityGetRotation(e);
+var b = EntityGetPosition(FindEntity("TouchBefore"));
+var turn = MathNormalizeAngle(r.y - b.y);
+var t = GetTouch(1);
+LogInfo("REGRESSION ar_touch after scale x" + (s.x / b.x) + " turn=" + turn + " fingers=" + GetTouchCount() + " second=" + t.x + "," + t.y + " " + t.phase);
+if (GetTouchCount() == 2 && t.phase == "Stationary" && MathAbs(s.x / b.x - 1.5) < 0.02 && MathAbs(turn + 90.0) < 1.0) { CreateEntity("RegressionCheckOK"); }
