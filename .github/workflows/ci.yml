@@ -265,8 +265,9 @@ jobs:
           # Without a name after the @ the first two would run on OpenGL and Vulkan, and this machine has a driver for neither. A program that
           # hangs is ended after 10 minutes, so the step always says which one it was
           export CQ_PROCESS_TIMEOUT=600
+          [ -n "$JAVA_HOME_21_X64" ] && export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"   # script_languages@java
           status=0
-          for c in hud_crosshair_visible@d3d11 ui_pixel_perfect@d3d11 content_thumbnail_upright ai_api_provider_selftest mcp_server_selftest debug_mode; do
+          for c in hud_crosshair_visible@d3d11 ui_pixel_perfect@d3d11 content_thumbnail_upright ai_api_provider_selftest mcp_server_selftest debug_mode script_languages version_control; do
             python -u Tools/Tests/regression.py $c && continue
             status=1
             tail -25 "$HOME/.cache/cq-build/regression/_Reg_${c/@/_}.txt.result.txt" 2>/dev/null

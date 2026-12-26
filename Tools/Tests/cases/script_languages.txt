@@ -1,0 +1,17 @@
+# template: basic3d
+# matrix: CQ_TEST_LANGUAGE=cpp c rs cs java
+# A script of every compiled language is compiled, started and updated: on a real Windows machine C++ and C scripts were never compiled before 0.59.16 (Wine has
+# no compiler, so no test noticed it). Needs the language's compiler: GCC / Clang / Visual Studio, rustc, the .NET SDK, a JDK
+timeout 600
+wait_until 60000 layout_settled
+content_drop "{dir}/assets/languages/LangProbe.{matrix}"
+wait 10
+entity create Holder 0 0 0
+script add Holder Assets/LangProbe.{matrix}
+play
+wait_until 180000 expect_entities 1 Probe_Start
+wait_until 30000 expect_entities 1 Probe_Update
+stop
+wait 5
+expect_entities 0 Probe_Start
+quit

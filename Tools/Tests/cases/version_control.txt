@@ -1,8 +1,9 @@
 # template: basic3d
-# 186 (Unity Version Control): Git (real git: states Up to date / Not versioned / Added / Modified, Revert) and Perforce (with a fake p4:
-# Check Out = p4 edit, Lock = p4 lock, Unlock, Revert). Git LFS locks need a server and are not tested here
+# 186 (Unity Version Control): Git (real git: a new repository with its first commit, states Up to date / Not versioned / Added / Modified,
+# Revert). Runs on Windows too (the first commit's message was in single quotes, which cmd.exe does not know). Git LFS locks need a server and
+# are not tested here; Perforce: version_control_perforce
 wait 40
-content_drop "{dir}/assets/loc/flag_red.png" "{dir}/assets/vcs/fake_p4.sh"
+content_drop "{dir}/assets/loc/flag_red.png"
 wait 10
 # ---- Git
 vcs mode git
@@ -17,17 +18,5 @@ save_scene
 vcs expect Assets/Scenes/Main.cqscene Modified
 vcs revert Assets/Scenes/Main.cqscene
 vcs expect Assets/Scenes/Main.cqscene Up to date
-# ---- Perforce (sahte p4)
-vcs mode perforce
-vcs p4exe Assets/fake_p4.sh
-vcs expect Assets/flag_red.png Up to date
-vcs checkout Assets/flag_red.png
-vcs expect Assets/flag_red.png Checked out
-vcs lock Assets/flag_red.png
-vcs expect Assets/flag_red.png Locked by you
-vcs unlock Assets/flag_red.png
-vcs expect Assets/flag_red.png Checked out
-vcs revert Assets/flag_red.png
-vcs expect Assets/flag_red.png Up to date
 vcs mode none
 quit
