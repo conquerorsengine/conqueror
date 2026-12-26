@@ -60,6 +60,20 @@ Browser, code editor, Tile Palette, play mode): [Keyboard Shortcuts](30-Shortcut
 the simulation or advance one frame. **Stop** discards the runtime copy. The Realtime toggle in the Viewport animates
 effects (particles, water, sky) in edit mode as well.
 
+## Recording a video
+
+**Record** on the ribbon records the view in front (Viewport or Game); press it again to stop. The arrow beside it opens the settings:
+
+| Setting | Meaning |
+|---------|---------|
+| Format | MP4, WebM, GIF or a PNG sequence. The video formats need ffmpeg (`Tools/FFmpeg/fetch-ffmpeg` downloads it); without it the Recorder writes a PNG sequence |
+| Output Resolution | The view's size, a preset or a size of your own, for videos and PNG sequences. Another shape is fitted with black bars |
+| Resolution Scale | With the view's size: 25 % to 100 % of it |
+| Record Audio | The game's sound goes into the video; beside a PNG sequence it is `audio.wav` |
+| Fixed Time Step | The game advances exactly one video frame per picture: smooth even when the computer is too slow. Without sound |
+
+The files are in the project's `Recordings` folder.
+
 ## Prefabs
 
 Drag an entity from the Hierarchy into the Content Browser to create a `.cqprefab`; drag the prefab into the scene (or

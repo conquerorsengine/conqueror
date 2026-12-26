@@ -190,7 +190,7 @@ def run_editor(script, project, env=None):
         code = int(m.group(1)) if m else code
     else:
         code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
-    result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
+    result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
     if "DONE failures=" not in result:
         death_report(script, code, out, project)
     return code, result
@@ -298,7 +298,7 @@ def run_hub(script, name, env=None):
         code = int(m.group(1)) if m else code
     else:
         code, out = run([exe("conquerorslauncher", "ConquerorsLauncher", "ConquerorLauncher")], env=dict(env, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
-    result = open(script + ".result.txt").read() if os.path.exists(script + ".result.txt") else ""
+    result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
     return code, result
 
 

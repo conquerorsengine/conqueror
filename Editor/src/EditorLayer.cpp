@@ -3275,7 +3275,7 @@ namespace Conqueror::Editor
                     const int sizeW[] = { 0, -1, 3840, 2560, 1920, 1280, 1080, 1080 }, sizeH[] = { 0, -1, 2160, 1440, 1080, 720, 1920, 1080 };
                     int si = rs.OutputWidth > 0 ? 1 : 0;
                     for (int i = 2; i < 8; ++i) if (rs.OutputWidth == sizeW[i] && rs.OutputHeight == sizeH[i]) si = i;
-                    if (UI::Combo("Output Resolution", si, sizeNames, 8, "Exact size of the video. A different shape is fitted with black bars."))
+                    if (UI::Combo("Output Resolution", si, sizeNames, 8, "Exact size of the video or of the pictures. A different shape is fitted with black bars."))
                     {
                         if (si == 0) { rs.OutputWidth = rs.OutputHeight = 0; }
                         else if (si == 1) { if (rs.OutputWidth <= 0) { rs.OutputWidth = 1920; rs.OutputHeight = 1080; } }
