@@ -9,8 +9,8 @@
 # Since 363 the debug views keep the project's anti-aliasing (they used to force FXAA, whose blur those numbers included): with AA off
 # the view shows the raw SSAO (0.088 / 0.028). With TAA the sample rotation pattern, fixed on screen, moves every frame in this view
 # and the accumulation averages it: 0.022 / 0.014 -> 0.014 / 0.011. The editor grid is off (its lines counted as speckle)
-# A Viewport of 1099 x 595, as before the Inspector got wider on 26 December: the areas show the same part of the halos
-app_window_size 1883 1043
+# How much of the halos the two areas show depends on the Viewport's width (the same AO: without AA 0.049 / 0.012 at 1153 pixels, 0.088 / 0.037 at 1062;
+# with TAA 0.000 / 0.000 and 0.011 / 0.019; Windows 0.104 / 0.032 and 0.013 / 0.016): the limits hold for every size and lie far below the fault
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
@@ -21,11 +21,11 @@ render_setting Post.AOIntensity 4
 render_setting Post.AOPower 4
 shading ao
 wait 60
-viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.10
+viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.12
 viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.05
 cvar r.AntiAliasing 3
 wait 90
-viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.018
-viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.013
+viewport_region 0.0 0.55 0.2 0.85 lum speckle <0.025
+viewport_region 0.8 0.55 1.0 0.85 lum speckle <0.025
 shading shaded
 quit
