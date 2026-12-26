@@ -4,6 +4,8 @@
 // r: an object velocity (x < 5000) or a mark of the motion vector pass (w: 2 an uncovered, 3 a new area) somewhere there; 0: the reads of the
 // velocity buffer find nothing and are skipped. g: the distances there are far enough apart for FSR2Hold's depth edge (a little below its limits,
 // for the rounding); 0: no pixel of the tile is on one, its 25 depth reads are skipped
+// b (the camera still): a surface there can lie in the shadow volume of a moving object; 0: FSR2Hold's 13 points of every pixel against all the boxes are skipped. One moving object with a
+// shadow anywhere made every pixel of the image do them (8 of 18 ms in the laser tag template, RX 580 at a low clock). a: a particle or water covers a pixel there; 0: its 25 reads are skipped
 // r 0.25: none of these, but a moving object or the shadow volume of one there (MotionTilesMask.cqsh, while TAAU runs with a moving camera)
 #type vertex
 #version 450 core

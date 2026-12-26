@@ -299,7 +299,9 @@ namespace Conqueror
         // centre, e.g. releasing the aim). Such a motion does not blur the history: it is resampled at a smaller scale
         bool IsFieldOfViewWidening(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
-        uint32_t RunMotionTiles(uint32_t mask = 0);   // mask: MovingShadowMask.cqsh's (TAAU), 0 none
+        bool m_MotionTilesShadows = false;     // the tiles say where a moving shadow can reach (the camera still)
+        uint32_t m_MotionTilesReactive = 0;    // the coverage texture they were made from (0: none)
+        uint32_t RunMotionTiles(uint32_t mask = 0, uint32_t reactive = 0);   // mask: MovingShadowMask.cqsh's (TAAU, the camera moving), 0 none; reactive: the holder's coverage
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA

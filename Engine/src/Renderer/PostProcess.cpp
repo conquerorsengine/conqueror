@@ -1225,8 +1225,22 @@ namespace Conqueror
         return scale > 1.0f + 1e-5f;
     }
 
+    namespace
+    {
+        // The shadow volumes of moving / deleted shadow casters in which the held picture is released (FSR2Hold.cqsh, 291), and the same ones for its tiles
+        const std::vector<glm::vec4>& HoldShadowBoxes(const PostProcessStack* view, glm::vec3& towardSun)
+        {
+            static std::vector<glm::vec4> s_Boxes;
+            towardSun = glm::vec3(0.0f, 1.0f, 0.0f);
+            if (!Renderer3D::GetMovingShadowBoxes(view, s_Boxes, towardSun))
+                s_Boxes.clear();
+            MergeShadowBoxes(s_Boxes, 32);
+            return s_Boxes;
+        }
+    }
+
     // What the 5x5 of FSR2Hold.cqsh and the 3x3 of TAAU look for around a pixel, per 4x4 internal pixels (MotionTiles.cqsh). Once per frame; 0: not available
-    uint32_t PostProcessStack::RunMotionTiles(uint32_t mask)
+    uint32_t PostProcessStack::RunMotionTiles(uint32_t mask, uint32_t reactive)
     {
         if (m_MotionTilesFrame == m_FrameIndex + 1 && m_MotionTiles.Texture)
             return m_MotionTiles.Texture;
@@ -1237,7 +1251,7 @@ namespace Conqueror
         CQ_PROFILE_GPU("Motion Tiles");
         const uint32_t w = (m_Width + 3) / 4, h = (m_Height + 3) / 4;
         EnsureTarget(m_MotionTilesRaw, w, h, GL_RGBA32F);
-        EnsureTarget(m_MotionTiles, w, h, GL_RG8);
+        EnsureTarget(m_MotionTiles, w, h, GL_RGBA8);
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
         shader->Bind();
         shader->SetInt("u_Depth", 0);
@@ -1248,6 +1262,36 @@ namespace Conqueror
         {
             shader->SetInt("u_Mask", 3);
             BindTexture(3, mask);
+            m_MotionTilesShadows = false;
+            m_MotionTilesReactive = 0;
+        }
+        else
+        {
+            // Only the holder asks for these, and it holds nothing while the camera moves
+            if (!reactive && m_ReactiveUsed)
+                reactive = m_Reactive.Texture;
+            const auto covers = [&](const RenderTarget& target) { return target.Texture == reactive && target.Width == m_Width && target.Height == m_Height; };
+            if (!m_CameraStill || !reactive || !(covers(m_Reactive) || covers(m_ReactiveBeforeParticles) || covers(m_FSR2Reactive)))
+                reactive = 0;
+            shader->SetInt("u_Reactive", 3);
+            shader->SetInt("u_HasReactive", reactive ? 1 : 0);
+            BindTexture(3, reactive);
+            m_MotionTilesReactive = reactive;
+            int boxes = 0;
+            if (m_CameraStill)
+            {
+                glm::vec3 towardSun;
+                const std::vector<glm::vec4>& list = HoldShadowBoxes(this, towardSun);
+                boxes = (int)(list.size() / 2);
+                if (boxes > 0)
+                {
+                    shader->SetFloat3("u_TowardSun", towardSun);
+                    shader->SetFloat4Array("u_ShadowBoxes", list.data(), (uint32_t)list.size());
+                    shader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
+                }
+            }
+            shader->SetInt("u_ShadowBoxCount", boxes);
+            m_MotionTilesShadows = m_CameraStill;
         }
         shader->SetFloat("u_Near", m_FinalNear);
         shader->SetFloat("u_Far", m_FinalFar);
@@ -1324,7 +1368,7 @@ namespace Conqueror
         hold->SetInt("u_HasReactive", reactive ? 1 : 0);
         hold->SetInt("u_Velocity", 5);
         hold->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
-        const uint32_t motionTiles = still && m_Width <= w && m_Height <= h ? RunMotionTiles() : 0;
+        const uint32_t motionTiles = still && m_Width <= w && m_Height <= h ? RunMotionTiles(0, reactive) : 0;
         glBindFramebuffer(GL_FRAMEBUFFER, m_FSR2HoldFramebuffer[next]);
         glViewport(0, 0, (GLsizei)w, (GLsizei)h);
         hold->Bind();
@@ -1333,14 +1377,14 @@ namespace Conqueror
         {
             // 291: pixels in the shadow volume of moving / deleted shadow casters are not held (the same boxes as TAAU): with the slow
             // mean on depth edges the holder kept the shadow a deleted cube cast on the wall as a thin line at the edge for half a second
-            static std::vector<glm::vec4> s_HoldShadowBoxes;
-            glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
-            if (!Renderer3D::GetMovingShadowBoxes(this, s_HoldShadowBoxes, towardSun))
-                s_HoldShadowBoxes.clear();
-            MergeShadowBoxes(s_HoldShadowBoxes, 32);
-            hold->SetInt("u_ShadowBoxCount", (int)(s_HoldShadowBoxes.size() / 2));
+            glm::vec3 towardSun;
+            const std::vector<glm::vec4>& boxes = HoldShadowBoxes(this, towardSun);
+            hold->SetInt("u_ShadowBoxCount", (int)(boxes.size() / 2));
             hold->SetFloat3("u_TowardSun", towardSun);
-            hold->SetFloat4Array("u_ShadowBoxes", s_HoldShadowBoxes.data(), (uint32_t)s_HoldShadowBoxes.size());
+            hold->SetFloat4Array("u_ShadowBoxes", boxes.data(), (uint32_t)boxes.size());
+            const bool byTiles = motionTiles && ConsoleSystem::Overrides().TAARegions != 0;   // (0: every pixel looks for itself, test still_hold_same_picture)
+            hold->SetInt("u_HasShadowTiles", byTiles && m_MotionTilesShadows ? 1 : 0);
+            hold->SetInt("u_HasReactiveTiles", byTiles && reactive && reactive == m_MotionTilesReactive ? 1 : 0);
             hold->SetMat4("u_InvViewProj", m_FinalInvViewProj);
         }
         hold->SetInt("u_Hold", (still && m_FSR2HoldStillFrames > 20 && m_FSR2HoldValid && !reset && !lightingChanged) ? 1 : 0);
@@ -4141,7 +4185,7 @@ namespace Conqueror
             const bool shadowPrevOk = shadowWrite && m_TAAUShadowHistValid && m_TAAUShadowHist[m_TAAUShadowHistIndex].Width == outW
                                       && m_TAAUShadowHist[m_TAAUShadowHistIndex].Height == outH;
             const bool plainWanted = s_TAAUPlain && !m_CameraStill && historyValid && exactPrevOk;
-            const uint32_t motionTiles = m_FinalHasVelocity || (plainWanted && internalMask) ? RunMotionTiles(internalMask ? m_TAAUMask.Texture : 0) : 0;
+            const uint32_t motionTiles = m_FinalHasVelocity || (plainWanted && internalMask) ? RunMotionTiles(internalMask && !m_CameraStill ? m_TAAUMask.Texture : 0) : 0;   // (the mask is ExactHist's, which runs while the camera moves)
             // OWN-1: a frame without any of the events (the debug view, a light change, particles / water in the reactive mask, a resized
             // history, the first frame of a stop, a widening field of view) runs a program with them
             // folded out and the camera's stillness folded in (TAAUStill / TAAUMove, Include/TAAUFragment.glsl); the uniforms below are set

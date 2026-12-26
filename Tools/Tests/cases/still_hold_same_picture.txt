@@ -1,0 +1,58 @@
+# template: fps
+# matrix: REGIONS=0 1
+# Liste 1 item 14: the pass that holds the still picture (FSR2Hold.cqsh; TAA + NIS, FSR 2, SGSR 2) looks for moving shadows and particles around every pixel. One moving object with a shadow
+# made all pixels of the image do 38 depth reads and 13 points against every box: 8 of 18 ms in the laser tag template (RX 580 at a low clock). Now 4x4 pixel tiles say where a
+# moving shadow or a particle can be in reach (MotionTiles.cqsh), the other pixels skip it. r.TAARegions 0: every pixel looks for itself. The sliding targets under the bridge with their shadows, a fire
+# and a smoke column, a falling target and a deleted cube, with TAA + NIS and with FSR 2, in two editors: no pixel different in any frame
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+cvar r.TAARegions {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 60
+screenshot_frames {work}/hold{matrix}_targets 24
+wait 28
+script call "Target 0" OnShot Player -12.0 1.45 -27.0
+entity move Player -10.2 0.9 -24.0
+wait 2
+script set Player@FirstPersonShooter yaw float 31
+script set Player@FirstPersonShooter pitch float -5
+wait 24
+screenshot_frames {work}/hold{matrix}_fall 30
+wait 34
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+random_seed 7
+particles create Fire "Test Fire" -1.2 0.2 4.5
+particles create Smoke "Test Smoke" 1.3 0.2 4
+wait 80
+screenshot_frames {work}/hold{matrix}_fire 24
+wait 28
+cvar r.Upscaler 10
+wait 80
+screenshot_frames {work}/hold{matrix}_fsr2 24
+wait 28
+stop
+wait 30
+image_seq_brighter {work}/hold0_targets {work}/hold{matrix}_targets 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold{matrix}_targets {work}/hold0_targets 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold0_fall {work}/hold{matrix}_fall 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold{matrix}_fall {work}/hold0_fall 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold0_fire {work}/hold{matrix}_fire 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold{matrix}_fire {work}/hold0_fire 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold0_fsr2 {work}/hold{matrix}_fsr2 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/hold{matrix}_fsr2 {work}/hold0_fsr2 0 23 432 188 1526 776 diff 0.05 max 0
+quit
