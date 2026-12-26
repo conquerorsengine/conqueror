@@ -119,7 +119,6 @@ uniform int u_HasTranslucency = 0;      // 397: the particles are not in u_Curre
 #define u_LightingChanged 0
 #define u_LightingFreeze 0
 #define u_HasReactive 0
-#define u_HasTranslucency 0
 #define u_EditRestart 0
 #define u_HistoryCarry 0
 #define u_MinifyHold 0
@@ -2417,7 +2416,7 @@ void ResolvePlain()
     if (outL > capL)
         outRGB *= capL / max(outL, 1e-6);
     FragColor = vec4(Expand(outRGB), closestW);
-    DisplayOut = FragColor;
+    DisplayOut = WithTranslucency(FragColor);
 }
 #endif
 
@@ -2448,7 +2447,7 @@ void main()
 #else
 #if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
     // The whole program draws this region (the resolve in the else: Direct3D's discard alone does not end the program)
-    if (texelFetch(u_RegionMask, ivec2(gl_FragCoord.xy) / 16, 0).r > 0.5)
+    if (texelFetch(u_RegionMask, ivec2(gl_FragCoord.xy) / 16, 0).r > 0.5)   // (also set in the full program's regions)
         discard;
     else
 #endif

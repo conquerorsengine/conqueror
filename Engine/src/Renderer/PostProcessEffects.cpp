@@ -1091,18 +1091,24 @@ namespace Conqueror
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT1, nextState.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, m_TAACoverage[ni].Texture, 0);
-        // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening
+        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are not in the
+        // input: only the coverage drawn before them (water, moving transparent meshes)
+        const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
+        // OWN-1: a frame without any of the events (light change, an edit warm-up, a resized history, a widening
         // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
         // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
         const char* taaProgramLabel = "TAA program: full (TAA)";
+        const std::shared_ptr<Shader> fullShader = shader;
         std::shared_ptr<Shader> plainShader;   // set with TAAStill / TAAMove
         std::shared_ptr<Shader> nearShader;    // set with TAAMove
-        bool ownTriangles = false, movingRegions = false;
+        bool movingRegions = false;
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
-            const bool quiet = !taaDebug && !carry && !lightingChanged && !lightingFreeze && !separateTranslucency && !m_ReactiveUsed
+            // Particles are no event where they are split off (separate translucency): every program lays their layer over the shown image. Water and moving
+            // transparent objects are one only in their regions (below). One spark anywhere used to give the whole image to the full program
+            const bool quiet = ConsoleSystem::Overrides().TAAQuiet != 0 && !taaDebug && !carry && !lightingChanged && !lightingFreeze
                                && !(m_EditRestartLeft > 0 && stillQuiet) && !(!stillQuiet && IsFieldOfViewWidening(viewProjQuiet));
             if (quiet)
             {
@@ -1111,7 +1117,6 @@ namespace Conqueror
                 {
                     shader = quietShader;
                     taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
-                    ownTriangles = true;   // these programs make them themselves (Include/TAARegionVertex.glsl)
                     // The regions no moving object reaches run the plain program (TAARegions.cqsh). A moving camera needs most of the paths at the edges
                     // of the surfaces too: a map of its own (TAAMoveRegions.cqsh) and a short form of the resolve written for the rest
                     if (stillQuiet)
@@ -1256,6 +1261,12 @@ namespace Conqueror
         auto cellShader = movingRegions ? PostProcess::GetShader("TAAMoveCells") : nullptr;
         const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && (!movingRegions || (Valid(cellShader) && nearShader && Valid(nearShader))) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
                              && (!normals || hasImageSize(normals));
+        if (reactiveForTAA && !regions)
+        {
+            // Without the map of the regions: the full program over the whole image
+            shader = fullShader;
+            taaProgramLabel = "TAA program: full (TAA)";
+        }
         const RenderTarget& regionsBefore = m_TAARegions[m_HistoryIndex];
         RenderTarget& regionsNow = m_TAARegions[1 - m_HistoryIndex];
         if (regions && movingRegions)
@@ -1279,7 +1290,7 @@ namespace Conqueror
         if (regions)
         {
             CQ_PROFILE_GPU("TAA regions");
-            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_RG8);
+            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_RGBA8);
             glBindFramebuffer(GL_FRAMEBUFFER, regionsNow.Framebuffer);
             glViewport(0, 0, (GLsizei)regionsNow.Width, (GLsizei)regionsNow.Height);
             // Every texture read over the whole image costs as much as the arithmetic of this pass (memory: most on a GPU without its own), so each is
@@ -1309,6 +1320,9 @@ namespace Conqueror
             regionShader->SetInt("u_Depth", 2);
             regionShader->SetInt("u_GNormal", 3);
             regionShader->SetInt("u_RegionsBefore", 4);
+            regionShader->SetInt("u_Reactive", 6);
+            regionShader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
+            BindTexture(6, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
             regionShader->SetInt("u_Chained", chained ? 1 : 0);
             regionShader->SetInt("u_HasMotionFlag", flagAlone ? 1 : 0);
             regionShader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
@@ -1414,9 +1428,6 @@ namespace Conqueror
             shader->SetInt("u_Velocity", 6);
             shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
             BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
-            // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are
-            // not in the input: only the coverage drawn before them (water, moving transparent meshes)
-            const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
             shader->SetInt("u_Reactive", 7);
             shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
             BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
@@ -1448,13 +1459,15 @@ namespace Conqueror
             CQ_PROFILE_GPU(label);
             // Over the regions the map gives them, or the image. TAAStillPlain covers the image and leaves the marked regions out itself
             shader->SetInt("u_RegionValue", regionValue);
-            if (!ownTriangles || (regionValue == 0 && !movingRegions))
+            if (regionValue == 0 && !movingRegions)
                 PostProcess::DrawFullscreenQuad();
             else
                 PostProcess::DrawWithoutBuffers(regions ? 6 * regionsNow.Width * regionsNow.Height : 3);
             Renderer::GetStats().PostProcessPasses++;
         };
         // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them
+        if (regions && reactiveForTAA)
+            draw(fullShader, 3, "TAA program: full (TAA), near water or a transparent object");
         draw(shader, 2, taaProgramLabel);
         if (regions && movingRegions)
             draw(nearShader, 1, "TAA program: moving, near a moving object (TAAMoveNear)");

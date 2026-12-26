@@ -34,11 +34,13 @@ Keep the editor window open while it records: a minimized window renders nothing
 after 45 seconds with what it has).
 
 The TAA pass also shows which of its three programs ran: `TAA program: still (TAAStill)` while the camera stands still,
-`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with particles, water, a light change,
-a widening field of view or the TAA debug view. The still program runs only in the 16x16 pixel regions a moving object reaches
-(the object, its shadow, its occlusion); the rest of the image runs its shorter form, `TAA program: still, plain regions
-(TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the regions. Together they are the `TAA` row;
-`r.TAARegions 0` turns the split off to compare.
+`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with a light change, a widening field of
+view or the TAA debug view. Particles cost TAA nothing extra: their layer is laid over the finished image. Water and moving
+transparent objects need the full program only where they are, in the 16x16 pixel regions they reach (`TAA program: full (TAA),
+near water or a transparent object`); `r.TAAQuiet 0` runs the full program over the whole image to compare. The still program
+runs only in the regions a moving object reaches (the object, its shadow, its occlusion); the rest of the image runs its shorter
+form, `TAA program: still, plain regions (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the
+regions. Together they are the `TAA` row; `r.TAARegions 0` turns the split off to compare.
 
 The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
 while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,

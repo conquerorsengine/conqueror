@@ -1,12 +1,15 @@
 #include "Include/GatherCompat.glsl"
 // TAARegions.cqsh (the camera still) and TAAMoveRegions.cqsh (CQ_TAA_MOVING 1): the fragment stage
 layout(location = 0) out vec4 Region;   // r: 1 drawn by the whole program (0.5: a short one, moving camera), g: a moving object is in reach (a motion flag or an offset may be stored here)
+                                        // b: water or a moving transparent object in reach: drawn by the full program (TAA.cqsh)
 uniform vec2 u_Texel;             // 1 / the image's size (every texture here has that size)
 uniform mat4 u_InvViewProj;       // jittered (drawn this frame), as in TAA
 uniform sampler2D u_Depth;
 uniform sampler2D u_GNormal;      // w >= 3.5: an opaque object moving this frame
 uniform sampler2D u_Velocity;     // w: 0 where no object was drawn, 1 .. 3 on one
 uniform sampler2D u_CoverageHistory;   // g > 0.5: a stored sub-pixel offset
+uniform sampler2D u_Reactive;     // r > 0.003: a pixel covered by water or a moving transparent object (TAA: reactiveNow, over 3x3 pixels)
+uniform int u_HasReactive = 0;
 uniform int u_HasMotionFlag = 0;
 uniform int u_HasVelocity = 0;
 uniform int u_HasCoverageHistory = 0;
@@ -51,6 +54,14 @@ float LargestW(sampler2D s, vec2 first)
     vec4 m = vec4(-1e9);
     for (int j = 0; j < 9 * u_LoopOne; ++j)
         m = max(m, CQ_ROW(3));
+    return max(max(m.x, m.y), max(m.z, m.w));
+}
+
+float LargestR(sampler2D s, vec2 first)
+{
+    vec4 m = vec4(-1e9);
+    for (int j = 0; j < 9 * u_LoopOne; ++j)
+        m = max(m, CQ_ROW(0));
     return max(max(m.x, m.y), max(m.z, m.w));
 }
 
@@ -187,6 +198,11 @@ bool Plain(vec2 lowPixel, float nearest, float farthest, bool edge, out bool mar
 void main()
 {
     vec2 lowPixel = floor(gl_FragCoord.xy) * 16.0;
+    if (u_HasReactive == 1 && LargestR(u_Reactive, lowPixel) > 0.0029)
+    {
+        Region = vec4(1.0, 1.0, 1.0, 0.0);
+        return;
+    }
     bool reached = false;
     // The rectangles of moving transparent objects, with TAA's three pixels around them and one more
     vec2 lowUV = (lowPixel - 4.0) * u_Texel, highUV = (lowPixel + 20.0) * u_Texel;
@@ -231,6 +247,6 @@ void main()
 #else
     if (!reached && u_ShadowBoxCount > 0)
         reached = ShadowReaches(lowPixel);
-    Region = vec4(reached ? 1.0 : 0.0);
+    Region = reached ? vec4(1.0, 1.0, 0.0, 0.0) : vec4(0.0);
 #endif
 }
