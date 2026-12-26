@@ -11,6 +11,7 @@
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RHI/Texture.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
+#include "Renderer/StreamBuffer.h"
 #include "Scene/GameplaySystems.h"
 
 #include <glad/glad.h>
@@ -497,14 +498,7 @@ namespace Conqueror
             inst.Velocity = glm::vec4(wv, 0.0f);
         }
 
-        glBindBuffer(GL_ARRAY_BUFFER, r.InstanceVBO);
-        size_t bytes = r.Instances.size() * sizeof(InstanceData);
-        if (bytes > r.InstanceCapacity)
-        {
-            r.InstanceCapacity = std::max(bytes, r.InstanceCapacity * 2);
-            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)r.InstanceCapacity, nullptr, GL_DYNAMIC_DRAW);
-        }
-        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)bytes, r.Instances.data());
+        StreamBufferData(r.InstanceVBO, r.InstanceCapacity, r.Instances.data(), r.Instances.size() * sizeof(InstanceData));
 
         auto& shader = r.ParticleShader;
         shader->Bind();

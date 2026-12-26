@@ -22,6 +22,7 @@
 #include <unordered_set>
 #include <vector>
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
+#include "Renderer/StreamBuffer.h"
 
 namespace Conqueror
 {
@@ -695,8 +696,8 @@ void main()
             }
             Grow(s.InstanceBuf, s.InstanceCap, s.Instances.size() * sizeof(GInst));
             Grow(s.CullBuf, s.CullCap, s.Culls.size() * sizeof(GCull));
-            glNamedBufferSubData(s.InstanceBuf, 0, (GLsizeiptr)(s.Instances.size() * sizeof(GInst)), s.Instances.data());
-            glNamedBufferSubData(s.CullBuf, 0, (GLsizeiptr)(s.Culls.size() * sizeof(GCull)), s.Culls.data());
+            StreamBufferData(s.InstanceBuf, s.InstanceCap, s.Instances.data(), s.Instances.size() * sizeof(GInst));
+            StreamBufferData(s.CullBuf, s.CullCap, s.Culls.data(), s.Culls.size() * sizeof(GCull));
             const size_t counters = s.Batches.size() * kCountersPerBatch + s.Instances.size() * 2;
             Grow(s.CounterBuf, s.CounterCap, counters * 4);
             const uint32_t zero = 0;

@@ -10,6 +10,7 @@
 #include "Renderer/RHI/Texture.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
+#include "Renderer/StreamBuffer.h"
 
 #include <glad/glad.h>
 #include <IconsFontAwesome6.h>
@@ -96,13 +97,7 @@ namespace Conqueror
         void Upload(const std::vector<BillboardVertex>& verts)
         {
             State& st = S();
-            const size_t bytes = verts.size() * sizeof(BillboardVertex);
-            if (bytes > st.Capacity)
-            {
-                st.Capacity = std::max(bytes, st.Capacity * 2);
-                glNamedBufferData(st.Vbo, (GLsizeiptr)st.Capacity, nullptr, GL_DYNAMIC_DRAW);
-            }
-            glNamedBufferSubData(st.Vbo, 0, (GLsizeiptr)bytes, verts.data());
+            StreamBufferData(st.Vbo, st.Capacity, verts.data(), verts.size() * sizeof(BillboardVertex));
         }
 
         void Draw(const std::vector<BillboardVertex>& verts)

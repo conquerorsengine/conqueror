@@ -6,6 +6,7 @@
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RHI/Texture.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
+#include "Renderer/StreamBuffer.h"
 
 #include <glad/glad.h>
 
@@ -135,14 +136,7 @@ namespace Conqueror
         if (st->Vertices.empty())
             return;
 
-        glBindBuffer(GL_ARRAY_BUFFER, st->VBO);
-        size_t bytes = st->Vertices.size() * sizeof(RibbonVertex);
-        if (bytes > st->Capacity)
-        {
-            st->Capacity = std::max(bytes, st->Capacity * 2);
-            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)st->Capacity, nullptr, GL_DYNAMIC_DRAW);
-        }
-        glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)bytes, st->Vertices.data());
+        StreamBufferData(st->VBO, st->Capacity, st->Vertices.data(), st->Vertices.size() * sizeof(RibbonVertex));
 
         st->RibbonShader->Bind();
         DrawBufferGuard colourOnly(0x1);   // the ribbon shader writes the colour only
