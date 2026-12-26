@@ -254,6 +254,22 @@ jobs:
           python Tools/Tests/regression.py ui_image_samplers@d3d11 ui_image_samplers@d3d12 particles_soft_depth@d3d11 particles_soft_depth@d3d12 water_scene_depth@d3d11 water_scene_depth@d3d12 && exit 0
           for a in d3d11 d3d12; do echo "--- $a"; grep -a -E "UIPIXEL|FAIL|DONE" "$HOME/.cache/cq-build/regression/_Reg_ui_image_samplers_$a.txt.result.txt" 2>/dev/null; done
           exit 1
+      - name: Crosshair, Pixel Perfect and thumbnails; the parts that need curl or a C++ compiler (AI provider, MCP server, C++ script in Debug Mode)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set +e
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN"
+          status=0
+          for c in hud_crosshair_visible ui_pixel_perfect content_thumbnail_upright ai_api_provider_selftest mcp_server_selftest debug_mode; do
+            python Tools/Tests/regression.py $c && continue
+            status=1
+            tail -25 "$HOME/.cache/cq-build/regression/_Reg_$c.txt.result.txt" 2>/dev/null
+            grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|compile" | tail -15
+          done
+          exit $status
       - name: The editor opens from the Launcher and stays open (Create Project -> editor, first frame, no shader error)
         if: ${{ !cancelled() }}
         shell: bash
