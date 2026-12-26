@@ -42,10 +42,11 @@ runs only in the regions a moving object reaches (the object, its shadow, its oc
 form, `TAA program: still, plain regions (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the
 regions. Together they are the `TAA` row; `r.TAARegions 0` turns the split off to compare.
 
-The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
-while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,
-the whole program takes over, with the same result. A light with an intensity of 0, or whose range ends outside the view, costs
-nothing. So a scene lit by the sun and the sky draws fastest, and a small **Range** on local lights helps.
+The `Opaque` row is the scene's surfaces. In frames without reflection or light probes, traced GI or a lightmap, opaque materials with
+the standard shading model run a program less than half as long; objects a point, spot or area light reaches run it with the light loops.
+Other opaque surfaces run the whole program without its alpha clip, only **Cutout** and transparent materials run all of it. The result is the
+same. A light with an intensity of 0, or whose range ends outside the view, costs nothing. So a scene lit by the sun and the sky draws fastest,
+and a small **Range** on local lights helps: only the objects inside it pay for the light.
 `r.PlainSurfaces 0` turns the short programs off to compare.
 
 > Sending a report with a bug about speed helps most: it names the GPU and shows exactly which pass costs the time.

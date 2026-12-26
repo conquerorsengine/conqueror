@@ -410,10 +410,13 @@ namespace Conqueror
         static std::shared_ptr<Mesh> s_SphereMesh;
         static std::shared_ptr<Mesh> s_ConeMesh;
         static std::shared_ptr<Mesh> s_ArrowMesh;
-        static const std::shared_ptr<Shader>& SurfaceShader(const Material& material);
-        static std::shared_ptr<Shader> s_PBRShader;
+        // center / extents: the world box of what is drawn with it, if known (a light that does not reach it is no reason for the whole program)
+        static const std::shared_ptr<Shader>& SurfaceShader(const Material& material, const glm::vec3* center = nullptr, const glm::vec3* extents = nullptr);
+        static std::shared_ptr<Shader> s_PBRShader, s_PBROpaqueShader;   // the whole program; the same for opaque materials
         static bool PlainSurface(const Material& material);
-        static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
+        // Whether a point, spot or area light of the frame can reach the box (without one: whether there is any)
+        static bool LightsReach(const glm::vec3* center, const glm::vec3* extents);
+        static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRPlainLightsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
         static std::shared_ptr<Shader> s_PBRSkinnedShader;
         static std::shared_ptr<Shader> s_UnlitShader;
         static std::shared_ptr<Shader> s_SkyboxShader;

@@ -44,8 +44,10 @@ namespace Conqueror
     std::shared_ptr<Mesh> Renderer3D::s_ConeMesh = nullptr;
     std::shared_ptr<Mesh> Renderer3D::s_ArrowMesh = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBROpaqueShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainMapsShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRPlainLightsShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedPlainShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_UnlitShader = nullptr;
@@ -189,7 +191,8 @@ namespace Conqueror
             uint64_t EnvCheckedFrame = 0;
             bool ReceiveShadows = true;
             bool Lightmapped = true;
-            bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw (SurfaceShader)
+            bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw but local lights (SurfaceShader)
+            std::vector<glm::vec4> LightReach;   // the frame's point, spot and area lights: the place and how far they light something
             uint32_t PlanarTexture = 0;
             glm::vec4 PlanarPlane{ 0.0f, 1.0f, 0.0f, 0.0f };
             glm::vec4 PlanarParams{ 0.0f };
@@ -300,8 +303,10 @@ namespace Conqueror
         s_ArrowMesh = Mesh::CreateArrow(0.05f, 0.7f, 0.2f, 0.3f, 32);
 
         s_PBRShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBR.cqsh");
+        s_PBROpaqueShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBROpaque.cqsh");
         s_PBRPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlain.cqsh");
         s_PBRPlainMapsShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlainMaps.cqsh");
+        s_PBRPlainLightsShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlainLights.cqsh");
         s_PBRSkinnedPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinnedPlain.cqsh");
         s_PBRSkinnedShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinned.cqsh");
         s_UnlitShader = Shader::Create("Engine/src/Shaders/3D/Forward/Unlit.cqsh");
@@ -352,8 +357,10 @@ namespace Conqueror
         }
         EnvironmentMap::Shutdown();
         s_PBRShader.reset();
+        s_PBROpaqueShader.reset();
         s_PBRPlainShader.reset();
         s_PBRPlainMapsShader.reset();
+        s_PBRPlainLightsShader.reset();
         s_PBRSkinnedPlainShader.reset();
         s_PBRSkinnedShader.reset();
         ReleaseVelocityResources();   // the motion records keep the meshes / models alive: released before the GL context closes
@@ -2181,7 +2188,8 @@ namespace Conqueror
         // A light without intensity (a muzzle flash between two shots), or whose range ends before anything on screen, adds exactly nothing: it is left out
         // here, so the pixels do not go through it. (It stays in s->Lights: the TAA follows it by its ID)
         static thread_local LightsUBO s_Lit;
-        int litPoints = 0, litSpots = 0;
+        int litPoints = 0, litSpots = 0, litAreas = 0;
+        s->LightReach.clear();
         glm::vec4 view[6];
         ExtractFrustum(f.ViewProjection, view);
         auto adds = [&](const glm::vec4& positionRange, const glm::vec4& color) {
@@ -2190,7 +2198,10 @@ namespace Conqueror
             const glm::vec3 position(positionRange);
             // The margin: a pixel at a triangle's edge can be shaded a little outside it, by a pixel's size at that distance
             const float reach = positionRange.w + 0.1f + 0.01f * (glm::distance(position, cam.Position) + positionRange.w);
-            return !s->FrameActive || BoxInFrustum(view, position, glm::vec3(reach));
+            if (s->FrameActive && !BoxInFrustum(view, position, glm::vec3(reach)))
+                return false;
+            s->LightReach.push_back(glm::vec4(position, reach));
+            return true;
         };
         for (int i = 0; i < s->PointCount; ++i)
             if (adds(s->Lights.PointLights[i].PositionRange, s->Lights.PointLights[i].ColorIntensity))
@@ -2198,6 +2209,9 @@ namespace Conqueror
         for (int i = 0; i < s->SpotCount; ++i)
             if (adds(s->Lights.SpotLights[i].PositionRange, s->Lights.SpotLights[i].ColorIntensity))
                 s_Lit.SpotLights[litSpots++] = s->Lights.SpotLights[i];
+        for (int i = 0; i < s->AreaCount; ++i)
+            if (adds(s->Lights.AreaLights[i].PositionRange, s->Lights.AreaLights[i].ColorIntensity))
+                s_Lit.AreaLights[litAreas++] = s->Lights.AreaLights[i];
         f.AmbientParams = glm::ivec4(env.AmbientSource, hasIBL ? 1 : 0, litPoints, litSpots);
         if (hasIBL)
         {
@@ -2251,7 +2265,7 @@ namespace Conqueror
 
         bool apvOn = env.APV && env.APV->IsBaked();
         f.FeatureFlags = glm::ivec4(env.HDROutput ? 1 : 0, env.Lightmap ? 1 : 0, apvOn ? 1 : 0, (int)s->Probes.size());
-        f.DebugParams = glm::ivec4(s->DebugView, s->AreaCount, 0, 0);
+        f.DebugParams = glm::ivec4(s->DebugView, litAreas, 0, 0);
         // If the upscaler draws at an internal resolution the textures are sampled from the mip suiting the output resolution (otherwise everything is blurry from the scale too)
         // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
         const float lodScale = LightingLodScale(PostProcessStack::GetCurrentStack());
@@ -2272,7 +2286,7 @@ namespace Conqueror
         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(GPUPointLight) * s->PointCount, s_Lit.PointLights);
         glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, SpotLights), sizeof(GPUSpotLight) * s->SpotCount, s_Lit.SpotLights);
         if (s->AreaCount > 0)
-            glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, AreaLights), sizeof(GPUAreaLight) * s->AreaCount, s->Lights.AreaLights);
+            glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, AreaLights), sizeof(GPUAreaLight) * s->AreaCount, s_Lit.AreaLights);
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Frame, s->FrameUBOID);
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Lights, s->LightsUBOID);
@@ -2359,36 +2373,51 @@ namespace Conqueror
         glBindTexture(GL_TEXTURE_2D, giOn ? s->GI.ProbeData : s->FallbackBlack2D);
         glActiveTexture(GL_TEXTURE0);
 
-        s->PlainFrame = litPoints == 0 && litSpots == 0 && s->AreaCount == 0 && s->Probes.empty() && s->APVProbeCount == 0 && !giOn && !env.Lightmap
+        s->PlainFrame = s->Probes.empty() && s->APVProbeCount == 0 && !giOn && !env.Lightmap
                         && !s->PlanarTexture && s->DebugView == 0;
 
         // So the per-shader sampler / probe uniforms are sent again
         ++s->FrameIndex;
     }
 
-    // Whether the short surface programs (PBRPlain.cqsh ...) can draw the material in this frame: neither has anything they leave out. The image is the same
+    // Whether a short surface program (PBRPlain.cqsh ...) can draw the material in this frame: neither has anything they leave out. The image is the same
     bool Renderer3D::PlainSurface(const Material& material)
     {
         return s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && material.Rendering == Material::RenderMode::Opaque
                && material.Shading == Material::ShadingModel::DefaultLit;
     }
 
+    bool Renderer3D::LightsReach(const glm::vec3* center, const glm::vec3* extents)
+    {
+        if (!center || !extents)
+            return !s->LightReach.empty();
+        for (const glm::vec4& light : s->LightReach)
+        {
+            const glm::vec3 away = glm::max(glm::abs(glm::vec3(light) - *center) - *extents, glm::vec3(0.0f));
+            if (!(glm::dot(away, away) > light.w * light.w))
+                return true;
+        }
+        return false;
+    }
+
     // The program an object is drawn with: its material's own (Shader Graph / code shader), a short one if that is enough, the whole one otherwise. After
     // UploadFrameData
-    const std::shared_ptr<Shader>& Renderer3D::SurfaceShader(const Material& material)
+    const std::shared_ptr<Shader>& Renderer3D::SurfaceShader(const Material& material, const glm::vec3* center, const glm::vec3* extents)
     {
         if (material.MaterialShader && material.MaterialShader->IsValid())
             return material.MaterialShader;
         if (PlainSurface(material))
         {
             const bool maps = material.NormalMap || material.MetallicMap || material.RoughnessMap || material.AOMap || material.EmissionMap;
-            const std::shared_ptr<Shader>& plain = maps ? s_PBRPlainMapsShader : s_PBRPlainShader;
+            const std::shared_ptr<Shader>& plain = LightsReach(center, extents) ? s_PBRPlainLightsShader : (maps ? s_PBRPlainMapsShader : s_PBRPlainShader);
             if (plain && plain->IsValid())
             {
                 Renderer::GetStats().PlainSurfaceDraws++;
                 return plain;
             }
         }
+        if (material.Rendering == Material::RenderMode::Opaque && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBROpaqueShader && s_PBROpaqueShader->IsValid())
+            return s_PBROpaqueShader;
         return s_PBRShader;
     }
 
@@ -3038,7 +3067,11 @@ namespace Conqueror
 
         UploadFrameData();
 
-        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
+        glm::vec3 worldCenter(0.0f), worldExtents(0.0f);
+        const bool boxKnown = !windy && meshIn->GetBoundsRadius() > 0.0f && !s->LightReach.empty();
+        if (boxKnown)
+            TransformBox(transform, meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), worldCenter, worldExtents);
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material, boxKnown ? &worldCenter : nullptr, boxKnown ? &worldExtents : nullptr);
         if (!shader || !shader->IsValid())
             return;
         shader->Bind();
@@ -3628,7 +3661,8 @@ namespace Conqueror
 
         UploadFrameData();
         // One program for the whole model: the short one if it can draw every material (a missing one is the default: opaque, no maps)
-        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid();
+        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid()
+                     && !LightsReach(boxKnown ? &worldCenter : nullptr, boxKnown ? &worldExtents : nullptr);
         for (size_t i = 0; i < model->SkinnedMeshes.size() && i < model->Materials.size() && plain; ++i)
             plain = !model->Materials[i] || PlainSurface(*model->Materials[i]);
         const auto& shader = plain ? s_PBRSkinnedPlainShader : s_PBRSkinnedShader;
@@ -3915,7 +3949,7 @@ namespace Conqueror
 
     void Renderer3D::ReloadShaders()
     {
-        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
             if (*sh)
                 (*sh)->Reload();
         s->ShaderFrame.clear();
@@ -3929,7 +3963,7 @@ namespace Conqueror
             return;
         s->LastHotReloadCheck = now;
         bool reloaded = false;
-        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
         {
             if (*sh && (*sh)->IsSourceModified())
             {

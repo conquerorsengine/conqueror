@@ -79,7 +79,7 @@ uniform bool u_UseAOMap;
 uniform bool u_UseEmissionMap;
 #endif
 
-#ifdef CQ_PLAIN_SURFACE
+#if defined(CQ_PLAIN_SURFACE) || defined(CQ_OPAQUE_SURFACE)
 const int u_RenderMode = 0;
 #else
 uniform int u_RenderMode = 0;      // 0 opaque, 1 cutout, 2 transparent

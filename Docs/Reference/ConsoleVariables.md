@@ -67,7 +67,7 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
 | `r.PassSplit` | `-1` | The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
-| `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
+| `r.PlainSurfaces` | `1` | Opaque surfaces run a surface program without what they do not need: in frames without probes, traced GI or a lightmap a short one (with the light loops only where a point / spot / area light reaches the object), otherwise the whole one without the alpha clip (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
 | `r.RayDepthTiles` | `1` | The rays of screen-space GI and reflections and the samples of the ambient occlusion look at the nearest depth of their block of the screen first and read the full depth only where something can be in the way (on by default): the same picture in less time; 0 for comparison |

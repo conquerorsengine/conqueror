@@ -37,17 +37,20 @@ uniform vec4 u_PlanarParams = vec4(0.0);   // x on, y the distance limit to the 
 uniform int u_ReceiveShadows = 1;
 
 // What this frame has. PBRPlain.cqsh (CQ_PLAIN_SURFACE) runs only in frames without any of these: folded out there
-#ifdef CQ_PLAIN_SURFACE
+#if defined(CQ_PLAIN_SURFACE) && !defined(CQ_PLAIN_LIGHTS)
 #define CQ_POINT_LIGHT_COUNT 0
 #define CQ_SPOT_LIGHT_COUNT 0
 #define CQ_AREA_LIGHT_COUNT 0
-#define CQ_REFLECTION_PROBE_COUNT 0
-#define CQ_LIGHTMAP_ON false
-#define CQ_TRACED_GI_ON false
 #else
 #define CQ_POINT_LIGHT_COUNT min(CQ_Frame.AmbientParams.z, CQ_MAX_POINT_LIGHTS)
 #define CQ_SPOT_LIGHT_COUNT min(CQ_Frame.AmbientParams.w, CQ_MAX_SPOT_LIGHTS)
 #define CQ_AREA_LIGHT_COUNT min(CQ_Frame.DebugParams.y, CQ_MAX_AREA_LIGHTS)
+#endif
+#ifdef CQ_PLAIN_SURFACE
+#define CQ_REFLECTION_PROBE_COUNT 0
+#define CQ_LIGHTMAP_ON false
+#define CQ_TRACED_GI_ON false
+#else
 #define CQ_REFLECTION_PROBE_COUNT CQ_Frame.FeatureFlags.w
 #define CQ_LIGHTMAP_ON (CQ_Frame.FeatureFlags.y == 1 && u_Lightmapped == 1)
 #define CQ_TRACED_GI_ON (CQ_Frame.GIVolume0.w > 0.0)
