@@ -32,6 +32,23 @@ def sh(cmd, check=True):
     return r
 
 
+def machine_state(when, processes=12):
+    """The Mac's free memory, swap, load and its largest / busiest processes: a Mac without free memory stops the simulator's Metal server
+    for seconds, and the frames it was drawing are cancelled with a timeout (command buffer error 2)."""
+    out = lambda *cmd: subprocess.run(cmd, capture_output=True, text=True).stdout
+    pages = dict(re.findall(r"^(.+?):\s+(\d+)\.", out("vm_stat"), re.M))
+    size = int(out("sysctl", "-n", "hw.pagesize") or 16384)
+    mb = lambda name: int(pages.get(name, 0)) * size >> 20
+    log(f"Machine {when}: free {mb('Pages free')} MB, inactive {mb('Pages inactive')} MB, compressed {mb('Pages occupied by compressor')} MB of "
+        f"{int(out('sysctl', '-n', 'hw.memsize') or 0) >> 20} MB, swap {out('sysctl', '-n', 'vm.swapusage').strip()}, load {out('sysctl', '-n', 'vm.loadavg').strip()}")
+    rows = [l.split(None, 4) for l in out("ps", "-axo", "pid=,rss=,%cpu=,etime=,comm=").splitlines()]
+    rows = [r for r in rows if len(r) == 5]
+    largest = sorted(rows, key=lambda r: -int(r[1]))[:processes]
+    busiest = [r for r in sorted(rows, key=lambda r: -float(r[2]))[:5] if r not in largest]
+    for pid, rss, cpu, age, name in largest + busiest:
+        log(f"  {int(rss) >> 10:6} MB {cpu:>6} % {age:>12} {pid:>6} {Path(name).name}")
+
+
 def png_stats(path: Path):
     """An 8-bit RGB / RGBA PNG: the mean and standard deviation (brightness), every 4th row / column."""
     data = path.read_bytes()
@@ -136,11 +153,13 @@ def main():
         launch = ["xcrun", "simctl", "launch"]
         if args.expect_log:
             launch += [f"--stdout={out_log}", f"--stderr={out_log}"]
+        machine_state("before the launch")
         launched = sh(launch + [udid, bundle_id])
         pid = launched.stdout.strip().split(":")[-1].strip()
         log(f"Started {bundle_id} (pid {pid}), waiting {args.wait:.0f} s")
         time.sleep(args.wait)
         sh(["xcrun", "simctl", "io", udid, "screenshot", args.screenshot])
+        machine_state("with the game")
         running = sh(["xcrun", "simctl", "spawn", udid, "launchctl", "list"], check=False).stdout
         alive = bundle_id in running
         width, height, mean, std = png_stats(args.screenshot)
