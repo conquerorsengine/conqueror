@@ -35,6 +35,69 @@ namespace Conqueror
             float Top;      // the real top height (the floor cell uses it; Max is rounded)
         };
 
+        // The open cells of the path search: a heap with four children per node (half as deep as std::priority_queue's, the children share a cache line).
+        // The order is a total one (value, then cell), so the kind of heap does not change a path
+        class OpenCells
+        {
+        public:
+            struct Node
+            {
+                float F;
+                int Cell;
+                bool operator<(const Node& o) const { return F < o.F || (F == o.F && Cell < o.Cell); }
+            };
+            void Clear() { m_Nodes.clear(); }
+            bool Empty() const { return m_Nodes.empty(); }
+            void Push(Node node)
+            {
+                size_t i = m_Nodes.size();
+                m_Nodes.push_back(node);
+                for (; i > 0; )
+                {
+                    const size_t up = (i - 1) / 4;
+                    if (!(node < m_Nodes[up]))
+                        break;
+                    m_Nodes[i] = m_Nodes[up];
+                    i = up;
+                }
+                m_Nodes[i] = node;
+            }
+            Node Pop()
+            {
+                const Node top = m_Nodes[0], last = m_Nodes.back();
+                m_Nodes.pop_back();
+                const size_t n = m_Nodes.size();
+                if (n == 0)
+                    return top;
+                size_t i = 0;
+                for (size_t child; (child = 4 * i + 1) < n; )
+                {
+                    size_t least = child;
+                    for (size_t k = child + 1, e = std::min(child + 4, n); k < e; ++k)
+                        if (m_Nodes[k] < m_Nodes[least])
+                            least = k;
+                    if (!(m_Nodes[least] < last))
+                        break;
+                    m_Nodes[i] = m_Nodes[least];
+                    i = least;
+                }
+                m_Nodes[i] = last;
+                return top;
+            }
+
+        private:
+            std::vector<Node> m_Nodes;
+        };
+
+        // A cell of the path search
+        struct SearchCell
+        {
+            enum : int { New, Open, Closed };
+            float G = std::numeric_limits<float>::infinity();
+            int Parent = -1, Link = -1;
+            int State = New;
+        };
+
         bool Passable(uint8_t area, uint32_t mask, const std::array<float, kNavMaxAreas>& cost)
         {
             return area < kNavMaxAreas && area != NavArea_NotWalkable && ((mask >> area) & 1u) && cost[area] > 0.0f;
@@ -255,25 +318,22 @@ namespace Conqueror
             return false;
 
         // A* (reused search buffers; only the touched cells are reset)
-        static thread_local std::vector<float> g;
-        static thread_local std::vector<int> parent, parentLink;
-        static thread_local std::vector<uint8_t> state;   // 0 none, 1 open, 2 closed
+        static thread_local std::vector<SearchCell> search;
         static thread_local std::vector<int> touched;
+        // The look from the goal's side: its cells in order, a mark per cell and look, the cells an incomplete path may end at
+        static thread_local std::vector<uint32_t> mark;
+        static thread_local uint32_t s_Mark = 0;
+        static thread_local std::vector<int> flood, targets, oneWay;
         const size_t n = m_Cells.size();
-        if (g.size() < n)
+        if (search.size() < n)
         {
-            g.assign(n, std::numeric_limits<float>::infinity());
-            parent.assign(n, -1);
-            parentLink.assign(n, -1);
-            state.assign(n, 0);
+            search.assign(n, {});
+            mark.assign(n, 0);
+            s_Mark = 0;
+            touched.clear();
         }
         for (int t : touched)
-        {
-            g[(size_t)t] = std::numeric_limits<float>::infinity();
-            parent[(size_t)t] = -1;
-            parentLink[(size_t)t] = -1;
-            state[(size_t)t] = 0;
-        }
+            search[(size_t)t] = {};
         touched.clear();
 
         const glm::vec3 goalPos = CellPosition(goalCell);
@@ -281,67 +341,179 @@ namespace Conqueror
         for (int a = 0; a < kNavMaxAreas; ++a)
             if (a != NavArea_NotWalkable && m_AreaCost[(size_t)a] > 0.0f)
                 minCost = std::min(minCost, m_AreaCost[(size_t)a]);
-        auto heuristic = [&](int c) { return glm::length(CellPosition(c) - goalPos) * minCost; };
+        // CellPosition of a cell whose column is known (without its two integer divisions)
+        const float cs = m_Settings.CellSize;
+        auto positionAt = [&](int c, int x, int z) {
+            return glm::vec3(m_Origin.x + ((float)x + 0.5f) * cs, m_Cells[(size_t)c].Y, m_Origin.z + ((float)z + 0.5f) * cs);
+        };
+        auto heuristic = [&](const glm::vec3& p) { return glm::length(p - goalPos) * minCost; };
+        auto walkable = [&](int c) { return !IsBlocked(c) && Passable(m_Cells[(size_t)c].Area, areaMask, m_AreaCost); };
 
-        using Node = std::pair<float, int>;
-        std::priority_queue<Node, std::vector<Node>, std::greater<Node>> open;
-        g[(size_t)startCell] = 0.0f;
-        state[(size_t)startCell] = 1;
+        static thread_local OpenCells open;
+        open.Clear();
+        const float startH = heuristic(CellPosition(startCell));
+        search[(size_t)startCell].G = 0.0f;
+        search[(size_t)startCell].State = SearchCell::Open;
         touched.push_back(startCell);
-        open.push({ heuristic(startCell), startCell });
+        open.Push({ startH, startCell });
         int bestCell = startCell;
-        float bestH = heuristic(startCell);
+        float bestH = startH;
         int expanded = 0;
         const int maxExpanded = 2000000;
 
-        auto relax = [&](int from, int to, float cost, int link) {
-            const float ng = g[(size_t)from] + cost;
-            if (ng < g[(size_t)to])
+        auto relax = [&](float fromG, int from, int to, const glm::vec3& toPos, float cost, int link) {
+            const float ng = fromG + cost;
+            SearchCell& t = search[(size_t)to];
+            if (ng < t.G)
             {
-                if (state[(size_t)to] == 0)
+                if (t.State == SearchCell::New)
                     touched.push_back(to);
-                g[(size_t)to] = ng;
-                parent[(size_t)to] = from;
-                parentLink[(size_t)to] = link;
-                state[(size_t)to] = 1;
-                open.push({ ng + heuristic(to), to });
+                t.G = ng;
+                t.Parent = from;
+                t.Link = link;
+                t.State = SearchCell::Open;
+                open.Push({ ng + heuristic(toPos), to });
             }
         };
 
-        while (!open.empty() && expanded < maxExpanded)
+        // A goal that cannot be reached (the top of a crate, a closed room): the search went through every cell of the floor, 45 ms in an arena of the
+        // templates, to end at the cell nearest to the goal. So a longer search looks from the goal's side as well, one cell per step: every cell that leads
+        // to the goal (after 1024 of them one per four steps). If they end before one of them is a cell of the search, the goal is out of reach, and the nearest cell that is none of them takes its
+        // place (looked at in the same way). A cell's way is final when it leaves the queue, and the order of the queue does not change: the path is the one
+        // the whole search found
+        constexpr int kLookAfter = 256;     // short paths do without
+        bool looking = true, toNearest = false;
+        size_t floodNext = 0;
+        // false: a cell of the search, the goal can be reached
+        auto addToFlood = [&](int cell) {
+            if (mark[(size_t)cell] == s_Mark)
+                return true;
+            if (search[(size_t)cell].State != SearchCell::New)
+                return false;
+            mark[(size_t)cell] = s_Mark;
+            flood.push_back(cell);
+            return true;
+        };
+        auto floodCell = [&](int cell) {
+            const Cell& c = m_Cells[(size_t)cell];
+            if (walkable(cell))     // (a link leads to a cell of any area, a step does not)
+            {
+                const int x = c.Column % m_Width, z = c.Column / m_Width;
+                for (int d = 0; d < 4; ++d)     // the cells with a step to this one. A diagonal step needs both straight ones: it adds none
+                    for (int k = ColumnStart(x - kDirX[d], z - kDirZ[d]), e = k + ColumnCount(x - kDirX[d], z - kDirZ[d]); k < e; ++k)
+                        if (m_Cells[(size_t)k].Neighbors[d] == cell && !IsBlocked(k) && !addToFlood(k))
+                            return false;
+            }
+            if (!m_LinksFrom.empty())
+                for (int entry : m_LinksFrom[(size_t)cell])     // in both directions
+                    if (const Link& l = m_Links[(size_t)(entry / 2)]; l.Bidirectional && !addToFlood((entry & 1) ? l.StartCell : l.EndCell))
+                        return false;
+            for (int link : oneWay)
+                if (m_Links[(size_t)link].EndCell == cell && !addToFlood(m_Links[(size_t)link].StartCell))
+                    return false;
+            return true;
+        };
+        // The nearest cells to the goal that are not marked, all at the same distance: the search ends at the first it comes to
+        auto findTargets = [&]() {
+            targets.clear();
+            const int gx = m_Cells[(size_t)goalCell].Column % m_Width, gz = m_Cells[(size_t)goalCell].Column / m_Width;
+            float least = std::numeric_limits<float>::infinity();
+            auto limit = [&]() { return least * 1.0001f + 1e-6f; };
+            auto distance2 = [&](int c, int x, int z) { const glm::vec3 d = positionAt(c, x, z) - goalPos; return glm::dot(d, d); };
+            for (int ring = 0; ring <= std::max(m_Width, m_Depth) && (float)ring * (float)ring * cs * cs <= limit(); ++ring)
+                for (int dz = -ring; dz <= ring; ++dz)
+                    for (int dx = -ring; dx <= ring; dx += (std::abs(dz) == ring || ring == 0) ? 1 : 2 * ring)
+                        for (int k = ColumnStart(gx + dx, gz + dz), e = k + ColumnCount(gx + dx, gz + dz); k < e; ++k)
+                        {
+                            if (mark[(size_t)k] == s_Mark || !walkable(k))
+                                continue;
+                            const float d2 = distance2(k, gx + dx, gz + dz);
+                            if (d2 > limit())
+                                continue;
+                            least = std::min(least, d2);
+                            targets.push_back(k);
+                        }
+            std::erase_if(targets, [&](int c) { return distance2(c, m_Cells[(size_t)c].Column % m_Width, m_Cells[(size_t)c].Column / m_Width) > limit(); });
+        };
+
+        while (!open.Empty() && expanded < maxExpanded)
         {
-            auto [f, cur] = open.top();
-            open.pop();
-            if (state[(size_t)cur] == 2)
+            const auto [f, cur] = open.Pop();
+            SearchCell& here = search[(size_t)cur];
+            if (here.State == SearchCell::Closed)
                 continue;
-            state[(size_t)cur] = 2;
+            here.State = SearchCell::Closed;
+            const float curG = here.G;
             ++expanded;
-            const float h = f - g[(size_t)cur];
+            const float h = f - curG;
             if (h < bestH) { bestH = h; bestCell = cur; }
             if (cur == goalCell)
             {
                 bestCell = goalCell;
                 break;
             }
-            const glm::vec3 cp = CellPosition(cur);
+            if (toNearest && std::find(targets.begin(), targets.end(), cur) != targets.end())
+            {
+                bestCell = cur;
+                break;
+            }
+            if (looking && expanded >= kLookAfter)
+            {
+                if (expanded == kLookAfter)
+                {
+                    if (++s_Mark == 0)
+                    {
+                        std::fill(mark.begin(), mark.end(), 0u);
+                        s_Mark = 1;
+                    }
+                    flood.clear();
+                    oneWay.clear();
+                    for (size_t l = 0; l < m_Links.size(); ++l)
+                        if (!m_Links[l].Bidirectional)
+                            oneWay.push_back((int)l);
+                    looking = addToFlood(goalCell);
+                }
+                else if (floodNext < flood.size())
+                {
+                    if (floodNext < 1024 || expanded % 4 == 0)
+                        looking = floodCell(flood[floodNext++]);
+                }
+                else
+                {
+                    findTargets();
+                    toNearest = !targets.empty();
+                    looking = toNearest;
+                    if (toNearest && std::find(targets.begin(), targets.end(), bestCell) != targets.end())
+                        break;
+                    for (int t : targets)
+                        looking = looking && addToFlood(t);
+                }
+            }
             const Cell& c = m_Cells[(size_t)cur];
+            const int cx = c.Column % m_Width, cz = c.Column / m_Width;
+            const glm::vec3 cp = positionAt(cur, cx, cz);
+            // The straight neighbours, nullptr where no step leads
+            const Cell* side[4];
             for (int d = 0; d < 4; ++d)
             {
                 const int nb = c.Neighbors[d];
-                if (nb < 0 || state[(size_t)nb] == 2 || IsBlocked(nb) || !Passable(m_Cells[(size_t)nb].Area, areaMask, m_AreaCost))
+                side[d] = nb >= 0 && walkable(nb) ? &m_Cells[(size_t)nb] : nullptr;
+                if (!side[d] || search[(size_t)nb].State == SearchCell::Closed)
                     continue;
-                relax(cur, nb, glm::length(CellPosition(nb) - cp) * m_AreaCost[m_Cells[(size_t)nb].Area], -1);
+                const glm::vec3 np = positionAt(nb, cx + kDirX[d], cz + kDirZ[d]);
+                relax(curG, cur, nb, np, glm::length(np - cp) * m_AreaCost[side[d]->Area], -1);
             }
             for (int d = 0; d < 4; ++d)
             {
-                const int nb = NeighborDiagonal(cur, d, (d + 1) % 4);
-                if (nb < 0 || state[(size_t)nb] == 2 || IsBlocked(nb) || !Passable(m_Cells[(size_t)nb].Area, areaMask, m_AreaCost))
+                // The corner cells must be passable too, and both ways lead to the same cell (NeighborDiagonal)
+                const int e = (d + 1) % 4;
+                if (!side[d] || !side[e])
                     continue;
-                // The corner cells must be passable too
-                const int a = c.Neighbors[d], b = c.Neighbors[(d + 1) % 4];
-                if (IsBlocked(a) || IsBlocked(b) || !Passable(m_Cells[(size_t)a].Area, areaMask, m_AreaCost) || !Passable(m_Cells[(size_t)b].Area, areaMask, m_AreaCost))
+                const int nb = side[d]->Neighbors[e];
+                if (nb < 0 || nb != side[e]->Neighbors[d] || search[(size_t)nb].State == SearchCell::Closed || !walkable(nb))
                     continue;
-                relax(cur, nb, glm::length(CellPosition(nb) - cp) * m_AreaCost[m_Cells[(size_t)nb].Area], -1);
+                const glm::vec3 np = positionAt(nb, cx + kDirX[d] + kDirX[e], cz + kDirZ[d] + kDirZ[e]);
+                relax(curG, cur, nb, np, glm::length(np - cp) * m_AreaCost[m_Cells[(size_t)nb].Area], -1);
             }
             if (!m_LinksFrom.empty())
                 for (int entry : m_LinksFrom[(size_t)cur])
@@ -350,9 +522,9 @@ namespace Conqueror
                     if (!((areaMask >> l.Area) & 1u))
                         continue;
                     const int to = (entry & 1) ? l.StartCell : l.EndCell;
-                    if (to < 0 || state[(size_t)to] == 2 || IsBlocked(to))
+                    if (to < 0 || search[(size_t)to].State == SearchCell::Closed || IsBlocked(to))
                         continue;
-                    relax(cur, to, l.Cost, entry);
+                    relax(curG, cur, to, CellPosition(to), l.Cost, entry);
                 }
         }
 
@@ -361,10 +533,10 @@ namespace Conqueror
 
         // The cell chain (+ which step goes through a link)
         std::vector<int> cells, links;
-        for (int c = bestCell; c >= 0; c = parent[(size_t)c])
+        for (int c = bestCell; c >= 0; c = search[(size_t)c].Parent)
         {
             cells.push_back(c);
-            links.push_back(parentLink[(size_t)c]);
+            links.push_back(search[(size_t)c].Link);
         }
         std::reverse(cells.begin(), cells.end());
         std::reverse(links.begin(), links.end());
