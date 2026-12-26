@@ -93,7 +93,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `game_view_mode` | game_view_mode expect <Lit\|Wireframe\|Unlit\|Lighting Only>: the F1-F4 view mode while playing (266) |
 | `gamepad` | `gamepad connect [name] | disconnect | down/up/tap <button> | axis <axis> <value>` — virtual gamepad. |
 | `gizmo_drag` | gizmo_drag <x\|y\|z> <pixels>: finds the selected object's move arrow on screen and drags it along the axis (UI elements with local axes). For testing the gizmo behaviour with a real mouse. Usage: `gizmo_drag <x\|y\|z> <pixels>` |
-| `gpu` | gpu expect_backend <api> \| gpu simulate <preset\|off> \| gpu expect_aa\|expect_upscaler <name> available\|unavailable [reason text] \| gpu self_test [file] \| gpu self_test_done \| gpu expect_report <method> <PASS\|FAIL\|FALLBACK\|UNAVAILABLE> \| gpu report_has_no <status> |
+| `gpu` | gpu expect_backend <api> \| gpu simulate <preset\|off> \| gpu expect_aa\|expect_upscaler <name> available\|unavailable [reason text] \| gpu self_test [file] \| gpu self_test_done \| gpu expect_report <method> <PASS\|FAIL\|FALLBACK\|UNAVAILABLE> \| gpu report_has_no <status> \| gpu lost_frame (as if the graphics card had not finished a frame) |
 | `gpu_probe` | gpu_probe <brdf\|viewport\|sh\|prefiltered>: reads GPU data back through the GL API (works on every back end) Usage: `gpu_probe <brdf\|viewport\|sh\|prefiltered>` |
 | `hover_item` | Hover a widget by label. |
 | `idle_hold` | idle_hold <on\|off\|expect_held <min frames>>: the Scene view's idle hold (the scene is not drawn again while nothing changes) Usage: `idle_hold <on\|off\|expect_held <min>>` |

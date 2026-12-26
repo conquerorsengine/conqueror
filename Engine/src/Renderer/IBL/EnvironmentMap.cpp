@@ -398,9 +398,14 @@ namespace Conqueror
         return s_BRDFLUT;
     }
 
-    void EnvironmentMap::Shutdown()
+    void EnvironmentMap::ReleaseBRDFLUT()
     {
         if (s_BRDFLUT) { glDeleteTextures(1, &s_BRDFLUT); s_BRDFLUT = 0; }
+    }
+
+    void EnvironmentMap::Shutdown()
+    {
+        ReleaseBRDFLUT();
         if (s_CubeVAO) { glDeleteVertexArrays(1, &s_CubeVAO); glDeleteBuffers(1, &s_CubeVBO); s_CubeVAO = s_CubeVBO = 0; }
         if (s_QuadVAO) { glDeleteVertexArrays(1, &s_QuadVAO); glDeleteBuffers(1, &s_QuadVBO); s_QuadVAO = s_QuadVBO = 0; }
         s_PrefilterShader.reset();

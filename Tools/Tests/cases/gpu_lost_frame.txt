@@ -1,0 +1,16 @@
+# template: archviz
+# matrix: CQ_RENDERER=opengl vulkan
+# The graphics card did not finish a frame (LostFrames): the temporal pictures start again and the sky's reflection and the BRDF table are drawn again. The
+# picture is the same as before afterwards. metal_stopped_frames does it with a graphics card that is really stopped
+wait_until 60000 layout_settled
+focus Viewport
+cvar r.AntiAliasing 3
+wait 150
+viewport_dump {work}/lost_{matrix}_before 1
+wait 5
+gpu lost_frame
+wait 150
+viewport_dump {work}/lost_{matrix}_after 1
+wait 5
+image_diff {work}/lost_{matrix}_before/frame_000000.png {work}/lost_{matrix}_after/frame_000000.png 0 0 1 1 max% 0.2 diff 12
+quit

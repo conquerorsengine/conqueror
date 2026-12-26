@@ -1,4 +1,5 @@
 #include "Core/Audio/AudioRandomContainer.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
 #include "AISystem/BehaviorTree/BehaviorTreeAsset.h"
 #include "Scene/AssetRuntime.h"
@@ -3102,6 +3103,12 @@ namespace Conqueror
         auto view = m_Registry.view<TransformComponent, ReflectionProbeComponent>();
         if (view.begin() == view.end())
             return;
+        if (const uint32_t lost = LostFrames::Count(); lost != m_LostFrames)
+        {
+            // A frame the graphics card did not finish may have been the one that captured a probe
+            m_LostFrames = lost;
+            InvalidateReflectionProbes();
+        }
 
         const float dt = TimeManager::GetUnscaledDeltaTime();
         std::vector<entt::entity> pending;

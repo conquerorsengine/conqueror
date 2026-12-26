@@ -40,6 +40,7 @@
 #include <stb_image.h>
 #include <thread>
 #include "Renderer/GameViewModes.h"
+#include "Renderer/LostFrames.h"
 #include <yaml-cpp/yaml.h>
 #include "Assets/VolumeProfileInspector.h"
 #include "Assets/ShaderVariantInspector.h"
@@ -9559,8 +9560,13 @@ namespace Conqueror::Editor
                         out += (char)std::tolower((unsigned char)c);
                 return out;
             };
-            if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no ..."; return false; }
+            if (a.size() < 2) { err = "gpu simulate|expect_aa|expect_upscaler|self_test|self_test_done|expect_report|report_has_no|lost_frame ..."; return false; }
             const std::string sub = a[1];
+            if (sub == "lost_frame")
+            {
+                LostFrames::Note();   // gpu lost_frame: as if the graphics card had not finished a frame
+                return true;
+            }
             if (sub == "perf_experiments")
             {
                 StartPerformanceExperiments();   // gpu perf_experiments: the same as Debug > Performance Experiments

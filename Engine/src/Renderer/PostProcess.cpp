@@ -1,4 +1,5 @@
 #include "Core/Time/TimeManager.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
 #include <sstream>
 #include <fstream>
@@ -4674,6 +4675,13 @@ namespace Conqueror
         m_LitScene = litScene;
         m_TemporalRestarted = false;
         m_CameraCutFrame = false;
+        if (const uint32_t lost = LostFrames::Count(); lost != m_LostFrames)
+        {
+            // The history may hold what a stopped frame left behind
+            m_LostFrames = lost;
+            ResetTemporalHistory();
+            m_AOHasFrame = m_AOPrevValid = false;
+        }
         ResolveAntiAliasing(settings, camera, litScene);
 
         GLint outputFBO = 0;
