@@ -173,6 +173,7 @@ namespace Conqueror
         LoadShader("DEAA", "Engine/src/Shaders/PostProcess/DEAA.cqsh");
         LoadShader("MSAAResolve", "Engine/src/Shaders/PostProcess/MSAAResolve.cqsh");
         LoadShader("Downsample", "Engine/src/Shaders/PostProcess/Downsample.cqsh");
+        LoadShader("DepthCopy", "Engine/src/Shaders/PostProcess/DepthCopy.cqsh");
         LoadShader("FSR_EASU", "Engine/src/Shaders/PostProcess/FSR_EASU.cqsh");
         LoadShader("SpatialUpscale", "Engine/src/Shaders/PostProcess/SpatialUpscale.cqsh");
         LoadShader("FSR_RCAS", "Engine/src/Shaders/PostProcess/FSR_RCAS.cqsh");
@@ -2362,8 +2363,44 @@ namespace Conqueror
     {
         const uint32_t source = (m_Samples > 1 && m_ResolvedFramebuffer) ? m_ResolvedFramebuffer->GetRendererID()
                               : (m_SceneFramebuffer ? m_SceneFramebuffer->GetRendererID() : 0u);
-        if (!source || !framebuffer || !m_Width || !m_Height)
+        if (!source || !framebuffer || !m_Width || !m_Height || !width || !height)
             return;
+        // SSAA and upscaling: the scene has another size than the target. Only OpenGL promises to scale depth in a blit; elsewhere the target kept its cleared depth, and what
+        // is drawn over the image afterwards (Screen UI in Scene, debug drawing) covered the objects in front of it
+        if (auto shader = PostProcess::GetShader("DepthCopy"); (width != m_Width || height != m_Height) && Valid(shader))
+        {
+            GLint viewport[4], depthFunc = GL_LESS, drawTarget = 0, readTarget = 0;
+            GLboolean colorMask[4], depthMask = GL_TRUE;
+            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawTarget);
+            glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readTarget);
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
+            glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
+            glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+            const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), cull = glIsEnabled(GL_CULL_FACE);
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            glViewport(0, 0, (GLsizei)width, (GLsizei)height);
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            glDepthMask(GL_TRUE);
+            glDepthFunc(GL_ALWAYS);
+            glEnable(GL_DEPTH_TEST);
+            glDisable(GL_CULL_FACE);
+            shader->Bind();
+            shader->SetInt("u_Depth", 0);
+            shader->SetFloat2("u_Scale", { (float)m_Width / (float)width, (float)m_Height / (float)height });
+            BindTexture(0, GetSceneDepthTexture());
+            PostProcess::DrawWithoutBuffers(3);
+            BindTexture(0, 0);
+            glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
+            glDepthMask(depthMask);
+            glDepthFunc((GLenum)depthFunc);
+            if (!depthTest) glDisable(GL_DEPTH_TEST);
+            if (cull) glEnable(GL_CULL_FACE);
+            glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)drawTarget);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)readTarget);
+            return;
+        }
         glBlitNamedFramebuffer(source, framebuffer, 0, 0, (GLint)m_Width, (GLint)m_Height, 0, 0, (GLint)width, (GLint)height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
     }
 

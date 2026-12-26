@@ -1,0 +1,54 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# setup: mkdir -p {work}/depth_{matrix}
+# check: python3 -I {dir}/checks/scaled_depth.py {work}/depth_{matrix} ssaa nis fsr1
+# With SSAA and with upscaling the scene is drawn at another size than the Viewport, and what is drawn after it (Screen UI in Scene, the navigation debug
+# drawing) needs the scene's depth at the Viewport's size. Direct3D 11, Direct3D 12 and Metal left that copy out, Vulkan drivers do not have to scale depth in
+# a blit (AMD's does not): a canvas was drawn over the objects in front of it. The copy is a draw now (DepthCopy.cqsh). A red canvas with a cube in front of
+# it: on the cube nothing changes when Screen UI is switched on, beside it everything does. Only the Viewport's picture is compared, at any window size
+wait 30
+create_primitive Cube Front 0 20 30
+entity scale Front 24 24 2
+uieditor new_canvas HUD
+uieditor add Image 960 540
+entity rename Image Red
+comp set Red RectTransformComponent SizeDelta 1900 1000
+comp set Red UIImageComponent Color 1 0 0 1
+comp set HUD TransformComponent Position 0 20 0
+comp set HUD TransformComponent Rotation 0 0 0
+select Front
+view_option grid off
+focus Viewport
+wait 5
+camera 120 0 0 0 20 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+view_option screen_ui off
+wait 60
+viewport_dump {work}/depth_{matrix}/ssaa_off 1
+wait 5
+view_option screen_ui on
+wait 30
+viewport_dump {work}/depth_{matrix}/ssaa_on 1
+wait 5
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+view_option screen_ui off
+wait 60
+viewport_dump {work}/depth_{matrix}/nis_off 1
+wait 5
+view_option screen_ui on
+wait 30
+viewport_dump {work}/depth_{matrix}/nis_on 1
+wait 5
+cvar r.AntiAliasing 1
+cvar r.Upscaler 1
+view_option screen_ui off
+wait 60
+viewport_dump {work}/depth_{matrix}/fsr1_off 1
+wait 5
+view_option screen_ui on
+wait 30
+viewport_dump {work}/depth_{matrix}/fsr1_on 1
+wait 5
+quit

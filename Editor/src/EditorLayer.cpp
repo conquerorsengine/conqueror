@@ -5492,6 +5492,18 @@ namespace Conqueror::Editor
         if (m_ShaderEditorPanel) m_ShaderEditorPanel->SetSelectedEntity(entity);
     }
 
+    // One picture of viewport_dump (RGBA, the bottom row first)
+    static void WriteViewportDump(const std::string& folder, int index, uint32_t width, uint32_t height, std::vector<uint8_t>& pixels)
+    {
+        for (size_t i = 3; i < pixels.size(); i += 4)
+            pixels[i] = 255;
+        char name[64];
+        std::snprintf(name, sizeof(name), "frame_%06d.png", index);
+        stbi_flip_vertically_on_write(1);
+        stbi_write_png((std::filesystem::path(folder) / name).string().c_str(), (int)width, (int)height, 4, pixels.data(), (int)width * 4);
+        stbi_flip_vertically_on_write(0);
+    }
+
     void EditorLayer::FlushViewportDumpSlot(int slot, bool wait)
     {
         ViewportDumpSlot& d = m_ViewportDumpSlots[slot];
@@ -5509,13 +5521,7 @@ namespace Conqueror::Editor
         {
             std::vector<uint8_t> pixels((const uint8_t*)mapped, (const uint8_t*)mapped + bytes);
             glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-            for (size_t i = 3; i < pixels.size(); i += 4)
-                pixels[i] = 255;
-            char name[64];
-            std::snprintf(name, sizeof(name), "frame_%06d.png", d.Index);
-            stbi_flip_vertically_on_write(1);
-            stbi_write_png((std::filesystem::path(m_ViewportDumpDir) / name).string().c_str(), (int)d.W, (int)d.H, 4, pixels.data(), (int)d.W * 4);
-            stbi_flip_vertically_on_write(0);
+            WriteViewportDump(m_ViewportDumpDir, d.Index, d.W, d.H, pixels);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         d.Index = -1;
@@ -5539,10 +5545,22 @@ namespace Conqueror::Editor
             glNamedBufferData(d.Pbo, (GLsizeiptr)bytes, nullptr, GL_STREAM_READ);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, d.Pbo);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
-            glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, nullptr);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-            d.Fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-            d.Index = m_ViewportDumpIndex;
+            GLint packBuffer = 0;
+            glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer);
+            if (packBuffer)
+            {
+                glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, nullptr);
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+                d.Fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+                d.Index = m_ViewportDumpIndex;
+            }
+            else
+            {
+                // Vulkan, Direct3D and Metal have no pixel pack buffers (no picture was written there): read straight into memory
+                std::vector<uint8_t> pixels(bytes);
+                glGetTextureImage(fb->GetColorAttachmentRendererID(0), 0, GL_RGBA, GL_UNSIGNED_BYTE, (GLsizei)bytes, pixels.data());
+                WriteViewportDump(m_ViewportDumpDir, m_ViewportDumpIndex, d.W, d.H, pixels);
+            }
         }
         ++m_ViewportDumpCursor;
         ++m_ViewportDumpIndex;
@@ -6749,7 +6767,7 @@ namespace Conqueror::Editor
         });
         // layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_width <window> <min> <max> | expect_whole_item <window> <item>: the layout (247)
         Automation::RegisterCommand("layout", [this](const Args& a, std::string& err) {
-            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>"; return false; }
+            if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_width <window> <min> <max> | expect_whole_item <window> <item>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
             if (a.size() < 3) { err = "layout " + a[1] + " <window>"; return false; }
             if (a[1] == "expect_width" && a.size() > 4)   // expect_width <window> <min> <max>

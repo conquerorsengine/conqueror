@@ -1,0 +1,23 @@
+#language GLSL
+// The scene's depth into a depth buffer of another size (PostProcessStack::CopySceneDepthTo): the nearest texel, like a depth blit. Only OpenGL promises to
+// scale depth in a blit (a Vulkan driver may leave it out, AMD's does), a draw works everywhere
+#type vertex
+#version 450 core
+
+void main()
+{
+    vec2 pos = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+
+uniform sampler2D u_Depth;
+uniform vec2 u_Scale;   // source pixels per target pixel
+
+void main()
+{
+    ivec2 size = textureSize(u_Depth, 0);
+    gl_FragDepth = texelFetch(u_Depth, clamp(ivec2(gl_FragCoord.xy * u_Scale), ivec2(0), size - 1), 0).r;
+}
