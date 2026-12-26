@@ -7,6 +7,7 @@
 #include "Core/MouseCodes.h"
 #include "Core/Automation/Automation.h"
 #include "Core/Utils/FileSystem.h"
+#include "Core/Utils/Platform.h"
 #include "Renderer/RHI/RendererAPI.h"
 
 #include <glad/glad.h>
@@ -64,6 +65,15 @@ namespace Conqueror
         ImGuiIO& io = ImGui::GetIO(); (void)io;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        // The window layout is kept beside the program; where that folder is read-only (.deb, .rpm, AppImage, Program Files) in the user's own
+        if (std::error_code ec; !FileSystem::IsWritableDirectory(std::filesystem::current_path(ec).string()))
+        {
+            static std::string s_Ini;
+            const std::filesystem::path dir = std::filesystem::path(Platform::GetUserAppDataDirectory()) / "ConquerorEngine";
+            std::filesystem::create_directories(dir, ec);
+            s_Ini = (dir / "imgui.ini").string();
+            io.IniFilename = s_Ini.c_str();
+        }
         // Multi-viewport needs extra GL contexts; platform windows are off on the back ends with a translation layer
         // (Vulkan / D3D11)
         const bool translated = RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL;

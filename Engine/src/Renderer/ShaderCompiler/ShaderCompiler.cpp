@@ -2,6 +2,7 @@
 #include <random>
 #include "Core/Logging/Log.h"
 #include <glad/glad.h>
+#include "Core/Utils/FileSystem.h"
 #include "Core/Utils/Platform.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 
@@ -65,22 +66,6 @@ namespace Conqueror
             return std::filesystem::current_path(ec) / "Cache" / "ShaderCache";
         }
 
-        bool IsWritableDirectory(const std::filesystem::path& dir)
-        {
-            std::error_code ec;
-            std::filesystem::create_directories(dir, ec);
-            if (!std::filesystem::is_directory(dir, ec))
-                return false;
-            const auto probe = dir / ".cq_write_test";
-            {
-                std::ofstream f(probe, std::ios::binary);
-                if (!f || !(f << "1"))
-                    return false;
-            }
-            std::filesystem::remove(probe, ec);
-            return true;
-        }
-
         // The write target: the user data folder if the working folder is not writable (/usr/share on AGL / Yocto,
         // Program Files, a read-only install outside an Android APK). The result is checked once per folder.
         std::filesystem::path CacheDir()
@@ -95,7 +80,7 @@ namespace Conqueror
                 return s_Result;
             s_Checked = local;
             s_Result = local;
-            if (!IsWritableDirectory(local))
+            if (!FileSystem::IsWritableDirectory(local.string(), true))
             {
                 std::string base = Platform::GetUserAppDataDirectory();
                 if (base.empty())

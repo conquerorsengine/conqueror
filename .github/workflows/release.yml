@@ -52,6 +52,13 @@ jobs:
           VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
           mkdir -p stage && tar -xzf dist/conquerorsengine-$VER-linux-x86_64.tar.gz -C stage 2>/dev/null || tar -xzf dist/conquerorsengine-conquerorx-*-linux-x86_64.tar.gz -C stage
           bash Tools/Release/make_appimage.sh stage $VER x86_64 dist
+      - name: .deb and .rpm
+        run: |
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          sudo apt-get install -y rpm
+          bash Tools/Release/make_linux_packages.sh stage $VER x86_64 dist
+          # Installed, started and removed again on Ubuntu, Debian and Fedora
+          bash Tools/Release/check_linux_packages.sh dist/conquerorsengine-$VER-linux-x86_64
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux, path: dist, retention-days: 3 }
 
@@ -79,6 +86,13 @@ jobs:
           VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
           mkdir -p stage && tar -xzf dist/conquerorsengine-$VER-linux-arm64.tar.gz -C stage 2>/dev/null || tar -xzf dist/conquerorsengine-conquerorx-*-linux-arm64.tar.gz -C stage
           bash Tools/Release/make_appimage.sh stage $VER aarch64 dist
+      - name: .deb and .rpm
+        run: |
+          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
+          sudo apt-get install -y rpm
+          bash Tools/Release/make_linux_packages.sh stage $VER aarch64 dist
+          # Installed, started and removed again on Ubuntu, Debian and Fedora
+          bash Tools/Release/check_linux_packages.sh dist/conquerorsengine-$VER-linux-aarch64
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux-arm64, path: dist, retention-days: 3 }
 
@@ -588,7 +602,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FILES="dist/*.tar.gz dist/*.zip dist/*.exe dist/*.dmg dist/*.AppImage dist/conqueror-release.json"
+          FILES="dist/*.tar.gz dist/*.zip dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb dist/*.rpm dist/conqueror-release.json"
           if [ "$CHANNEL" = "conquerorx" ]; then
             # A single rolling pre-release: the old one (with its tag) is deleted and published again with this commit
             gh release delete conquerorx --yes --cleanup-tag || true
