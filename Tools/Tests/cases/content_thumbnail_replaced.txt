@@ -1,0 +1,12 @@
+# template: basic3d
+# setup: printf broken > "{work}/flag.png"
+# An image that could not be read when it was imported (its card has no thumbnail) was replaced by a good one on disk: the card shows it
+wait 40
+content_drop "{dir}/assets/loc/flag_red.png"
+wait 10
+content_drop "{work}/flag.png"
+wait 60
+bundle copy Assets/flag_red.png Assets/flag.png
+wait 20
+wait_until 5000 content_thumbnail_top Assets/flag.png 230 30 30
+quit
