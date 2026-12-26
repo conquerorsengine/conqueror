@@ -57,6 +57,7 @@ namespace Conqueror
         uint32_t GetSkyCubemapID() const { return m_OwnedSky; }
 
         static uint32_t GetBRDFLUT();
+        static void ReleaseBRDFLUT();   // the next GetBRDFLUT draws it again
         static void Shutdown();
 
     private:

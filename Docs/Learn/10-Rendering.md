@@ -165,7 +165,8 @@ the Render Target component's Target Texture slot and on any texture slot to use
 | `CQ_VKGL_DUMP`, `CQ_DXGL_DUMP`, `CQ_MTLGL_DUMP` `=<dir>` | write the translated shaders |
 | `CQ_VKGL_SPLIT_SAMPLERS=1` | Vulkan: bind the 2D batch like a device with 16 samplers per stage |
 | `CQ_METAL_TIMES=1` | Metal: log the GPU time and the shaders of every command buffer |
-| `CQ_METAL_SPLIT=<n>` | Metal: start a new command buffer after every n encoders (1 = time per pass) |
+| `CQ_METAL_SPLIT=<n>` | Metal: start a new command buffer after every n encoders (1 = time per pass; the iOS Simulator uses 8, 0 = the whole frame in one) |
+| `CQ_METAL_STOP=<frame>` | Metal: send 40 seconds of work in this frame, to see the game come back after the system stopped it (`CQ_METAL_STOPS=2`: twice, then the system takes the graphics card away for good and the game goes on without a picture) |
 | `CQ_METAL_SKIP=<name>,<name>` | Metal: leave out the draws and compute dispatches of these shaders (to find the pass that stops the GPU) |
 | Profiler (Ctrl+7) | CPU and GPU timings per pass, draw calls, triangles, texture memory |
 | Viewport > Stats | FPS, frame time, draw calls, culled objects, shadow draws |

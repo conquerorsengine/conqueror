@@ -1155,7 +1155,8 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         if (t.Levels < 2 || t.Depth || t.Integer)
             return;
         EndRendering();
-        [Core::Get().Blit() generateMipmapsForTexture:t.Image];
+        id<MTLTexture> image = t.Image;
+        Core::Get().Once(^{ [Core::Get().Blit() generateMipmapsForTexture:image]; });
         t.DefinedLevels = t.Levels >= 32 ? ~0u : ((1u << t.Levels) - 1);
     }
 
@@ -1498,7 +1499,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         if (!s || !d)
             return false;
         EndRendering();
-        [Core::Get().Blit() copyFromBuffer:s sourceOffset:srcOffset toBuffer:d destinationOffset:dstOffset size:size];
+        Core::Get().Once(^{ [Core::Get().Blit() copyFromBuffer:s sourceOffset:srcOffset toBuffer:d destinationOffset:dstOffset size:size]; });
         return true;
     }
 
