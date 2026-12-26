@@ -665,7 +665,7 @@ namespace Conqueror::Installs
             add("linux-extra", "Linux Build Support (other CPUs)", "Platforms", "Prebuilt players for i386, ARMhf, RISC-V 64, PowerPC 64 LE and LoongArch 64.", {});
             add("windows", "Windows Build Support (x64)", "Platforms", "Prebuilt player for 64-bit Windows 10 / 11.", {}, {}, false, true);
             add("windows-arm64", "Windows Build Support (ARM64)", "Platforms", "Prebuilt player for Windows on ARM.", {});
-            add("macos", "Mac Build Support", "Platforms", "Prebuilt player for macOS (Apple Silicon). Signing and notarization need Xcode on a Mac.", {});
+            add("macos", "Mac Build Support", "Platforms", "Prebuilt player for macOS (Apple Silicon and Intel). Signing and notarization need Xcode on a Mac.", {});
             add("web", "Web Build Support", "Platforms", "Prebuilt WebAssembly + WebGL 2 player; runs in any modern browser.", {});
             add("android", "Android Build Support", "Platforms",
                 "Prebuilt ARM64 and x86-64 player, APK / AAB packaging and signing. Also Android TV, ChromeOS and Android Automotive.", { "jdk", "android-sdk" });
