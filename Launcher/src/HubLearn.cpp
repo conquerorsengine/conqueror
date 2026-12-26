@@ -454,7 +454,7 @@ GridNeighbors, GridDistance (true hex distance), GridCellToWorld and GridScreenT
             if (rows.empty() || cols == 0)
                 return;
             ImGui::PushID(tableIndex++);
-            ImGui::PushID((int)(key ^ (key >> 32)));
+            ImGui::PushID((int)(key ^ ((uint64_t)key >> 32)));
             const std::vector<float>& weights = TableWeights(key, rows, cols);
             if (ImGui::BeginTable("##mdtable", (int)cols, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
             {
