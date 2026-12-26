@@ -3128,7 +3128,13 @@ namespace Conqueror
 
     void Renderer3D::BindInstanceAttributes(const Mesh& mesh, uint32_t instanceBuffer, uint32_t firstInstance)
     {
-        mesh.GetVertexArray()->Bind();
+        BindInstanceAttributes(*mesh.GetVertexArray(), instanceBuffer, firstInstance);
+    }
+    void Renderer3D::UnbindInstanceAttributes(const Mesh& mesh) { UnbindInstanceAttributes(*mesh.GetVertexArray()); }
+
+    void Renderer3D::BindInstanceAttributes(const VertexArray& geometry, uint32_t instanceBuffer, uint32_t firstInstance)
+    {
+        geometry.Bind();
         glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
         const uintptr_t base = (uintptr_t)firstInstance * (uintptr_t)kInstanceStride;
         for (GLuint i = 0; i < 5; ++i)
@@ -3139,9 +3145,9 @@ namespace Conqueror
         }
     }
 
-    void Renderer3D::UnbindInstanceAttributes(const Mesh& mesh)
+    void Renderer3D::UnbindInstanceAttributes(const VertexArray& geometry)
     {
-        mesh.GetVertexArray()->Bind();
+        geometry.Bind();
         for (GLuint i = 0; i < 5; ++i)
         {
             glVertexAttribDivisor(kInstanceAttrib + i, 0);

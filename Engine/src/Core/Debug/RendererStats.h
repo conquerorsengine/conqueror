@@ -21,6 +21,7 @@ namespace Conqueror
         uint32_t MeshCount = 0;
         uint32_t LightCount = 0;
         uint32_t ShadowDrawCalls = 0;
+        uint32_t ShadowMeshDraws = 0;     // of these: drawn from a mesh's shadow copy (ShadowMesh)
         uint32_t PlainSurfaceDraws = 0;   // objects drawn with a short surface program (Renderer3D::SurfaceShader)
         uint32_t ShadowCascades = 0;
         uint32_t TransparentDraws = 0;
@@ -56,6 +57,7 @@ namespace Conqueror
             MeshCount = 0;
             LightCount = 0;
             ShadowDrawCalls = 0;
+            ShadowMeshDraws = 0;
             PlainSurfaceDraws = 0;
             ShadowCascades = 0;
             TransparentDraws = 0;

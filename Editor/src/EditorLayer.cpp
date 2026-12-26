@@ -11645,14 +11645,14 @@ namespace Conqueror::Editor
             Automation::Report("DOCS dumped to " + dir.string());
             return true;
         });
-        // render_stats [shadow_max <n> | plain <0|1>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
+        // render_stats [shadow_max <n> | shadow_meshes <0|1> | plain <0|1> | uniforms]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
         // shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade). plain: fails unless no object (0) / at least
-        // one object (1) was drawn with a short surface program (PBRPlain.cqsh)
+        // one object (1) was drawn with a short surface program (PBRPlain.cqsh). shadow_meshes: the same for the shadow copies of the meshes (ShadowMesh.h)
         Automation::RegisterCommand("render_stats", [](const Args& a, std::string& err) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
-            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u",
-                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws);
+            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u shadowMeshes=%u",
+                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws, rs.ShadowMeshDraws);
             Automation::Report(buf);
             // uniforms (with r.UniformCache 2): values were left out, and the driver held each of them
             if (a.size() > 1 && a[1] == "uniforms")
@@ -11665,6 +11665,11 @@ namespace Conqueror::Editor
                     err = std::to_string(wrong) + " of " + std::to_string(leftOut) + " values left out were not in the program";
                     return false;
                 }
+            }
+            if (a.size() > 2 && a[1] == "shadow_meshes" && (rs.ShadowMeshDraws > 0) != (a[2] == "1"))
+            {
+                err = std::to_string(rs.ShadowMeshDraws) + " shadow draws from a shadow copy (" + (a[2] == "1" ? "some" : "none") + " expected)";
+                return false;
             }
             if (a.size() > 2 && a[1] == "plain" && (rs.PlainSurfaceDraws > 0) != (a[2] == "1"))
             {

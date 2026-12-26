@@ -193,6 +193,8 @@ namespace Conqueror
         // firstInstance is applied with the attribute offset (does not need base instance: works in the translation
         // layers too)
         static void BindInstanceAttributes(const Mesh& mesh, uint32_t instanceBuffer, uint32_t firstInstance = 0);
+        static void BindInstanceAttributes(const VertexArray& geometry, uint32_t instanceBuffer, uint32_t firstInstance = 0);
+        static void UnbindInstanceAttributes(const VertexArray& geometry);
         static void UnbindInstanceAttributes(const Mesh& mesh);
 
         // Decals (Decal Projector): called after the opaque drawing; rebuilds the surface from the

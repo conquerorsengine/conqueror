@@ -81,7 +81,15 @@ namespace Conqueror
         std::shared_ptr<Shader> m_CutoutDepthShader;     // alpha-clipped materials (leaves, chain-link fence)
 
         // The mesh objects each cascade draws this frame, by mesh: several with the same one go in a single instanced call
-        struct CasterBatch { const Mesh* Geometry = nullptr; bool TwoSided = false; uint32_t First = 0; std::vector<glm::mat4> Transforms; };
+        struct CasterBatch
+        {
+            const Mesh* Geometry = nullptr;
+            const class ShadowMesh* Shadow = nullptr;   // its positions-only geometry, if there is one
+            bool TwoSided = false;
+            bool Apart = false;                         // big: each object draws its own groups of triangles instead of one call for all
+            uint32_t First = 0;
+            std::vector<glm::mat4> Transforms;
+        };
         struct CutoutCaster { const Mesh* Geometry; const Material* Surface; glm::mat4 World; };
         struct CasterList
         {

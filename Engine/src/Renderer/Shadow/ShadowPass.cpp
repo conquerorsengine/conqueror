@@ -1,6 +1,8 @@
 #include "Scene/MeshRendererMaterial.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
 #include "ShadowPass.h"
+#include "ShadowMesh.h"
+#include "Core/Console/ConsoleVariables.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
@@ -303,6 +305,7 @@ namespace Conqueror
         m_CasterBuffer = 0;
         m_CasterCapacity = 0;
         m_CutoutDepthShader.reset();
+        ShadowMesh::Shutdown();
         m_LightSpaceMatrices.clear();
         m_CascadeSplits.clear();
         m_CascadeTexelWorld.clear();
@@ -380,6 +383,14 @@ namespace Conqueror
         // If the light is almost vertical change the 'up' vector (so lookAt does not produce NaN)
         const glm::vec3 up = std::abs(lightDir.y) > 0.99f ? glm::vec3(0.0f, 0.0f, 1.0f) : glm::vec3(0.0f, 1.0f, 0.0f);
 
+        // The positions-only geometry of a mesh (ShadowMesh.h): the same depths from fewer vertices, without the triangles turned away from the light
+        const bool shadowMeshes = ConsoleSystem::Overrides().ShadowMeshes != 0;
+        if (shadowMeshes)
+            ShadowMesh::Update();
+        else
+            ShadowMesh::Shutdown();
+        const auto shadowMeshOf = [&](const Mesh& mesh) { return shadowMeshes ? ShadowMesh::Find(mesh) : nullptr; };
+
         const glm::mat4 invCamVP = glm::inverse(cameraProj * cameraView);
         glm::vec3 worldNear[4], worldFar[4];
         const glm::vec2 ndc[4] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
@@ -401,8 +412,6 @@ namespace Conqueror
         }
 
         auto& registry = scene->m_Registry;
-        auto meshView = registry.view<TransformComponent, MeshRendererComponent>();
-        auto modelView = registry.view<TransformComponent, MeshRendererComponent>();
 
         // Cascade culling: each cascade draws only the shadow casters inside its own light volume (the GPU would clip them
         // anyway; here no draw call is made at all). The pose box of skinned models is expensive: computed once per frame.
@@ -410,18 +419,20 @@ namespace Conqueror
         struct CasterBox { glm::vec3 Center{ 0.0f }, Extents{ 0.0f }; bool Valid = false; };
         static thread_local std::unordered_map<uint32_t, CasterBox> s_SkinnedBoxes;
         s_SkinnedBoxes.clear();
-        glm::vec4 planes[6];
+        glm::vec4 cascadePlanes[kMaxCascades][6];
         ReceiverSlice slices[kMaxCascades];
-        const ReceiverSlice* slice = nullptr;
-        // swaying: the wind moves its vertices out of its bounds
-        auto outside = [&](const Mesh& mesh, const glm::mat4& world, bool swaying = false) {
+        // The cascades a mesh can be seen in, one bit each. swaying: the wind moves its vertices out of its bounds
+        auto cascadesOf = [&](const Mesh& mesh, const glm::mat4& world, bool swaying = false) {
+            const uint32_t every = (1u << cascades) - 1u;
             if (!cull || !(mesh.GetBoundsRadius() > 0.0f))
-                return false;
-            if (!swaying && slice->Misses(world, mesh.GetBoundsCenter(), mesh.GetBoundsExtents()))
-                return true;
+                return every;
             glm::vec3 c, e;
             Renderer3D::TransformBox(world, mesh.GetBoundsCenter(), mesh.GetBoundsExtents(), c, e);
-            return !Renderer3D::BoxInFrustum(planes, c, e);
+            uint32_t seen = 0;
+            for (int i = 0; i < cascades; ++i)
+                if (Renderer3D::BoxInFrustum(cascadePlanes[i], c, e) && (swaying || !slices[i].Misses(world, mesh.GetBoundsCenter(), mesh.GetBoundsExtents())))
+                    seen |= 1u << i;
+            return seen;
         };
 
         for (CasterList& list : m_Casters)
@@ -468,7 +479,7 @@ namespace Conqueror
             const int col = i % cols;
             const int row = i / cols;
             m_CascadeRects[i] = glm::vec4((float)col / cols, (float)row / rows, 1.0f / cols, 1.0f / rows);
-            Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
+            Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], cascadePlanes[i]);
             if (cameraProj[3][3] == 0.0f)   // perspective
             {
                 // The pixels of the cascade before blend into this one near its end; 2 % more on every side for the jitter of the picture and of the fog. The
@@ -486,61 +497,128 @@ namespace Conqueror
                 }
                 slices[i] = ReceiverSlice(lightView, receivers, margin);
             }
-            slice = &slices[i];
-            CasterList& casters = m_Casters[i];
-            for (auto entity : meshView)
-            {
-                if (!scene->IsEntityActive(entity))
-                    continue;
-                auto [transform, meshRenderer] = meshView.get<TransformComponent, MeshRendererComponent>(entity);
-                if (meshRenderer.IsModel()) continue;   // the model mesh in the model loop
-                // Mostly transparent surfaces (glass) do not block light
-                const Material& mat = MeshRendererMaterial::Shared(meshRenderer);
-                if (!meshRenderer.CastShadows || (mat.Rendering == Material::RenderMode::Transparent && mat.Opacity < 0.5f))
-                    continue;
+        }
 
-                // If there is a procedural mesh (cloth, Spline Extrude ...) it is used as in drawing;
-                // otherwise the primitive mesh
-                std::shared_ptr<Mesh> mesh = meshRenderer.CustomMesh;
-                if (!mesh)
+        // What casts a shadow. One walk for all the cascades: whether an object is active, its material and its level of detail are the same in each of them
+        struct ModelCaster
+        {
+            entt::entity Object;
+            const TransformComponent* Transform;
+            const Model* Geometry;
+            bool Skinned = false, Windy = false, OnGpu = false;
+            glm::vec4 Wind{ 0.0f };
+            glm::vec2 WindParams{ 0.0f };
+            uint32_t First = 0, Count = 0;   // its meshes in s_ModelMeshes
+        };
+        struct ModelMesh { const Mesh* Geometry; const Material* Cutout; uint32_t Cascades; };
+        static thread_local std::vector<ModelCaster> s_Models;
+        static thread_local std::vector<ModelMesh> s_ModelMeshes;
+        s_Models.clear();
+        s_ModelMeshes.clear();
+        const std::shared_ptr<Mesh> cube = Renderer3D::GetCubeMesh(), sphere = Renderer3D::GetSphereMesh(), plane = Renderer3D::GetPlaneMesh(), cylinder = Renderer3D::GetCylinderMesh();
+        uint64_t lastKey[kMaxCascades] = {};
+        uint32_t lastBatch[kMaxCascades] = {};
+        const auto view = registry.view<TransformComponent, MeshRendererComponent>();
+        for (auto entity : view)
+        {
+            const auto [transform, meshRenderer] = view.get<TransformComponent, MeshRendererComponent>(entity);
+            if (!meshRenderer.CastShadows || (meshRenderer.IsModel() && !meshRenderer.ModelData) || !scene->IsEntityActive(entity))
+                continue;
+            if (const Model* model = meshRenderer.ModelData.get())
+            {
+                ModelCaster caster{ entity, &transform, model };
+                caster.Skinned = model->IsSkinned && model->SkeletonData && !model->SkinnedMeshes.empty() && m_SkinnedDepthShader && m_SkinnedDepthShader->IsValid();
+                if (!caster.Skinned)
                 {
-                    switch (meshRenderer.Type)
+                    // A Tree Creator tree in the wind: its shadow with the same sway
+                    caster.Windy = TreeCreator::WindFor(*scene, entity, caster.Wind, caster.WindParams);
+                    // Virtual Geometry: the objects on the GPU-driven path are drawn in batches below
+                    caster.OnGpu = ClusterRenderer::Handles((uint32_t)entity);
+                    caster.First = (uint32_t)s_ModelMeshes.size();
+                    for (size_t mi = 0; mi < model->Meshes.size() && !caster.OnGpu; ++mi)
                     {
-                        case MeshType::Sphere:   mesh = Renderer3D::GetSphereMesh(); break;
-                        case MeshType::Plane:    mesh = Renderer3D::GetPlaneMesh(); break;
-                        case MeshType::Cylinder: mesh = Renderer3D::GetCylinderMesh(); break;
-                        default:                 mesh = Renderer3D::GetCubeMesh(); break;
+                        const Mesh* mesh = model->Meshes[mi].get();
+                        const uint32_t seen = mesh ? cascadesOf(*mesh, transform.WorldTransform, caster.Windy) : 0u;
+                        if (!seen)
+                            continue;
+                        // The shadow uses the automatic LOD too (a cheap depth draw)
+                        const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh;
+                        const Material* mat = mi < model->Materials.size() ? model->Materials[mi].get() : nullptr;
+                        s_ModelMeshes.push_back({ lod, mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady() ? mat : nullptr, seen });
                     }
+                    caster.Count = (uint32_t)s_ModelMeshes.size() - caster.First;
                 }
-                if (!mesh || outside(*mesh, transform.WorldTransform))
+                s_Models.push_back(caster);
+            }
+            if (meshRenderer.IsModel())
+                continue;
+            // Mostly transparent surfaces (glass) do not block light
+            const Material& mat = MeshRendererMaterial::Shared(meshRenderer);
+            if (mat.Rendering == Material::RenderMode::Transparent && mat.Opacity < 0.5f)
+                continue;
+
+            // If there is a procedural mesh (cloth, Spline Extrude ...) it is used as in drawing;
+            // otherwise the primitive mesh
+            const Mesh* mesh = meshRenderer.CustomMesh.get();
+            if (!mesh)
+            {
+                switch (meshRenderer.Type)
+                {
+                    case MeshType::Sphere:   mesh = sphere.get(); break;
+                    case MeshType::Plane:    mesh = plane.get(); break;
+                    case MeshType::Cylinder: mesh = cylinder.get(); break;
+                    default:                 mesh = cube.get(); break;
+                }
+            }
+            const uint32_t seen = mesh ? cascadesOf(*mesh, transform.WorldTransform) : 0u;
+            if (!seen)
+                continue;
+            // Planes and procedural surfaces (single-layer like cloth) may be single-sided; so back-face culling
+            // does not erase them from the shadow
+            const bool twoSided = meshRenderer.CustomMesh || meshRenderer.Type == MeshType::Plane;
+            const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh;
+            // An alpha-cutout texture (object UVs): holes are holes in the shadow too (a full shadow with
+            // world-aligned UVs)
+            const bool cutout = mat.Rendering == Material::RenderMode::Cutout && mat.AlbedoMap && !mat.WorldAligned && CutoutReady();
+            const uint64_t key = ((uint64_t)(uintptr_t)lod << 1) | (twoSided ? 1u : 0u);
+            for (int i = 0; i < cascades; ++i)
+            {
+                if (!(seen & (1u << i)))
                     continue;
-                // Planes and procedural surfaces (single-layer like cloth) may be single-sided; so back-face culling
-                // does not erase them from the shadow
-                const bool twoSided = meshRenderer.CustomMesh || meshRenderer.Type == MeshType::Plane;
-                const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh.get();
-                // An alpha-cutout texture (object UVs): holes are holes in the shadow too (a full shadow with
-                // world-aligned UVs)
-                if (mat.Rendering == Material::RenderMode::Cutout && mat.AlbedoMap && !mat.WorldAligned && CutoutReady())
+                CasterList& casters = m_Casters[i];
+                if (cutout)
                 {
                     casters.Cutouts.push_back({ lod, &mat, transform.WorldTransform });
                     continue;
                 }
-                const auto [it, added] = casters.Index.try_emplace(((uint64_t)(uintptr_t)lod << 1) | (twoSided ? 1u : 0u), (uint32_t)casters.Used);
-                if (added)
+                if (lastKey[i] != key)   // (objects with the same mesh often follow each other)
                 {
-                    if (casters.Used == casters.Batches.size())
-                        casters.Batches.emplace_back();
-                    CasterBatch& fresh = casters.Batches[casters.Used++];
-                    fresh.Geometry = lod;
-                    fresh.TwoSided = twoSided;
-                    fresh.Transforms.clear();
+                    const auto [it, added] = casters.Index.try_emplace(key, (uint32_t)casters.Used);
+                    if (added)
+                    {
+                        if (casters.Used == casters.Batches.size())
+                            casters.Batches.emplace_back();
+                        CasterBatch& fresh = casters.Batches[casters.Used++];
+                        fresh.Geometry = lod;
+                        fresh.TwoSided = twoSided;
+                        fresh.Transforms.clear();
+                    }
+                    lastKey[i] = key;
+                    lastBatch[i] = it->second;
                 }
-                casters.Batches[it->second].Transforms.push_back(transform.WorldTransform);
+                casters.Batches[lastBatch[i]].Transforms.push_back(transform.WorldTransform);
             }
         }
         // The matrices of every cascade's repeated meshes in one buffer, written once per frame. A scene of many small objects made one call and one
         // constant buffer write per object and cascade: most of the CPU time of the shadows on a slow laptop
         const bool batching = m_BatchedDepthShader && m_BatchedDepthShader->IsValid();
+        for (int i = 0; i < cascades; ++i)
+            for (size_t b = 0; b < m_Casters[i].Used; ++b)
+            {
+                CasterBatch& batch = m_Casters[i].Batches[b];
+                batch.Shadow = shadowMeshOf(*batch.Geometry);
+                batch.Apart = batch.Shadow && !batch.TwoSided && batch.Shadow->GetTriangleCount() >= 8192 && batch.Transforms.size() <= 32;
+            }
         if (batching)
         {
             struct Record { glm::mat4 World; glm::vec4 Unused; };   // (the layout of Renderer3D::BindInstanceAttributes)
@@ -551,6 +629,8 @@ namespace Conqueror
                 {
                     CasterBatch& batch = m_Casters[i].Batches[b];
                     batch.First = (uint32_t)s_Records.size();
+                    if (batch.Apart)
+                        continue;
                     if (batch.Transforms.size() > 1)
                         for (const glm::mat4& m : batch.Transforms)
                             s_Records.push_back({ m, glm::vec4(1.0f) });
@@ -576,24 +656,35 @@ namespace Conqueror
             // The tree wind is turned on only for tree models (so it does not carry over from the
             // last tree of the previous cascade)
             m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
-            Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
-            slice = &slices[i];
+            const glm::vec4* planes = cascadePlanes[i];
+            const ReceiverSlice* slice = &slices[i];
 
             bool batches = false;
             for (size_t b = 0; b < m_Casters[i].Used; ++b)
             {
                 const CasterBatch& batch = m_Casters[i].Batches[b];
-                if (batching && batch.Transforms.size() > 1)
+                if (batching && batch.Transforms.size() > 1 && !batch.Apart)
                 {
                     batches = true;
                     continue;
                 }
                 if (batch.TwoSided) glDisable(GL_CULL_FACE);
+                if (batch.Shadow)
+                    batch.Shadow->GetVertexArray()->Bind();
                 for (const glm::mat4& world : batch.Transforms)
                 {
                     m_DepthShader->SetMat4("u_Transform", world);
-                    RenderCommand::DrawIndexed(batch.Geometry->GetVertexArray(), batch.Geometry->GetIndexCount());
+                    if (batch.Shadow)
+                    {
+                        if (batch.TwoSided)
+                            batch.Shadow->DrawAll();
+                        else
+                            batch.Shadow->DrawFacing(world, -lightDir);
+                    }
+                    else
+                        RenderCommand::DrawIndexed(batch.Geometry->GetVertexArray(), batch.Geometry->GetIndexCount());
                     Renderer::GetStats().ShadowDrawCalls++;
+                    Renderer::GetStats().ShadowMeshDraws += batch.Shadow ? 1 : 0;
                 }
                 if (batch.TwoSided) glEnable(GL_CULL_FACE);
             }
@@ -604,14 +695,38 @@ namespace Conqueror
                 for (size_t b = 0; b < m_Casters[i].Used; ++b)
                 {
                     const CasterBatch& batch = m_Casters[i].Batches[b];
-                    if (batch.Transforms.size() < 2)
+                    if (batch.Transforms.size() < 2 || batch.Apart)
                         continue;
                     if (batch.TwoSided) glDisable(GL_CULL_FACE);
-                    Renderer3D::BindInstanceAttributes(*batch.Geometry, m_CasterBuffer, batch.First);
-                    glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)batch.Geometry->GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)batch.Transforms.size());
-                    Renderer3D::UnbindInstanceAttributes(*batch.Geometry);
+                    const VertexArray& geometry = batch.Shadow ? *batch.Shadow->GetVertexArray() : *batch.Geometry->GetVertexArray();
+                    Renderer3D::BindInstanceAttributes(geometry, m_CasterBuffer, batch.First);
+                    if (batch.Shadow)
+                    {
+                        // The groups any of them needs; most of the mesh in several draws would cost more than the whole in one
+                        ShadowMesh::Facing facing;
+                        bool all = batch.TwoSided || !batch.Shadow->HasGroups();
+                        glm::mat3 last(0.0f);
+                        int directions = 0;
+                        for (size_t t = 0; t < batch.Transforms.size() && !all; ++t)
+                        {
+                            const glm::mat3 turned(batch.Transforms[t]);
+                            if (turned == last)
+                                continue;
+                            last = turned;
+                            facing.Add(batch.Shadow->FacingLight(batch.Transforms[t], -lightDir));
+                            all = ++directions >= 5 || batch.Shadow->CountTriangles(facing) * 5 > batch.Shadow->GetTriangleCount() * 4;
+                        }
+                        if (all)
+                            batch.Shadow->DrawAll((uint32_t)batch.Transforms.size());
+                        else
+                            batch.Shadow->Draw(facing, (uint32_t)batch.Transforms.size());
+                    }
+                    else
+                        glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)batch.Geometry->GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)batch.Transforms.size());
+                    Renderer3D::UnbindInstanceAttributes(geometry);
                     if (batch.TwoSided) glEnable(GL_CULL_FACE);
                     Renderer::GetStats().ShadowDrawCalls++;
+                    Renderer::GetStats().ShadowMeshDraws += batch.Shadow ? 1 : 0;
                 }
                 m_DepthShader->Bind();
             }
@@ -635,7 +750,7 @@ namespace Conqueror
                     if (!scene->IsEntityActive(entity))
                         continue;
                     auto [transform, terrain] = terrainView.get<TransformComponent, TerrainComponent>(entity);
-                    if (!terrain.CastShadows || !terrain.RuntimeMesh || outside(*terrain.RuntimeMesh, transform.WorldTransform))
+                    if (!terrain.CastShadows || !terrain.RuntimeMesh || !(cascadesOf(*terrain.RuntimeMesh, transform.WorldTransform) & (1u << i)))
                         continue;
                     m_DepthShader->Bind();
                     m_DepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
@@ -645,16 +760,12 @@ namespace Conqueror
                 }
             }
 
-            for (auto entity : modelView)
+            for (const ModelCaster& caster : s_Models)
             {
-                if (!scene->IsEntityActive(entity))
-                    continue;
-                auto [transform, modelComponent] = modelView.get<TransformComponent, MeshRendererComponent>(entity);
-                auto& model = modelComponent.ModelData;
-                if (!model || !modelComponent.CastShadows)
-                    continue;
-
-                if (model->IsSkinned && model->SkeletonData && !model->SkinnedMeshes.empty() && m_SkinnedDepthShader && m_SkinnedDepthShader->IsValid())
+                const entt::entity entity = caster.Object;
+                const TransformComponent& transform = *caster.Transform;
+                const Model* model = caster.Geometry;
+                if (caster.Skinned)
                 {
                     Entity e{ entity, scene };
                     const std::vector<glm::mat4>* bones = nullptr;
@@ -716,25 +827,27 @@ namespace Conqueror
                     continue;
                 }
 
-                m_DepthShader->SetMat4("u_Transform", transform.WorldTransform);
-                // A Tree Creator tree in the wind: its shadow with the same sway
-                glm::vec4 treeWind(0.0f);
-                glm::vec2 treeWindParams(0.0f);
-                const bool windy = TreeCreator::WindFor(*scene, entity, treeWind, treeWindParams);
-                const glm::vec4 windUniform = windy ? glm::vec4(Renderer3D::GetWindTime(), 1.0f, treeWindParams.x, treeWindParams.y) : glm::vec4(0.0f);
-                m_DepthShader->SetFloat4("u_TreeWind", treeWind);
-                m_DepthShader->SetFloat4("u_TreeWindParams", windUniform);
-                // Virtual Geometry: the objects on the GPU-driven path are drawn in batches below
-                if (ClusterRenderer::Handles((uint32_t)entity))
-                {
-                    if (windy)
-                        m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
+                if (caster.OnGpu)
                     continue;
-                }
+                const bool windy = caster.Windy;
+                bool ready = false;
+                const auto prepare = [&]()
+                {
+                    if (ready)
+                        return;
+                    ready = true;
+                    m_DepthShader->SetMat4("u_Transform", transform.WorldTransform);
+                    if (windy)   // (turned off again after the tree)
+                    {
+                        m_DepthShader->SetFloat4("u_TreeWind", caster.Wind);
+                        m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(Renderer3D::GetWindTime(), 1.0f, caster.WindParams.x, caster.WindParams.y));
+                    }
+                };
                 // Virtual Geometry (CPU selection): cluster selection with a coarser error threshold in the
                 // shadow (relative to the main camera)
                 if (auto* vg = registry.try_get<VirtualGeometryComponent>(entity); vg && vg->Enabled && vg->Ready)
                 {
+                    prepare();
                     const RenderCamera& cam = Renderer3D::GetCamera();
                     const glm::mat4& world = transform.WorldTransform;
                     const glm::vec3 cameraLocal = glm::vec3(glm::inverse(world) * glm::vec4(cam.Position, 1.0f));
@@ -753,33 +866,42 @@ namespace Conqueror
                         Renderer::GetStats().ShadowDrawCalls++;
                     }
                     if (drawnAll)
+                    {
+                        if (windy)
+                            m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
                         continue;
+                    }
                 }
-                for (size_t mi = 0; mi < model->Meshes.size(); ++mi)
+                for (uint32_t m = caster.First; m < caster.First + caster.Count; ++m)
                 {
-                    auto& mesh = model->Meshes[mi];
-                    if (!mesh || outside(*mesh, transform.WorldTransform, windy))
+                    if (!(s_ModelMeshes[m].Cascades & (1u << i)))
                         continue;
-                    // The shadow uses the automatic LOD too (a cheap depth draw)
-                    const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh.get();
-                    const Material* mat = mi < model->Materials.size() ? model->Materials[mi].get() : nullptr;
-                    if (mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady())
+                    const Mesh* lod = s_ModelMeshes[m].Geometry;
+                    if (const Material* mat = s_ModelMeshes[m].Cutout)
                     {
                         // Leaf cards / wire mesh: clipped with the albedo alpha; with a two-sided material both faces cast
                         // shadows
                         const bool open = mat->Culling == Material::CullMode::Off;
                         if (open) glDisable(GL_CULL_FACE);
-                        DrawCutout(*lod, transform.WorldTransform, m_LightSpaceMatrices[i], *mat->AlbedoMap, mat->AlphaClip, 1.0f,
-                                   glm::vec2(1.0f), glm::vec2(0.0f), treeWind, windUniform);
+                        DrawCutout(*lod, transform.WorldTransform, m_LightSpaceMatrices[i], *mat->AlbedoMap, mat->AlphaClip, 1.0f, glm::vec2(1.0f), glm::vec2(0.0f), caster.Wind,
+                                   windy ? glm::vec4(Renderer3D::GetWindTime(), 1.0f, caster.WindParams.x, caster.WindParams.y) : glm::vec4(0.0f));
                         if (open) glEnable(GL_CULL_FACE);
                         m_DepthShader->Bind();
                         Renderer::GetStats().ShadowDrawCalls++;
                         continue;
                     }
-                    RenderCommand::DrawIndexed(lod->GetVertexArray(), lod->GetIndexCount());
+                    prepare();
+                    const ShadowMesh* shadow = windy ? nullptr : shadowMeshOf(*lod);
+                    if (shadow)
+                    {
+                        shadow->GetVertexArray()->Bind();
+                        shadow->DrawFacing(transform.WorldTransform, -lightDir);
+                    }
+                    else
+                        RenderCommand::DrawIndexed(lod->GetVertexArray(), lod->GetIndexCount());
                     Renderer::GetStats().ShadowDrawCalls++;
                 }
-                if (windy)
+                if (windy && ready)
                     m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             }
 
@@ -793,9 +915,14 @@ namespace Conqueror
                                                                                    uint32_t first, uint32_t count, bool doubleSided) {
                     m_InstancedDepthShader->SetMat4("u_Transform", world);
                     if (doubleSided) glDisable(GL_CULL_FACE);
-                    Renderer3D::BindInstanceAttributes(mesh, buffer, first);
-                    glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)mesh.GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)count);
-                    Renderer3D::UnbindInstanceAttributes(mesh);
+                    const ShadowMesh* shadow = shadowMeshOf(mesh);
+                    const VertexArray& geometry = shadow ? *shadow->GetVertexArray() : *mesh.GetVertexArray();
+                    Renderer3D::BindInstanceAttributes(geometry, buffer, first);
+                    if (shadow)
+                        shadow->DrawAll(count);   // (they stand in every direction)
+                    else
+                        glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)mesh.GetIndexCount(), GL_UNSIGNED_INT, nullptr, (GLsizei)count);
+                    Renderer3D::UnbindInstanceAttributes(geometry);
                     if (doubleSided) glEnable(GL_CULL_FACE);
                     Renderer::GetStats().ShadowDrawCalls++;
                 });
