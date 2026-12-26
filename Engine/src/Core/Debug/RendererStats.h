@@ -24,6 +24,7 @@ namespace Conqueror
         uint32_t ShadowMeshDraws = 0;     // of these: drawn from a mesh's shadow copy (ShadowMesh)
         uint32_t PlainSurfaceDraws = 0;   // objects drawn with a short surface program (Renderer3D::SurfaceShader)
         uint32_t ShadowCascades = 0;
+        uint32_t ShadowCascadesKept = 0;  // of these: not drawn again, everything in them is as in the last frame (ShadowPass)
         uint32_t TransparentDraws = 0;
         uint32_t PostProcessPasses = 0;
         uint32_t CulledObjects = 0;
@@ -60,6 +61,7 @@ namespace Conqueror
             ShadowMeshDraws = 0;
             PlainSurfaceDraws = 0;
             ShadowCascades = 0;
+            ShadowCascadesKept = 0;
             TransparentDraws = 0;
             PostProcessPasses = 0;
             CulledObjects = 0;

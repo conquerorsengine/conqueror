@@ -15,6 +15,7 @@
 #include "Scene/VirtualGeometry.h"
 #include "Renderer/Utilities/Renderer3D/ClusterRenderer.h"
 #include "Scene/MultiMesh.h"
+#include "Renderer/PostProcess.h"
 #include "Renderer/RHI/RenderCommand.h"
 #include "Renderer/TextureSlots.h"
 #include "Renderer/RHI/Texture.h"
@@ -131,6 +132,15 @@ namespace Conqueror
                 position += texelFetch(u_MorphDeltas, ivec2(t % 1024, t / 1024), 0).xyz;
             }
             gl_Position = u_LightSpaceMatrix * u_Transform * skin * vec4(position, 1.0);
+        }
+    )";
+
+    // A triangle over the whole viewport at the far end
+    static const char* s_ClearDepthVertexSrc = R"(
+        #version 450 core
+        void main()
+        {
+            gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 1.0, 1.0);
         }
     )";
 
@@ -286,6 +296,7 @@ namespace Conqueror
         m_SkinnedDepthShader = Shader::Create("ShadowDepthSkinnedShader", s_SkinnedDepthVertexSrc, s_DepthFragmentSrc);
         m_InstancedDepthShader = Shader::Create("ShadowDepthInstancedShader", s_InstancedDepthVertexSrc, s_DepthFragmentSrc);
         m_BatchedDepthShader = Shader::Create("ShadowDepthBatchedShader", s_BatchedDepthVertexSrc, s_DepthFragmentSrc);
+        m_ClearDepthShader = Shader::Create("ShadowClearDepthShader", s_ClearDepthVertexSrc, s_DepthFragmentSrc);
         m_CutoutDepthShader = Shader::Create("ShadowDepthCutoutShader", cutoutVertex, s_CutoutDepthFragmentSrc);
         m_LightSpaceMatrices.assign(kMaxCascades, glm::mat4(1.0f));
         m_CascadeSplits.assign(kMaxCascades, 0.0f);
@@ -300,6 +311,8 @@ namespace Conqueror
         m_SkinnedDepthShader.reset();
         m_InstancedDepthShader.reset();
         m_BatchedDepthShader.reset();
+        m_ClearDepthShader.reset();
+        m_DrawnCascades = 0;
         if (m_CasterBuffer)
             glDeleteBuffers(1, &m_CasterBuffer);
         m_CasterBuffer = 0;
@@ -322,7 +335,10 @@ namespace Conqueror
     {
         resolution = std::clamp(resolution, 512, 8192);
         if (!m_DirectionalShadowMap || (int)m_DirectionalShadowMap->GetWidth() != resolution)
+        {
             m_DirectionalShadowMap = ShadowMap::Create((uint32_t)resolution, (uint32_t)resolution);
+            m_DrawnCascades = 0;
+        }
     }
 
     void ShadowPass::Execute(Scene* scene, const DirectionalLightComponent& dirLight,
@@ -359,25 +375,6 @@ namespace Conqueror
         const uint32_t atlas = m_DirectionalShadowMap->GetWidth();
         const uint32_t tileW = atlas / cols;
         const uint32_t tileH = atlas / rows;
-
-        GLint prevViewport[4];
-        GLint prevFBO;
-        glGetIntegerv(GL_VIEWPORT, prevViewport);
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFBO);
-        GLboolean cullWasEnabled = glIsEnabled(GL_CULL_FACE);
-        GLint prevCullMode = GL_BACK;
-        glGetIntegerv(GL_CULL_FACE_MODE, &prevCullMode);
-
-        m_DirectionalShadowMap->Bind();
-        glViewport(0, 0, atlas, atlas);
-        glClear(GL_DEPTH_BUFFER_BIT);
-        glEnable(GL_DEPTH_TEST);
-        glDepthMask(GL_TRUE);
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_BACK);
-        // Suppress acne on slanted surfaces
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(1.5f, 2.0f);
 
         const glm::vec3 lightDir = glm::normalize(lightDirection);
         // If the light is almost vertical change the 'up' vector (so lookAt does not produce NaN)
@@ -416,9 +413,6 @@ namespace Conqueror
         // Cascade culling: each cascade draws only the shadow casters inside its own light volume (the GPU would clip them
         // anyway; here no draw call is made at all). The pose box of skinned models is expensive: computed once per frame.
         const bool cull = Renderer3D::GetFrustumCulling();
-        struct CasterBox { glm::vec3 Center{ 0.0f }, Extents{ 0.0f }; bool Valid = false; };
-        static thread_local std::unordered_map<uint32_t, CasterBox> s_SkinnedBoxes;
-        s_SkinnedBoxes.clear();
         glm::vec4 cascadePlanes[kMaxCascades][6];
         ReceiverSlice slices[kMaxCascades];
         // The cascades a mesh can be seen in, one bit each. swaying: the wind moves its vertices out of its bounds
@@ -506,6 +500,8 @@ namespace Conqueror
             const TransformComponent* Transform;
             const Model* Geometry;
             bool Skinned = false, Windy = false, OnGpu = false;
+            const std::vector<glm::mat4>* Bones = nullptr;   // skinned: its pose
+            uint32_t Cascades = 0;                            // skinned: the ones it can be seen in
             glm::vec4 Wind{ 0.0f };
             glm::vec2 WindParams{ 0.0f };
             uint32_t First = 0, Count = 0;   // its meshes in s_ModelMeshes
@@ -518,6 +514,9 @@ namespace Conqueror
         const std::shared_ptr<Mesh> cube = Renderer3D::GetCubeMesh(), sphere = Renderer3D::GetSphereMesh(), plane = Renderer3D::GetPlaneMesh(), cylinder = Renderer3D::GetCylinderMesh();
         uint64_t lastKey[kMaxCascades] = {};
         uint32_t lastBatch[kMaxCascades] = {};
+        // The cascades in which something is drawn that can change without a trace in the record below (a pose, the wind, a texture with holes)
+        const uint32_t every = (1u << cascades) - 1u;
+        uint32_t unsure = ClusterRenderer::CastsShadows() ? every : 0u;
         const auto view = registry.view<TransformComponent, MeshRendererComponent>();
         for (auto entity : view)
         {
@@ -547,6 +546,37 @@ namespace Conqueror
                         s_ModelMeshes.push_back({ lod, mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady() ? mat : nullptr, seen });
                     }
                     caster.Count = (uint32_t)s_ModelMeshes.size() - caster.First;
+                    for (uint32_t m = caster.First; m < caster.First + caster.Count; ++m)
+                        if (caster.Windy || s_ModelMeshes[m].Cutout)
+                            unsure |= s_ModelMeshes[m].Cascades;
+                    // (its clusters are chosen by the camera's distance)
+                    if (const auto* vg = registry.try_get<VirtualGeometryComponent>(entity); vg && vg->Enabled && !caster.OnGpu)
+                        unsure = every;
+                }
+                else
+                {
+                    if (const auto* lp = registry.try_get<LeaderPoseComponent>(entity); lp && !lp->BoneMatrices.empty())
+                        caster.Bones = &lp->BoneMatrices;
+                    else if (const auto* animator = registry.try_get<AnimatorComponent>(entity))
+                        caster.Bones = &animator->BoneMatricesGPU;
+                    else if (const auto* animation = registry.try_get<AnimationComponent>(entity))
+                        caster.Bones = &animation->BoneMatricesGPU;
+                    caster.Cascades = every;
+                    if (cull)
+                    {
+                        // The same palette as the upload below: the current bones or 128 identity matrices
+                        const uint32_t boneCount = model->SkeletonData->GetBoneCount();
+                        const bool posed = caster.Bones && caster.Bones->size() >= boneCount && boneCount > 0;
+                        glm::vec3 c, e, center, extents;
+                        if (Renderer3D::SkinnedModelBounds(*model, posed ? caster.Bones->data() : nullptr, posed ? boneCount : 0u, posed ? boneCount : 128u, c, e))
+                        {
+                            Renderer3D::TransformBox(transform.WorldTransform, c, e, center, extents);
+                            for (int i = 0; i < cascades; ++i)
+                                if (!Renderer3D::BoxInFrustum(cascadePlanes[i], center, extents) || slices[i].Misses(glm::mat4(1.0f), center, extents))
+                                    caster.Cascades &= ~(1u << i);
+                        }
+                    }
+                    unsure |= caster.Cascades;
                 }
                 s_Models.push_back(caster);
             }
@@ -609,11 +639,120 @@ namespace Conqueror
                 casters.Batches[lastBatch[i]].Transforms.push_back(transform.WorldTransform);
             }
         }
+        for (int i = 0; i < cascades; ++i)
+            if (!m_Casters[i].Cutouts.empty())
+                unsure |= 1u << i;
+        // Liste 1 item 14: a cascade that would come out as in the last frame is not drawn again: while the camera stands still (the editor's viewport most of the time) every
+        // cascade was drawn in every frame, a third of the frame in a scene of large meshes. Compared is everything that is drawn, not a sum of it; while the camera moves this
+        // costs one comparison of the matrix
+        uint32_t redraw = every;
+        const bool reuse = ConsoleSystem::Overrides().ShadowReuse != 0;
+        if (m_DrawnCascades != cascades || !reuse)
+            for (DrawnCascade& drawn : m_Drawn)
+                drawn = DrawnCascade{};
+        m_DrawnCascades = cascades;
+        for (int i = 0; i < cascades && reuse; ++i)
+        {
+            DrawnCascade& drawn = m_Drawn[i];
+            const bool stands = drawn.LightSpace == m_LightSpaceMatrices[i];
+            drawn.LightSpace = m_LightSpaceMatrices[i];
+            if (!stands || (unsure & (1u << i)))
+            {
+                drawn.Known = false;
+                continue;
+            }
+            static thread_local std::vector<uint8_t> s_Record;
+            s_Record.clear();
+            const auto putBytes = [](const void* data, size_t size) { s_Record.insert(s_Record.end(), (const uint8_t*)data, (const uint8_t*)data + size); };
+            const auto put = [&](uint64_t value) { putBytes(&value, sizeof(value)); };
+            put(m_Casters[i].Used);
+            for (size_t b = 0; b < m_Casters[i].Used; ++b)
+            {
+                const CasterBatch& batch = m_Casters[i].Batches[b];
+                put(batch.Geometry->GetContentId());
+                put(((uint64_t)batch.Transforms.size() << 1) | (batch.TwoSided ? 1u : 0u));
+                putBytes(batch.Transforms.data(), batch.Transforms.size() * sizeof(glm::mat4));
+            }
+            for (const ModelCaster& caster : s_Models)
+                for (uint32_t m = caster.First; m < caster.First + caster.Count; ++m)
+                    if (s_ModelMeshes[m].Cascades & (1u << i))
+                    {
+                        put(s_ModelMeshes[m].Geometry->GetContentId());
+                        putBytes(&caster.Transform->WorldTransform, sizeof(glm::mat4));
+                    }
+            const auto terrains = registry.view<TransformComponent, TerrainComponent>();
+            for (auto entity : terrains)
+            {
+                const auto [transform, terrain] = terrains.get<TransformComponent, TerrainComponent>(entity);
+                if (!terrain.CastShadows || !terrain.RuntimeMesh || !scene->IsEntityActive(entity))
+                    continue;
+                put(terrain.RuntimeMesh->GetContentId());
+                putBytes(&transform.WorldTransform, sizeof(glm::mat4));
+            }
+            MultiMesh::ForEachShadowBatch(*scene, cull ? cascadePlanes[i] : nullptr, [&](const Mesh& mesh, const glm::mat4& world, uint32_t, uint32_t first, uint32_t count,
+                                                                                         bool doubleSided, uint64_t version) {
+                put(mesh.GetContentId());
+                put(version);
+                put(((uint64_t)first << 32) | count);
+                put(doubleSided ? 1u : 0u);
+                putBytes(&world, sizeof(glm::mat4));
+            });
+            if (drawn.Known && drawn.Record == s_Record)
+                redraw &= ~(1u << i);
+            drawn.Record.swap(s_Record);
+            drawn.Known = true;
+        }
+        m_ActiveCascades = cascades;
+        if (!redraw)
+        {
+            Renderer::GetStats().ShadowCascadesKept += (uint32_t)cascades;
+            return;
+        }
+
+        GLint prevViewport[4];
+        GLint prevFBO;
+        glGetIntegerv(GL_VIEWPORT, prevViewport);
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFBO);
+        GLboolean cullWasEnabled = glIsEnabled(GL_CULL_FACE);
+        GLint prevCullMode = GL_BACK;
+        glGetIntegerv(GL_CULL_FACE_MODE, &prevCullMode);
+
+        m_DirectionalShadowMap->Bind();
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        if (redraw != every && (!m_ClearDepthShader || !m_ClearDepthShader->IsValid()))
+            redraw = every;
+        if (redraw == every)
+        {
+            glViewport(0, 0, atlas, atlas);
+            glClear(GL_DEPTH_BUFFER_BIT);
+        }
+        else
+        {
+            GLint prevDepthFunc = GL_LESS;
+            glGetIntegerv(GL_DEPTH_FUNC, &prevDepthFunc);
+            glDepthFunc(GL_ALWAYS);
+            glDisable(GL_CULL_FACE);
+            m_ClearDepthShader->Bind();
+            for (int i = 0; i < cascades; ++i)
+                if (redraw & (1u << i))
+                {
+                    glViewport((i % cols) * tileW, (i / cols) * tileH, tileW, tileH);
+                    PostProcess::DrawWithoutBuffers(3);
+                }
+            glDepthFunc((GLenum)prevDepthFunc);
+        }
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        // Suppress acne on slanted surfaces
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(1.5f, 2.0f);
+
         // The matrices of every cascade's repeated meshes in one buffer, written once per frame. A scene of many small objects made one call and one
         // constant buffer write per object and cascade: most of the CPU time of the shadows on a slow laptop
         const bool batching = m_BatchedDepthShader && m_BatchedDepthShader->IsValid();
         for (int i = 0; i < cascades; ++i)
-            for (size_t b = 0; b < m_Casters[i].Used; ++b)
+            for (size_t b = 0; b < m_Casters[i].Used && (redraw & (1u << i)); ++b)
             {
                 CasterBatch& batch = m_Casters[i].Batches[b];
                 batch.Shadow = shadowMeshOf(*batch.Geometry);
@@ -625,7 +764,7 @@ namespace Conqueror
             static thread_local std::vector<Record> s_Records;
             s_Records.clear();
             for (int i = 0; i < cascades; ++i)
-                for (size_t b = 0; b < m_Casters[i].Used; ++b)
+                for (size_t b = 0; b < m_Casters[i].Used && (redraw & (1u << i)); ++b)
                 {
                     CasterBatch& batch = m_Casters[i].Batches[b];
                     batch.First = (uint32_t)s_Records.size();
@@ -650,6 +789,11 @@ namespace Conqueror
 
         for (int i = 0; i < cascades; ++i)
         {
+            if (!(redraw & (1u << i)))
+            {
+                Renderer::GetStats().ShadowCascadesKept++;
+                continue;
+            }
             glViewport((i % cols) * tileW, (i / cols) * tileH, tileW, tileH);
             m_DepthShader->Bind();
             m_DepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
@@ -657,7 +801,6 @@ namespace Conqueror
             // last tree of the previous cascade)
             m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             const glm::vec4* planes = cascadePlanes[i];
-            const ReceiverSlice* slice = &slices[i];
 
             bool batches = false;
             for (size_t b = 0; b < m_Casters[i].Used; ++b)
@@ -767,38 +910,10 @@ namespace Conqueror
                 const Model* model = caster.Geometry;
                 if (caster.Skinned)
                 {
-                    Entity e{ entity, scene };
-                    const std::vector<glm::mat4>* bones = nullptr;
-                    if (const auto* lp = registry.try_get<LeaderPoseComponent>(entity); lp && !lp->BoneMatrices.empty())
-                        bones = &lp->BoneMatrices;
-                    else if (e.HasComponent<AnimatorComponent>())
-                        bones = &e.GetComponent<AnimatorComponent>().BoneMatricesGPU;
-                    else if (e.HasComponent<AnimationComponent>())
-                        bones = &e.GetComponent<AnimationComponent>().BoneMatricesGPU;
+                    if (!(caster.Cascades & (1u << i)))
+                        continue;
+                    const std::vector<glm::mat4>* bones = caster.Bones;
                     const uint32_t boneCount = model->SkeletonData->GetBoneCount();
-
-                    if (cull)
-                    {
-                        auto it = s_SkinnedBoxes.find((uint32_t)entity);
-                        if (it == s_SkinnedBoxes.end())
-                        {
-                            // The same palette as the upload below: the current bones or 128 identity
-                            // matrices
-                            const bool posed = bones && bones->size() >= boneCount && boneCount > 0;
-                            CasterBox box;
-                            glm::vec3 c, ext;
-                            if (Renderer3D::SkinnedModelBounds(*model, posed ? bones->data() : nullptr, posed ? boneCount : 0u,
-                                                               posed ? boneCount : 128u, c, ext))
-                            {
-                                Renderer3D::TransformBox(transform.WorldTransform, c, ext, box.Center, box.Extents);
-                                box.Valid = true;
-                            }
-                            it = s_SkinnedBoxes.emplace((uint32_t)entity, box).first;
-                        }
-                        if (it->second.Valid && (!Renderer3D::BoxInFrustum(planes, it->second.Center, it->second.Extents)
-                                                 || slice->Misses(glm::mat4(1.0f), it->second.Center, it->second.Extents)))
-                            continue;
-                    }
 
                     m_SkinnedDepthShader->Bind();
                     m_SkinnedDepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
@@ -912,7 +1027,7 @@ namespace Conqueror
                 m_InstancedDepthShader->SetMat4("u_LightSpaceMatrix", m_LightSpaceMatrices[i]);
                 // The instance clusters are culled with the cascade's light volume too
                 MultiMesh::ForEachShadowBatch(*scene, cull ? planes : nullptr, [&](const Mesh& mesh, const glm::mat4& world, uint32_t buffer,
-                                                                                   uint32_t first, uint32_t count, bool doubleSided) {
+                                                                                   uint32_t first, uint32_t count, bool doubleSided, uint64_t) {
                     m_InstancedDepthShader->SetMat4("u_Transform", world);
                     if (doubleSided) glDisable(GL_CULL_FACE);
                     const ShadowMesh* shadow = shadowMeshOf(mesh);
@@ -941,8 +1056,6 @@ namespace Conqueror
                 });
             }
         }
-
-        m_ActiveCascades = cascades;
 
         glDisable(GL_POLYGON_OFFSET_FILL);
         if (!cullWasEnabled)

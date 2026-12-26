@@ -1,0 +1,160 @@
+# template: vehicle
+# Liste 1 item 14: a cascade of the sun's shadow map in which nothing changed since the last frame is not drawn again (ShadowPass, r.ShadowReuse). After every change that can reach the
+# map the picture must be the one a full drawing gives (b: with the reuse, a: r.ShadowReuse 0 in the same state): an object moved, turned, stretched, a new one, one deleted, the sun
+# turned, the camera moved, another resolution, fewer and more cascades. render_stats: every cascade is left out while nothing changes, and none right after the sun turned
+# check: python3 -I {dir}/checks/same_picture.py {work} run=1 rect=440,230,1520,770 a0=b0 a1=b1 a2=b2 a3=b3 a4=b4 a5=b5 a6=b6 a7=b7 a8=b8 a9=b9 b0!=b1 b1!=b2 b2!=b3 b3!=b4 b4!=b5 b5!=b6
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.SSGI 0
+cvar r.Upscaler 0
+entity duplicate Body "Body Copy"
+entity move "Body Copy" -2.6 0 0
+camera 11 22 35 0.8 0.6 84
+wait 200
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 5
+render_stats shadow_reused 0 0
+cvar r.ShadowReuse 1
+wait 5
+# an object moved
+entity move "Body Copy" -2.2 0.3 1.5
+wait 1
+wait 8
+screenshot_frames {work}/b0 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a0 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# turned
+entity rotate "Body Copy" 0 70 0
+wait 1
+wait 8
+screenshot_frames {work}/b1 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a1 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# stretched
+entity scale "Body Copy" 0.6 1.5 1
+wait 1
+wait 8
+screenshot_frames {work}/b2 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a2 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# a new one
+entity duplicate "Body Copy" "Body Third"
+entity move "Body Third" 3 0 3
+wait 1
+wait 8
+screenshot_frames {work}/b3 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a3 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# deleted
+entity delete "Body Copy"
+wait 1
+wait 8
+screenshot_frames {work}/b4 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a4 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# the sun turned
+entity rotate "Directional Light" -30 60 0
+wait 1
+render_stats shadow_reused 0 0
+wait 8
+screenshot_frames {work}/b5 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a5 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# the camera moved
+camera 9 18 28 0.5 0.6 84
+wait 1
+wait 8
+screenshot_frames {work}/b6 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a6 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# another resolution
+cvar r.Shadows.Resolution 2048
+wait 1
+wait 8
+screenshot_frames {work}/b7 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a7 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# fewer cascades
+cvar r.Shadows.Cascades 2
+wait 1
+wait 8
+screenshot_frames {work}/b8 1
+wait 3
+render_stats shadow_reused 2
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a8 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+# all cascades again
+cvar r.Shadows.Cascades 4
+cvar r.Shadows.Resolution 4096
+wait 1
+wait 8
+screenshot_frames {work}/b9 1
+wait 3
+render_stats shadow_reused 4
+cvar r.ShadowReuse 0
+wait 3
+screenshot_frames {work}/a9 1
+wait 3
+cvar r.ShadowReuse 1
+wait 5
+quit

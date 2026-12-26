@@ -2,6 +2,8 @@
 # Objects with the same mesh go into the shadow map in one instanced call per cascade: the FPS template's cubes made one draw call and one constant
 # buffer write per object and cascade (254 shadow draws a frame; most of the CPU time of the shadows on a slow laptop), now 36
 timeout 200
+# (counted in a frame that draws the map: nothing moves here)
+cvar r.ShadowReuse 0
 wait 90
 render_stats shadow_max 60
 quit

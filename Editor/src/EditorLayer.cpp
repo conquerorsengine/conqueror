@@ -11678,8 +11678,9 @@ namespace Conqueror::Editor
         Automation::RegisterCommand("render_stats", [](const Args& a, std::string& err) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
-            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u shadowMeshes=%u",
-                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws, rs.ShadowMeshDraws);
+            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u shadowMeshes=%u shadowCascades=%u reused=%u",
+                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws, rs.ShadowMeshDraws, rs.ShadowCascades,
+                          rs.ShadowCascadesKept);
             Automation::Report(buf);
             // uniforms (with r.UniformCache 2): values were left out, and the driver held each of them
             if (a.size() > 1 && a[1] == "uniforms")
@@ -11701,6 +11702,12 @@ namespace Conqueror::Editor
             if (a.size() > 2 && a[1] == "plain" && (rs.PlainSurfaceDraws > 0) != (a[2] == "1"))
             {
                 err = std::to_string(rs.PlainSurfaceDraws) + " objects were drawn with a short surface program (" + (a[2] == "1" ? "some" : "none") + " expected)";
+                return false;
+            }
+            // shadow_reused <least> [<most>]: how many cascades of the sun's shadow map were not drawn again in the last frame
+            if (a.size() > 2 && a[1] == "shadow_reused" && (rs.ShadowCascadesKept < (uint32_t)std::stoul(a[2]) || (a.size() > 3 && rs.ShadowCascadesKept > (uint32_t)std::stoul(a[3]))))
+            {
+                err = std::to_string(rs.ShadowCascadesKept) + " of " + std::to_string(rs.ShadowCascades) + " shadow cascades were reused (" + a[2] + (a.size() > 3 ? " to " + a[3] : " or more") + " expected)";
                 return false;
             }
             if (a.size() > 2 && a[1] == "shadow_max" && (rs.ShadowDrawCalls == 0 || rs.ShadowDrawCalls > (uint32_t)std::stoul(a[2])))

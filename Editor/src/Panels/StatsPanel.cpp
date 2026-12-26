@@ -163,6 +163,8 @@ namespace Conqueror::Editor
             row("Meshes", "%u", m_Stats.MeshCount);
             row("Culled (off screen)", "%u", m_Stats.CulledObjects);
             row("Shadow Draws", "%u", m_Stats.ShadowDrawCalls);
+            if (m_Stats.ShadowCascadesKept)
+                row("Shadow Cascades Reused", "%s", (std::to_string(m_Stats.ShadowCascadesKept) + " / " + std::to_string(m_Stats.ShadowCascades)).c_str());
             row("Lights", "%u", m_Stats.LightCount);
             section("2D");
             row("Quads", "%u", m_Stats.QuadCount);

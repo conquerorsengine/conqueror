@@ -97,7 +97,7 @@ paths in the Game view while playing.
 |------|-------|
 | Resolution | An upscaler with a temporal anti-aliasing method ([Anti-Aliasing & Upscaling](11-AntiAliasing.md)) |
 | Screen-space GI, AO and reflections | The Lighting window's Post FX tab |
-| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab). Objects that share a mesh are drawn into each cascade in one call, so many copies of one mesh cost far fewer calls than many different meshes. A mesh of 200 triangles or more casts its shadow from a smaller copy that holds the positions only (about a quarter of the mesh's own graphics memory), without the triangles turned away from the sun; `r.ShadowMeshes 0` draws the meshes themselves to compare, the shadow is the same |
+| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab). Objects that share a mesh are drawn into each cascade in one call, so many copies of one mesh cost far fewer calls than many different meshes. A mesh of 200 triangles or more casts its shadow from a smaller copy that holds the positions only (about a quarter of the mesh's own graphics memory), without the triangles turned away from the sun; `r.ShadowMeshes 0` draws the meshes themselves to compare, the shadow is the same. A cascade in which nothing changed since the last frame (the light, the camera's place, every object in it) is not drawn again: a still view of a still scene costs no shadow drawing. Animated characters, wind, cutout materials and virtual geometry are drawn in every frame. **Stats** shows how many cascades were reused; `r.ShadowReuse 0` draws all of them |
 
 ## Related
 

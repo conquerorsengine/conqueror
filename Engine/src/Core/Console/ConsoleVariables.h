@@ -56,6 +56,7 @@ namespace Conqueror
         int PlainSurfaces = -1;   // 0: every surface is drawn with the whole surface program (Renderer3D::SurfaceShader)
         int TAAMoveRegions = -1;   // 0: TAA runs its whole program over the whole image while the camera moves, 2: a check of the short one (magenta: not the same)
         int ShadowMeshes = -1; // 0: the sun's shadow map draws the meshes themselves
+        int ShadowReuse = -1;  // 0: every cascade of the sun's shadow map is drawn in every frame
         int ParallelAnimation = -1; // 0: the characters' poses are worked out one after the other
         int TAAQuiet = -1;     // 0: every frame runs the full TAA program, with the paths of all events
         int TAARegions = -1;   // 0: TAA runs its whole program over the whole image (1: only in the regions a moving object reaches)

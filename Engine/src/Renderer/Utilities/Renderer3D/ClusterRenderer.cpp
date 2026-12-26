@@ -728,6 +728,14 @@ void main()
             }
         }
 
+        bool CastsShadows()
+        {
+            for (const Batch& b : S().Batches)
+                if (b.CastShadows)
+                    return true;
+            return false;
+        }
+
         void DrawShadows(const glm::vec4* planes, const std::function<void()>& bindDepthShader)
         {
             State& s = S();

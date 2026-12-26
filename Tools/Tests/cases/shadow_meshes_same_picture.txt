@@ -15,6 +15,7 @@ cvar r.TemporalStability 0
 cvar r.AntiAliasing 0
 cvar r.SSGI 0
 cvar r.Upscaler 0
+cvar r.ShadowReuse 0
 entity duplicate Body "Body Mirrored"
 entity move "Body Mirrored" -2.6 0 0
 entity scale "Body Mirrored" -1 1 1

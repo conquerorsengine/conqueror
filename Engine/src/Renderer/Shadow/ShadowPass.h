@@ -100,6 +100,17 @@ namespace Conqueror
             void Clear() { Used = 0; Index.clear(); Cutouts.clear(); }
         };
         CasterList m_Casters[kMaxCascades];
+        // What a cascade's part of the map holds: its matrix and, if nothing in it can change unseen, everything drawn there (the meshes by the number of their content, the
+        // world matrices). The same again in the next frame would draw the same depths
+        struct DrawnCascade
+        {
+            glm::mat4 LightSpace{ 0.0f };
+            std::vector<uint8_t> Record;
+            bool Known = false;   // Record is what the map holds
+        };
+        DrawnCascade m_Drawn[kMaxCascades];
+        int m_DrawnCascades = 0;   // the map's division (0: nothing drawn yet)
+        std::shared_ptr<Shader> m_ClearDepthShader;   // one cascade's part of the map back to "nothing" (Direct3D 11 clears only a whole depth texture)
         std::shared_ptr<Shader> m_BatchedDepthShader;
         uint32_t m_CasterBuffer = 0;
         size_t m_CasterCapacity = 0;   // in instances
