@@ -1,0 +1,26 @@
+# template: basic3d
+# requires: CQ_TEST_METAL
+# env: CQ_RENDERER=metal CQ_METAL_STOP=400
+# Metal: 40 seconds of work, twice (CQ_METAL_STOP), the system stops it. After the second stopped command buffer Metal ignores everything the command queue still sends:
+# until 0.59.15 the picture stayed black or frozen for good (Liste 6 item 8: the AR template in the iOS Simulator on a busy Mac). A new queue is accepted and
+# the picture is the same as before
+timeout 600
+wait 60
+create_primitive Cube Box 0 1 0
+focus Viewport
+camera 6 30 20 0 1 0
+wait 150
+viewport_dump {work}/stop_before 1
+wait 400
+log_expect "New command queue after the stopped frames"
+create_primitive Sphere Ball 0 3 0
+wait 60
+viewport_dump {work}/stop_ball 1
+wait 5
+undo
+wait 120
+viewport_dump {work}/stop_after 1
+wait 5
+image_diff {work}/stop_before/frame_000000.png {work}/stop_ball/frame_000000.png 0.3 0.2 0.7 0.8 min% 1 diff 12
+image_diff {work}/stop_before/frame_000000.png {work}/stop_after/frame_000000.png 0 0 1 1 max% 0.5 diff 12
+quit

@@ -137,13 +137,15 @@ namespace Conqueror::MtlGL
                     return nil;
                 // The layer's open encoder is closed (a single encoder at a time), the build in its own
                 // encoder
-                Core::Get().EndEncoding();
-                id<MTLAccelerationStructureCommandEncoder> enc = [Core::Get().CommandBuffer() accelerationStructureCommandEncoder];
-                if (!enc)
-                    return nil;
-                [enc buildAccelerationStructure:as descriptor:desc scratchBuffer:scratch scratchBufferOffset:0];
-                [enc endEncoding];
-                return as;
+                __block bool built = false;
+                Core::Get().Once(^{
+                    Core::Get().EndEncoding();
+                    id<MTLAccelerationStructureCommandEncoder> enc = [Core::Get().CommandBuffer() accelerationStructureCommandEncoder];
+                    [enc buildAccelerationStructure:as descriptor:desc scratchBuffer:scratch scratchBufferOffset:0];
+                    [enc endEncoding];
+                    built = enc != nil;
+                });
+                return built ? as : nil;
             }
 
             std::unordered_map<uint32_t, id<MTLAccelerationStructure>> m_Blas;

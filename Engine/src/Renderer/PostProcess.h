@@ -576,6 +576,7 @@ namespace Conqueror
         RenderTarget m_Velocity;                      // object motion vectors (RGBA16F: xy uv velocity, z 1 exact / 0.5 approximate)
         uint32_t m_VelocityFramebuffer = 0;           // colour: m_Velocity, depth: the scene depth (read-only)
         bool m_HistoryValid = false;
+        uint32_t m_LostFrames = 0;   // LostFrames::Count() at the last drawing
         // 386: the view was only resized (e.g. Maximize On Play): native TAA's history is not dropped, on the first frame it is read from
         // the texture at its old size (by UV); no warm-up draw is needed
         bool m_TAACarryPending = false;
