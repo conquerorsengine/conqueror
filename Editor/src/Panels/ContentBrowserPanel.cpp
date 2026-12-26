@@ -550,9 +550,14 @@ namespace Conqueror::Editor
         return thumb.Failed ? nullptr : thumb.Texture;
     }
 
+    std::string ContentBrowserPanel::ThumbnailKey(const std::filesystem::path& file)
+    {
+        return std::filesystem::path(file).make_preferred().string();
+    }
+
     bool ContentBrowserPanel::ThumbnailTopColor(const std::filesystem::path& file, float rgb[3]) const
     {
-        auto it = m_Thumbnails.find(file.string());
+        auto it = m_Thumbnails.find(ThumbnailKey(file));
         if (it == m_Thumbnails.end() || it->second.Failed || !it->second.Texture)
             return false;
         const auto& tex = it->second.Texture;

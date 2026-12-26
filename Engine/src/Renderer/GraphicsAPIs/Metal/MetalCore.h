@@ -66,6 +66,8 @@ namespace Conqueror::MTL
         // Diagnostics (CQ_METAL_TIMES=1, always on after a GPU error): the shaders used in a command buffer, so that a failed one can be named
         bool NotesPrograms() const { return m_NotePrograms; }
         void NoteProgram(const std::string& label);
+        // CQ_METAL_SKIP=Particle,Ribbon: the draws and dispatches of these shaders are left out (to find the one that breaks a frame)
+        bool Skips(const std::string& label) const;
 
         // Submit the commands and wait for the GPU (read-back)
         void Flush();
@@ -112,6 +114,8 @@ namespace Conqueror::MTL
         bool m_Times = false;
         bool m_NotePrograms = false;
         std::vector<std::string> m_Programs;             // of the current command buffer
+        std::vector<std::string> m_Skipped;              // CQ_METAL_SKIP
+        std::vector<std::string> m_EncoderPrograms;      // of the open encoder (its label, NoteProgram)
         std::string m_DeviceName;
         uint64_t m_VideoMemory = 0;
     };

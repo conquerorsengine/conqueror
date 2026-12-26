@@ -10,6 +10,7 @@
 #include <algorithm>
 #include "Core/Project/Project.h"
 #include "Core/Utils/Platform.h"
+#include "Core/Utils/Threads.h"
 #include "Core/Project/ProjectSerializer.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -674,7 +675,7 @@ namespace Conqueror::Runtime
         CQ_CORE_INFO("[GamePackage] Opening {0}", m_PackagePath.string());
         // The manifest, compatibility (engine version, features) and the first-start extraction into the cache run in the background: no window freeze for a big game
         const std::string file = m_PackagePath.string();
-        m_UnpackThread = std::thread([this, file]() {
+        auto unpack = [this, file]() {
             GamePackage::Manifest manifest;
             std::filesystem::path dir;
             std::string error;
@@ -687,7 +688,11 @@ namespace Conqueror::Runtime
             m_UnpackError = error;
             m_UnpackOk = ok;
             m_UnpackDone = true;   // the main thread reads the fields after it sees this (through join)
-        });
+        };
+        if constexpr (Threads::Available)
+            m_UnpackThread = std::thread(unpack);
+        else
+            unpack();   // Web (Threads off): starting a thread throws
     }
 
     void RuntimeLayer::FinishOpenPackage()

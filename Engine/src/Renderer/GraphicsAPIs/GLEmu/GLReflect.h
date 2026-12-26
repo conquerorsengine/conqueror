@@ -125,4 +125,33 @@ namespace Conqueror::GLEmu
         (void)s_Init;
         return kind == 1 ? s_Trilinear : s_Linear;
     }
+
+    // ── A draw that reads the depth it is tested against (soft particles, trails, water) ──
+    // The shader samples the depth texture of the bound framebuffer while the draw only tests it. OpenGL and Vulkan allow this when the draw
+    // writes no depth; the other APIs need the depth bound read only (Direct3D, WebGPU) or a copy of it (Metal). Without that the shader read an
+    // empty texture and the particles were invisible
+    template <typename StateT>
+    bool WritesDepthStencil(const StateT& s)
+    {
+        return (s.DepthTest && s.DepthMask) || (s.StencilTest && (s.StencilWriteMask & 0xFF));
+    }
+
+    template <typename StateT, typename ProgramT>
+    bool Samples2D(const StateT& s, const ProgramT& p, uint32_t texture)
+    {
+        if (!texture)
+            return false;
+        for (const auto& b : p.Samplers)
+        {
+            if (b.Target != GL_TEXTURE_2D)
+                continue;
+            for (uint32_t e = 0; e < (uint32_t)b.Count; ++e)
+            {
+                const int unit = e < b.Units.size() ? b.Units[e] : 0;
+                if (s.Tex2D[(size_t)(unit < 0 ? 0 : unit > 63 ? 63 : unit)] == texture)
+                    return true;
+            }
+        }
+        return false;
+    }
 }

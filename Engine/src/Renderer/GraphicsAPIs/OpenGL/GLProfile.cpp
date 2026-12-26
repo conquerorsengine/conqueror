@@ -1,6 +1,7 @@
 #include "GLProfile.h"
 #include "GLMissingStubs.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/RendererAPI.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -434,6 +435,13 @@ namespace Conqueror::GLProfile
         {
             BufferScope scope(buffer);
             glad_glBufferData(GL_COPY_WRITE_BUFFER, size, data, usage);
+        }
+
+        // Immutable storage (GL 4.4): an ordinary buffer. Without this the call was ignored and the buffer stayed empty (the water's mesh was not drawn on
+        // the web, OpenGL ES and OpenGL 3.3 / 4.1)
+        void APIENTRY S_NamedBufferStorage(GLuint buffer, GLsizeiptr size, const void* data, GLbitfield flags)
+        {
+            S_NamedBufferData(buffer, size, data, flags & GL_DYNAMIC_STORAGE_BIT ? GL_DYNAMIC_DRAW : GL_STATIC_DRAW);
         }
 
         void APIENTRY S_NamedBufferSubData(GLuint buffer, GLintptr offset, GLsizeiptr size, const void* data)
@@ -1852,6 +1860,7 @@ namespace Conqueror::GLProfile
             glad_glGetTextureLevelParameteriv = &S_GetTextureLevelParameteriv;
             glad_glCreateBuffers = &S_CreateBuffers;
             glad_glNamedBufferData = &S_NamedBufferData;
+            glad_glNamedBufferStorage = &S_NamedBufferStorage;
             glad_glNamedBufferSubData = &S_NamedBufferSubData;
             glad_glCreateVertexArrays = &S_CreateVertexArrays;
             glad_glVertexArrayVertexBuffer = &S_VertexArrayVertexBuffer;
@@ -1930,7 +1939,11 @@ namespace Conqueror::GLProfile
 
     const Info& Current() { return s_Info; }
 
-    bool RawComputeShaders() { return !s_Info.ES && s_Info.Major * 10 + s_Info.Minor >= 43; }
+    bool RawComputeShaders()
+    {
+        // The WebGPU layer reports desktop GL 4.6 but translates no compute shaders yet
+        return !s_Info.ES && s_Info.Major * 10 + s_Info.Minor >= 43 && RendererAPI::GetBackend() != RendererAPI::Backend::WebGPU;
+    }
 
     const char* ImGuiGLSLVersion()
     {

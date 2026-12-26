@@ -19,6 +19,7 @@
 #include <atomic>
 #include <cstdlib>
 #include <mach/mach_time.h>
+#include <sstream>
 
 namespace Conqueror::MTL
 {
@@ -42,6 +43,25 @@ namespace Conqueror::MTL
             for (const std::string& n : names)
                 s += (s.empty() ? "" : ", ") + n;
             return s.empty() ? "not noted" : s;
+        }
+
+        // Which encoders of a stopped command buffer had not finished
+        void LogEncoderStates(NSError* error)
+        {
+            if (@available(macOS 11.0, iOS 14.0, tvOS 14.0, *))
+            {
+                NSArray<id<MTLCommandBufferEncoderInfo>>* infos = error.userInfo[MTLCommandBufferEncoderInfoErrorKey];
+                int index = 0;
+                for (id<MTLCommandBufferEncoderInfo> info in infos)
+                {
+                    const MTLCommandEncoderErrorState state = [info errorState];
+                    if (state != MTLCommandEncoderErrorStateCompleted)
+                        CQ_CORE_ERROR("[Metal]   encoder {0} {1}: {2}", index, [info label] ? [[info label] UTF8String] : "(no label)",
+                                      state == MTLCommandEncoderErrorStateFaulted ? "FAULTED" : state == MTLCommandEncoderErrorStateAffected ? "affected" :
+                                      state == MTLCommandEncoderErrorStatePending ? "not started" : "state unknown");
+                    ++index;
+                }
+            }
         }
     }
 
@@ -126,6 +146,16 @@ namespace Conqueror::MTL
         m_Times = EnvInt("CQ_METAL_TIMES") > 0;
         m_Split = (uint32_t)std::max(EnvInt("CQ_METAL_SPLIT"), 0);
         m_NotePrograms = m_Times;
+        if (const char* skip = std::getenv("CQ_METAL_SKIP"))
+        {
+            std::stringstream names(skip);
+            for (std::string name; std::getline(names, name, ',');)
+                if (!name.empty())
+                    m_Skipped.push_back(name);
+        }
+        if (m_Times || m_Split || !m_Skipped.empty())
+            CQ_CORE_INFO("[Metal] Diagnostics: GPU times {0}, encoders per command buffer {1}, skipped shaders: {2}", m_Times ? "on" : "off",
+                         m_Split ? std::to_string(m_Split) : "all", Join(m_Skipped));
         m_Inflight = dispatch_semaphore_create(kFrames);
         for (Frame& f : m_Frames)
             if (!NewChunk(f, kChunkSize))
@@ -197,6 +227,14 @@ namespace Conqueror::MTL
 
     id<MTLCommandBuffer> Core::CommandBuffer()
     {
+        if (!m_Command && m_NotePrograms)
+            if (@available(macOS 11.0, iOS 14.0, tvOS 14.0, *))
+            {
+                // Metal then tells for every encoder of a stopped command buffer whether it had finished, was running or had not started
+                MTLCommandBufferDescriptor* d = [MTLCommandBufferDescriptor new];
+                d.errorOptions = MTLCommandBufferErrorOptionEncoderExecutionStatus;
+                m_Command = [m_Queue commandBufferWithDescriptor:d];
+            }
         if (!m_Command)
             m_Command = [m_Queue commandBuffer];
         return m_Command;
@@ -207,6 +245,17 @@ namespace Conqueror::MTL
         const std::string& name = label.empty() ? std::string("(unnamed)") : label;
         if (std::find(m_Programs.begin(), m_Programs.end(), name) == m_Programs.end())
             m_Programs.push_back(name);
+        // The encoder's label (Xcode's frame capture, the encoder states of a stopped command buffer): its shaders
+        id<MTLCommandEncoder> encoder = m_Render ? (id<MTLCommandEncoder>)m_Render : (id<MTLCommandEncoder>)m_Compute;
+        if (!encoder || std::find(m_EncoderPrograms.begin(), m_EncoderPrograms.end(), name) != m_EncoderPrograms.end())
+            return;
+        m_EncoderPrograms.push_back(name);
+        encoder.label = [NSString stringWithUTF8String:Join(m_EncoderPrograms).c_str()];
+    }
+
+    bool Core::Skips(const std::string& label) const
+    {
+        return !m_Skipped.empty() && std::find(m_Skipped.begin(), m_Skipped.end(), label) != m_Skipped.end();
     }
 
     // The error of a command buffer the GPU stopped (time limit, page fault ...) was written only to the system log, the game kept a black or
@@ -229,6 +278,7 @@ namespace Conqueror::MTL
                     NSError* e = [finished error];
                     CQ_CORE_ERROR("[Metal] The GPU stopped a command buffer of frame {0} after {1:.0f} ms ({2} encoders): {3} (code {4}). Shaders: {5}", frame, ms, encoders,
                                   e ? [[e localizedDescription] UTF8String] : "unknown error", e ? (int)[e code] : 0, Join(programs));
+                    LogEncoderStates(e);
                 }
             }
             else if (times)
@@ -252,6 +302,7 @@ namespace Conqueror::MTL
 
     void Core::EndEncoding()
     {
+        m_EncoderPrograms.clear();
         if (m_Render)
         {
             [m_Render endEncoding];

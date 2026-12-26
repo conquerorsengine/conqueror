@@ -1,4 +1,5 @@
 #include "RibbonRenderer.h"
+#include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PassSplit.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/Renderer.h"
@@ -144,6 +145,7 @@ namespace Conqueror
         glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)bytes, st->Vertices.data());
 
         st->RibbonShader->Bind();
+        DrawBufferGuard colourOnly(0x1);   // the ribbon shader writes the colour only
         bool hasTex = params.Texture && params.Texture->GetRendererID();
         st->RibbonShader->SetInt("u_HasTexture", hasTex ? 1 : 0);
         st->RibbonShader->SetInt("u_Additive", params.Additive ? 1 : 0);

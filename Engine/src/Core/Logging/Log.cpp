@@ -312,7 +312,15 @@ namespace Conqueror
         // from outside (the release check, a user's report) ends in the middle of a line. Warnings and errors go to the file at once, everything else within a second
         s_CoreLogger->flush_on(spdlog::level::warn);
         s_ClientLogger->flush_on(spdlog::level::warn);
-        spdlog::flush_every(std::chrono::seconds(1));
+        if constexpr (Threads::Available)
+            spdlog::flush_every(std::chrono::seconds(1));   // a thread of its own
+        else
+        {
+            // Web (Threads off): starting a thread throws, the player ended before its first line (0.59.4 - 0.59.15). The file is in the browser's
+            // memory, writing every line at once costs nothing there
+            s_CoreLogger->flush_on(spdlog::level::trace);
+            s_ClientLogger->flush_on(spdlog::level::trace);
+        }
 
         SetGlobalLevel(LogLevel::Trace);
         SetCurrentThreadName("MainThread");

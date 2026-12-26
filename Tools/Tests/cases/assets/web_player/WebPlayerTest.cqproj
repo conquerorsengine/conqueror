@@ -1,0 +1,158 @@
+FormatVersion: 1
+Project:
+  Name: WebPlayerTest
+  Organization: ""
+  Version: 1.0.0
+  EditorVersion: 0.59.15
+  TargetPlatform: ""
+  StartScene: Assets/Scenes/Main.cqscene
+  AssetDirectory: Assets
+  ScriptModulePath: ""
+Player:
+  Width: 1280
+  Height: 720
+  FullscreenMode: 0
+  Resizable: true
+  VSync: true
+  RunInBackground: true
+  Icon: ""
+  GraphicsAPI: Auto
+  Splash:
+    Show: true
+    Logo: ""
+    Logos:
+      []
+    ShowEngineLogo: true
+    DrawMode: 0
+    Animation: 0
+    LogoScale: 1
+    BackgroundImage: ""
+    Duration: 2
+    Background: [0.067, 0.071, 0.086]
+  macOS:
+    BundleIdentifier: ""
+    BuildNumber: 1
+    MinimumVersion: 11.0
+    Category: public.app-category.games
+    CameraUsage: ""
+    MicrophoneUsage: ""
+  Linux:
+    DisplayServer: 0
+  BSD:
+    DisplayServer: 0
+  Android:
+    PackageName: ""
+    VersionCode: 1
+    Orientation: 0
+    ARM64: true
+    X86_64: true
+    Keystore: ""
+    KeyAlias: ""
+    AppBundle: false
+  iOS:
+    BundleIdentifier: ""
+    BuildNumber: 1
+    TargetDevice: 0
+    MinimumVersion: 15.0
+    Orientation: 0
+    TeamID: ""
+    CameraUsage: ""
+    RequiresARKit: false
+    StatusBarHidden: true
+  Web:
+    GraphicsAPI: 0
+    Template: 0
+    Compression: 2
+    MemoryMB: 256
+    Threads: false
+    DataCaching: true
+  QNX:
+    SDP: 1
+    Architecture: 0
+    FillDisplay: true
+    ScreenAppID: conqueror
+Build:
+  OutputDirectory: ""
+  DevelopmentBuild: false
+  Scenes:
+    []
+Physics:
+  Backend: Jolt
+  Gravity: [0, -9.81, 0]
+  Gravity2D: [0, -9.81]
+  FixedTimestep: 0.016666668
+  MaxSubSteps: 8
+  CollisionSteps: 1
+  VelocityIterations: 10
+  PositionIterations: 2
+  Interpolation: true
+  DefaultFriction: 0.6
+  DefaultRestitution: 0
+  SleepThreshold: 0.05
+  QueriesHitTriggers: true
+  AutoSyncTransforms: true
+  CollisionMatrix: [4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295]
+  MuJoCoLibraryPath: ""
+  MuJoCoIntegrator: 3
+  MuJoCoIterations: 50
+  MuJoCoTimestepScale: 1
+Audio:
+  GlobalVolume: 1
+  DopplerFactor: 1
+  RolloffScale: 1
+  DisableAudio: false
+Quality:
+  Level: 2
+  TargetFrameRate: 0
+  Custom:
+    ShadowResolution: 1024
+    ShadowCascades: 4
+    ShadowDistance: 100
+    EnableSSAO: true
+    EnableBloom: true
+    AntiAliasing: 4
+    LODBias: 1
+    TextureQuality: 2
+    AnisotropicFiltering: 16
+    MaxParticles: 10000
+  TextureStreaming:
+    Enabled: false
+    AddAllCameras: true
+    MemoryBudgetMB: 512
+    RenderersPerFrame: 512
+    MaxLevelReduction: 2
+    MaxIORequests: 1024
+Graphics:
+  DefaultTonemapper: 1
+  DefaultSky: 0
+  PreloadedShaders:
+    []
+Navigation:
+  Areas:
+    - {Index: 0, Name: Walkable, Cost: 1}
+    - {Index: 1, Name: Not Walkable, Cost: 1}
+    - {Index: 2, Name: Jump, Cost: 2}
+Editor:
+  DefaultBehaviorMode: 0
+  NewSceneWithCameraAndLight: true
+  AutoSaveMinutes: 0
+  ExternalScriptEditor: ""
+ScriptExecutionOrder:
+  []
+Tags: []
+ScriptDefines: []
+Localization:
+  Translations: []
+  Locale: ""
+  Fallback: en
+  TestLocale: ""
+  Pseudolocalization:
+    Enabled: false
+    Accents: true
+    DoubleVowels: false
+    FakeBiDi: false
+    Override: false
+    ExpansionRatio: 0
+    Prefix: "["
+    Suffix: "]"
+    SkipPlaceholders: true

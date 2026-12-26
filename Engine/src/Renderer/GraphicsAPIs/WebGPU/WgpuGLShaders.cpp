@@ -20,7 +20,8 @@ namespace Conqueror::WgpuGL
     namespace
     {
         constexpr uint32_t kTextureBase = 32;            // textures / samplers: the GLEmu register + 32 (constant buffers 0..31)
-        constexpr uint32_t kSamplerOffset = 64;          // a sampler split from a combined sampler = the texture binding + 64
+        constexpr uint32_t kSamplerOffset = 64;          // samplers: 64 above the texture with the same register number. GLEmu counts
+                                                         // textures (t#) and samplers (s#) separately, WebGPU has one number for both
 
         // The GLEmu registers are in separate spaces like D3D / Metal (constant buffers b0.., textures t0..); WebGPU has a
         // single binding space: the Binding decoration of the UniformConstant variables (textures, samplers) is shifted by
@@ -266,16 +267,28 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
         GLEmu::ReflectedProgram rp;
         if (!GLEmu::ReflectProgram(shaders, limits, rp, p.Log))
             return false;
+        if (rp.VertexSpirv.empty() || rp.FragmentSpirv.empty())
+        {
+            p.Log = "the WebGPU backend links programs with a vertex and a fragment shader only";
+            return false;
+        }
 
         ShiftTextureBindings(rp.VertexSpirv);
         ShiftTextureBindings(rp.FragmentSpirv);
-        std::vector<uint32_t> combined;
+        // The registers of all samplers: split from a combined one (its number), or separate (the engine textures' fixed samplers, large arrays)
+        std::vector<uint32_t> samplerRegisters;
         for (const auto& s : rp.Samplers)
+        {
             if (!s.SharedSampler)
                 for (uint32_t e = 0; e < std::max(1u, s.Count); ++e)
-                    combined.push_back(kTextureBase + s.Register + e);
+                    samplerRegisters.push_back(kTextureBase + s.Register + e);
+            else
+                for (uint32_t g = 0; g < s.Groups(); ++g)
+                    if (s.GroupRegister(g) != UINT32_MAX)
+                        samplerRegisters.push_back(kTextureBase + s.GroupRegister(g));
+        }
         std::string vs, fs;
-        if (!ToWgsl(rp.VertexSpirv, combined, vs, p.Log, "vertex") || !ToWgsl(rp.FragmentSpirv, combined, fs, p.Log, "fragment"))
+        if (!ToWgsl(rp.VertexSpirv, samplerRegisters, vs, p.Log, "vertex") || !ToWgsl(rp.FragmentSpirv, samplerRegisters, fs, p.Log, "fragment"))
             return false;
         static const char* s_Dump = std::getenv("CQ_WGPUGL_DUMP");
         if (s_Dump && std::strncmp(s_Dump, "log:", 4) == 0)
@@ -362,8 +375,9 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
                 if (!vis)
                     continue;   // a texture dropped by optimisation
                 slot.Visibility = (WGPUShaderStage)vis;
-                const uint32_t samplerBinding = s.SharedSampler ? kTextureBase + s.GroupRegister(s.GroupOf(e)) : kSamplerOffset + slot.Binding;
-                if (usedIn(vs, samplerBinding) || usedIn(fs, samplerBinding))
+                const uint32_t samplerRegister = s.SharedSampler ? s.GroupRegister(s.GroupOf(e)) : s.Register + e;
+                const uint32_t samplerBinding = kTextureBase + kSamplerOffset + samplerRegister;
+                if (samplerRegister != UINT32_MAX && (usedIn(vs, samplerBinding) || usedIn(fs, samplerBinding)))
                     slot.SamplerBinding = (int)samplerBinding;
                 p.Textures.push_back(slot);
             }

@@ -264,6 +264,7 @@ namespace Conqueror::D12GL
         bool RenderColorInteger[8] = {};
         D3D12_CPU_DESCRIPTOR_HANDLE BoundRTVs[8] = {};
         D3D12_CPU_DESCRIPTOR_HANDLE BoundDSV{};
+        bool RenderingDepthRead = false;                 // BoundDSV is read only: the shader may read the same depth
         uint32_t BoundRTVCount = 0;
         DXGI_FORMAT RenderingDepthFormat = DXGI_FORMAT_UNKNOWN;
         bool RenderingHasDepth = false, RenderingHasStencil = false;
@@ -314,7 +315,7 @@ namespace Conqueror::D12GL
     void Transition(Texture& t, D3D12_RESOURCE_STATES state);
     D3D12_CPU_DESCRIPTOR_HANDLE GetSRV(Texture& t);
     D3D12_CPU_DESCRIPTOR_HANDLE GetRTV(Texture& t, int level, int layer);
-    D3D12_CPU_DESCRIPTOR_HANDLE GetDSV(Texture& t, int level, int layer);
+    D3D12_CPU_DESCRIPTOR_HANDLE GetDSV(Texture& t, int level, int layer, bool readOnly = false);
     CpuDescriptor CreateSRV(Texture& t, int mostDetailedMip, int mipLevels, int layer);   // single use (the caller releases it)
     D3D12_CPU_DESCRIPTOR_HANDLE GetSampler(const Texture& params, bool integer, bool comparison);
     void UploadTexture(Texture& t, int level, int layer, int x, int y, int w, int h, GLenum format, GLenum type, const void* data);
@@ -342,7 +343,7 @@ namespace Conqueror::D12GL
     void BlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter);
 
     void EndRendering();
-    bool EnsureRendering();
+    bool EnsureRendering(const Program* reader = nullptr);   // reader: the program of the draw (it may read the bound depth)
     void Draw(GLenum mode, GLint first, GLsizei count, GLsizei instances, bool indexed, GLenum indexType, const void* indices, GLint baseVertex);
     void ClearCurrent(GLbitfield mask);
 

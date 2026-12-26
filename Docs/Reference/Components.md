@@ -3537,7 +3537,7 @@ Type `CanvasComponent`; script name `Canvas`.
 | Field | Key | Type | Default | Description |
 |---|---|---|---|---|
 | Render Mode | `RenderMode` | Enum | `ScreenSpaceOverlay` | Options: ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace. |
-| Pixel Perfect | `PixelPerfect` | Bool | `false` |  |
+| Pixel Perfect | `PixelPerfect` | Bool | `false` | Put the edges of images on whole pixels: thin lines stay sharp and equally thick at every window size. For screen space canvases. |
 | Sort Order | `SortOrder` | Int | `0` |  |
 
 ### Canvas Group

@@ -1,0 +1,35 @@
+# template: basic3d
+# env: CQ_GL_FEEDBACK=1
+# With ambient occlusion the scene target has five colour attachments (colour, normal, albedo, sun shadow, indirect light). A draw whose shader writes the
+# colour only may not touch the others (DrawBufferGuard); the ribbon, the water, the halo / lens flare, the decal and the billboard still did until
+# 0.59.15. In the AR template on the iOS Simulator the extra pass of the ribbon stopped the GPU
+timeout 300
+random_seed 7
+fixed_step 60
+wait 30
+focus Game
+render_setting Post.AmbientOcclusion 1
+create_primitive Cube Floor 0 -0.6 2
+entity create Lake 0 0.45 3
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 6 8
+entity create Glow -1 1.5 0
+comp add Glow HaloComponent
+comp add "Directional Light" LensFlareComponent
+entity create Stamp 0.5 0.2 0
+comp add Stamp DecalProjectorComponent
+entity create Tree 1.5 1 1
+comp add Tree BillboardRendererComponent
+entity create Smoke -1.5 0.5 1
+comp add Smoke ParticleSystemComponent
+entity create Rope 0 1.8 0
+comp add Rope LineRendererComponent
+wait 5
+play
+wait 60
+screenshot {work}/targets.png
+stop
+wait 5
+log_expect "GL output mismatch" absent
+quit

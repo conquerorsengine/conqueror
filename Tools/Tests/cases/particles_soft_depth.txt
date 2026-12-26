@@ -1,0 +1,31 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# setup: mkdir -p {work}/psd_{matrix}
+# check: python3 -I {dir}/checks/particles_soft_depth.py {work}/psd_{matrix}/soft_0.png
+# A particle reads the scene depth in its shader (it fades in front of a surface) while it is depth tested against the same texture. Direct3D 11 /
+# 12, Metal and WebGPU gave the shader an empty texture until 0.59.15: smoke, trails and the AR feature points were invisible there. Now the
+# depth is bound read only (Metal: a copy)
+timeout 300
+random_seed 7
+wait 30
+focus Game
+render_setting Post.AntiAliasing 0
+play
+wait 20
+create_primitive Cube Wall -1 1 -1.4
+entity create Puff 0 1 0
+comp add Puff ParticleSystemComponent
+comp set Puff ParticleSystemComponent ShapeEnabled false
+comp set Puff ParticleSystemComponent StartLifetime 1000 1000
+comp set Puff ParticleSystemComponent StartSpeed 0 0
+comp set Puff ParticleSystemComponent StartSize 3 3
+comp set Puff ParticleSystemComponent StartColorA 1 0.8 0 1
+comp set Puff ParticleSystemComponent StartColorB 1 0.8 0 1
+comp set Puff ParticleSystemComponent MaxParticles 1
+comp set Puff ParticleSystemComponent RateOverTime 30
+wait 90
+screenshot_frames {work}/psd_{matrix}/soft 1
+wait 5
+stop
+wait 5
+quit

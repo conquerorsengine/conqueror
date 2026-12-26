@@ -322,15 +322,17 @@ namespace Conqueror::DxGL
         return rtv;
     }
 
-    ID3D11DepthStencilView* GetDSV(Texture& t, int level, int layer)
+    ID3D11DepthStencilView* GetDSV(Texture& t, int level, int layer, bool readOnly)
     {
         if (!t.Image || !t.Depth)
             return nullptr;
-        const uint32_t key = (uint32_t)level | ((uint32_t)layer << 8);
+        const uint32_t key = (uint32_t)level | ((uint32_t)layer << 8) | (readOnly ? 1u << 31 : 0u);
         if (auto it = t.DSVs.find(key); it != t.DSVs.end())
             return it->second;
         D3D11_DEPTH_STENCIL_VIEW_DESC vd{};
         vd.Format = t.DSVFormat;
+        if (readOnly)
+            vd.Flags = D3D11_DSV_READ_ONLY_DEPTH | (t.Stencil ? D3D11_DSV_READ_ONLY_STENCIL : 0);
         if (t.Samples > 1)
             vd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
         else if (t.Layers > 1)

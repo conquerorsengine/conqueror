@@ -117,7 +117,18 @@ namespace Conqueror
             float Alpha = 1.0f;       // the Canvas Group transparency (multiplied with the parents')
             bool Interactable = true; // the Canvas Group interaction
             bool Blocks = true;       // Canvas Group: does it block clicks
+            // For Pixel Perfect: the points its lower / upper edges are placed from (canvas units), and whether that point is put into the middle of a
+            // pixel (0.5) or between two pixels (0)
+            glm::vec2 AnchorLo{ 0.0f }, AnchorHi{ 0.0f }, AnchorHalf{ 0.0f };
         };
+
+        float s_PixelGrid = 0.0f;   // pixels per canvas unit while a Pixel Perfect canvas is laid out and drawn on the screen, else 0
+
+        bool AxisAligned(const glm::mat4& m)
+        {
+            const float d = std::fabs(m[0][0]) + std::fabs(m[1][1]), o = std::fabs(m[0][1]) + std::fabs(m[1][0]);
+            return std::min(d, o) < 1e-4f * std::max(d, o);
+        }
 
         // The preferred size of the text for the Content Size Fitter (defined below)
         glm::vec2 PreferredTextSize(const UITextComponent& t, float maxWidth);
@@ -180,6 +191,8 @@ namespace Conqueror
             glm::vec2 mn = glm::min(glm::min(c[0], c[1]), glm::min(c[2], c[3])), mx = glm::max(glm::max(c[0], c[1]), glm::max(c[2], c[3]));
             return glm::vec4(mn, mx - mn);
         }
+
+        void ChooseAnchorPixels(std::vector<Item>& items, const std::vector<size_t>& children);
 
         void LayoutRecursive(Scene& scene, Entity parent, const glm::mat4& parentMatrix, const glm::vec2& parentSize, const glm::vec4& clip,
                              int depth, std::vector<Item>& items, float groupAlpha, bool groupInteractable, bool groupBlocks)
@@ -354,6 +367,7 @@ namespace Conqueror
             if (parent.HasComponent<UIMaskComponent>())
                 childClip = IntersectClip(childClip, TransformedAABB(parentMatrix, parentSize));
 
+            std::vector<size_t> anchoredItems;
             for (size_t i = 0; i < children.size(); ++i)
             {
                 if (hidden[i])
@@ -361,6 +375,8 @@ namespace Conqueror
                 Entity child = children[i];
                 auto& rt = child.GetComponent<RectTransformComponent>();
                 glm::vec2 size, pivotPos;
+                glm::vec2 anchorA(0.0f), anchorB(0.0f);
+                bool anchored = false;
                 if (forced[i].z >= 0.0f)
                 {
                     size = glm::vec2(forced[i].z, forced[i].w);
@@ -381,6 +397,10 @@ namespace Conqueror
                     glm::vec2 aMin = parentSize * rt.AnchorMin, aMax = parentSize * rt.AnchorMax;
                     size = glm::max((aMax - aMin) + rt.SizeDelta, glm::vec2(0.0f));
                     pivotPos = aMin + (aMax - aMin) * rt.Pivot + rt.AnchoredPosition;
+                    // The edges of an element that is turned do not belong to the stretched anchors any more
+                    anchorA = aMin;
+                    anchorB = aMax;
+                    anchored = aMin == aMax || std::fmod(rt.Rotation, 180.0f) == 0.0f;
                     // Aspect Ratio Fitter
                     if (child.HasComponent<UIAspectRatioFitterComponent>())
                     {
@@ -397,6 +417,8 @@ namespace Conqueror
                                 if (ar.Mode == UIAspectMode::EnvelopeParent) fitW = !fitW;
                                 size = fitW ? glm::vec2(parentSize.x, parentSize.x / ratio) : glm::vec2(parentSize.y * ratio, parentSize.y);
                                 pivotPos = parentSize * 0.5f + (size * (rt.Pivot - 0.5f));
+                                anchorA = anchorB = parentSize * 0.5f;
+                                anchored = true;
                                 break;
                             }
                             case UIAspectMode::None: break;
@@ -433,9 +455,19 @@ namespace Conqueror
                 item.Alpha = alpha;
                 item.Interactable = interactable;
                 item.Blocks = blocks;
+                if (anchored)
+                {
+                    const glm::vec2 a = glm::vec2(base * glm::vec4(anchorA, 0.0f, 1.0f)), b = glm::vec2(base * glm::vec4(anchorB, 0.0f, 1.0f));
+                    item.AnchorLo = glm::min(a, b);
+                    item.AnchorHi = glm::max(a, b);
+                    if (s_PixelGrid > 0.0f)
+                        anchoredItems.push_back(items.size());
+                }
                 items.push_back(item);
                 LayoutRecursive(scene, child, m, size, childClip, depth + 1, items, alpha, interactable, blocks);
             }
+            if (!anchoredItems.empty())
+                ChooseAnchorPixels(items, anchoredItems);
         }
 
         uint64_t s_SoloCanvas = 0;   // UI Editor: only this canvas
@@ -581,6 +613,88 @@ namespace Conqueror
                                glm::vec3(m * glm::vec4(mx.x, mx.y, 0, 1)), glm::vec3(m * glm::vec4(mn.x, mx.y, 0, 1)) };
             glm::vec2 uv[4] = { { uv0.x, uv0.y }, { uv1.x, uv0.y }, { uv1.x, uv1.y }, { uv0.x, uv1.y } };
             DrawCorners(p, uv, tex ? tex : Renderer2D::GetWhiteTexture(), color, tiling);
+        }
+
+        // ── Canvas "Pixel Perfect" ──
+        // The edges of images are put on whole pixels (Unity's Pixel Perfect, Unreal's pixel snapping). An edge between two pixels is drawn as a
+        // half transparent row: a thin white line on a dark edge became a grey one, at every other window height. The point an element is anchored
+        // to is rounded first and then the distance of the edge from it, so what is symmetric around the anchor (a crosshair) stays symmetric at
+        // every size. Nothing gets thinner than one pixel
+        float RoundPixels(float v, float half = 0.0f)   // to whole pixels (half 0) or to pixel centres (0.5), away from zero when it is in between
+        {
+            return half > 0.0f ? std::copysign(std::floor(std::fabs(v) + 0.001f) + 0.5f, v) : std::copysign(std::floor(std::fabs(v) + 0.501f), v);
+        }
+
+        glm::mat4 PixelAligned(const glm::mat4& m, const Item& it)
+        {
+            if (s_PixelGrid <= 0.0f || !AxisAligned(m))
+                return m;
+            const glm::vec4 box = TransformedAABB(m, it.Size);
+            glm::vec3 from(0.0f), to(0.0f), stretch(1.0f);
+            for (int i = 0; i < 2; ++i)
+            {
+                const float lo = box[i] * s_PixelGrid, hi = (box[i] + box[i + 2]) * s_PixelGrid;
+                const float refLo = it.AnchorLo[i] * s_PixelGrid, refHi = it.AnchorHi[i] * s_PixelGrid, half = it.AnchorHalf[i];
+                const float up = half > 0.0f ? 0.001f : 0.501f;
+                float a = std::floor(refLo + up) + half + RoundPixels(lo - refLo, half), b = std::floor(refHi + up) + half + RoundPixels(hi - refHi, half);
+                if (hi - lo < 0.01f)
+                    continue;   // no width: nothing to draw
+                if (b - a < 1.0f)
+                {
+                    a = std::floor((lo + hi) * 0.5f + 0.001f);
+                    b = a + 1.0f;
+                }
+                from[i] = -box[i];
+                to[i] = a / s_PixelGrid;
+                stretch[i] = (b - a) / (hi - lo);
+            }
+            return glm::translate(glm::mat4(1.0f), to) * glm::scale(glm::mat4(1.0f), stretch) * glm::translate(glm::mat4(1.0f), from) * m;
+        }
+
+        // The point the direct children of an element are anchored to goes into the middle of a pixel when the thinnest child centred on it is an odd
+        // number of pixels thick, else between two pixels: the only way a line of 1 (3, 5) pixels has the same space on both sides
+        void ChooseAnchorPixels(std::vector<Item>& items, const std::vector<size_t>& children)
+        {
+            struct Anchor { float At, Thinnest; };
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                std::vector<Anchor> anchors;   // few: most elements share theirs
+                auto find = [&](float at) -> Anchor* {
+                    for (auto& a : anchors)
+                        if (std::fabs(a.At - at) < 1e-3f)
+                            return &a;
+                    return nullptr;
+                };
+                for (size_t c : children)
+                {
+                    const Item& it = items[c];
+                    if (it.AnchorLo[axis] != it.AnchorHi[axis] || !AxisAligned(it.M))
+                        continue;
+                    const glm::vec4 box = TransformedAABB(it.M, it.Size);
+                    if (box[axis + 2] <= 0.0f || std::fabs(box[axis] + box[axis + 2] * 0.5f - it.AnchorLo[axis]) * s_PixelGrid > 0.01f)
+                        continue;
+                    if (Anchor* a = find(it.AnchorLo[axis]))
+                        a->Thinnest = std::min(a->Thinnest, box[axis + 2]);
+                    else
+                        anchors.push_back({ it.AnchorLo[axis], box[axis + 2] });
+                }
+                for (size_t c : children)
+                    if (items[c].AnchorLo[axis] == items[c].AnchorHi[axis])
+                        if (const Anchor* a = find(items[c].AnchorLo[axis]))
+                            items[c].AnchorHalf[axis] = std::max(1, (int)std::floor(a->Thinnest * s_PixelGrid + 0.501f)) % 2 ? 0.5f : 0.0f;
+            }
+        }
+
+        // The copy of a Shadow / Outline. An image's copy is moved by whole pixels too, at least one, so a dark edge never vanishes under the image
+        glm::mat4 EffectMatrix(const glm::mat4& m, const glm::vec2& distance, bool image)
+        {
+            if (!image || s_PixelGrid <= 0.0f || !AxisAligned(m))
+                return glm::translate(m, glm::vec3(distance, 0.0f));
+            glm::vec2 d = glm::vec2(m * glm::vec4(distance, 0.0f, 0.0f)) * s_PixelGrid;
+            for (int i = 0; i < 2; ++i)
+                if (std::fabs(d[i]) > 0.01f)
+                    d[i] = std::copysign(std::max(1.0f, std::fabs(RoundPixels(d[i]))), d[i]);
+            return glm::translate(glm::mat4(1.0f), glm::vec3(d / s_PixelGrid, 0.0f)) * m;
         }
 
         // A text quad: in a bitmap font (Custom Font) not SDF, a colour per vertex if there is a gradient
@@ -1133,7 +1247,7 @@ namespace Conqueror
                 auto tex = raw.ExternalTexture ? raw.ExternalTexture : raw.RuntimeTexture;
                 glm::vec2 uv0(raw.UVRect.x, raw.UVRect.y), uv1(raw.UVRect.x + raw.UVRect.z, raw.UVRect.y + raw.UVRect.w);
                 ScopedUIMaterial material(raw.MaterialPath);
-                Quad(sm, { 0, 0 }, size, tex, uv0, uv1, raw.Color);
+                Quad(PixelAligned(sm, it), { 0, 0 }, size, tex, uv0, uv1, raw.Color);
             }
 
             // Scrollbar: the track + the handle
@@ -1265,12 +1379,12 @@ namespace Conqueror
                     }
                 }
             };
-            auto drawEffects = [&](const std::function<void(const glm::mat4&, const GraphicEffect*)>& draw) {
+            auto drawEffects = [&](const glm::mat4& base, bool image, const std::function<void(const glm::mat4&, const GraphicEffect*)>& draw) {
                 if (e.HasComponent<UIShadowComponent>())
                 {
                     const auto& fx = e.GetComponent<UIShadowComponent>();
                     GraphicEffect ge{ fx.EffectColor, fx.UseGraphicAlpha };
-                    draw(glm::translate(sm, glm::vec3(fx.EffectDistance, 0.0f)), &ge);
+                    draw(EffectMatrix(base, fx.EffectDistance, image), &ge);
                 }
                 if (e.HasComponent<UIOutlineComponent>())
                 {
@@ -1278,14 +1392,31 @@ namespace Conqueror
                     GraphicEffect ge{ fx.EffectColor, fx.UseGraphicAlpha };
                     const glm::vec2 d = fx.EffectDistance;
                     for (glm::vec2 o : { glm::vec2(d.x, d.y), glm::vec2(-d.x, d.y), glm::vec2(d.x, -d.y), glm::vec2(-d.x, -d.y) })
-                        draw(glm::translate(sm, glm::vec3(o, 0.0f)), &ge);
+                        draw(EffectMatrix(base, o, image), &ge);
+                    if (image && s_PixelGrid > 0.0f && AxisAligned(base))
+                    {
+                        // A line thinner than twice the distance: the four copies leave a gap at its ends, one more copy on each side closes it
+                        const glm::vec4 box = TransformedAABB(base, size);
+                        const glm::mat4 moved = EffectMatrix(base, d, true);
+                        const glm::vec2 step = glm::abs(glm::vec2(moved[3]) - glm::vec2(base[3]));
+                        const glm::vec2 gap = glm::vec2(box.z, box.w) + glm::vec2(1e-3f) - step * 2.0f;
+                        for (int axis = 0; axis < 2; ++axis)
+                            if (gap[axis] < 0.0f && step[1 - axis] > 0.0f)
+                                for (float side : { -1.0f, 1.0f })
+                                {
+                                    glm::vec3 o(0.0f);
+                                    o[1 - axis] = step[1 - axis] * side;
+                                    draw(glm::translate(glm::mat4(1.0f), o) * base, &ge);
+                                }
+                    }
                 }
             };
             if (e.HasComponent<UIImageComponent>() && !hideGraphic)
             {
                 ScopedUIMaterial material(e.GetComponent<UIImageComponent>().MaterialPath);
-                drawEffects(drawImage);
-                drawImage(sm, nullptr);
+                const glm::mat4 imageMatrix = PixelAligned(sm, it);
+                drawEffects(imageMatrix, true, drawImage);
+                drawImage(imageMatrix, nullptr);
             }
 
             // Toggle: the box on the left + the check mark
@@ -1423,7 +1554,7 @@ namespace Conqueror
                     if (UISelectableState* ps = GetSelectable(parent); ps && !ps->Interactable)
                         c.a *= 0.5f;
                 // The Shadow / Outline components work on text too (Unity BaseMeshEffect)
-                drawEffects([&](const glm::mat4& gm, const GraphicEffect* fx) {
+                drawEffects(sm, false, [&](const glm::mat4& gm, const GraphicEffect* fx) {
                     glm::vec4 ec(glm::vec3(fx->Color), fx->Color.a * (fx->UseGraphicAlpha ? c.a : 1.0f));
                     drawText(gm, ec, true, glm::vec2(0.0f));
                 });
@@ -3026,6 +3157,7 @@ namespace Conqueror
             if (canvas.GetComponent<CanvasComponent>().Mode == CanvasComponent::RenderMode::WorldSpace)
                 continue;
             float scale = ComputeScaleFactor(canvas, screenSize);
+            s_PixelGrid = canvas.GetComponent<CanvasComponent>().PixelPerfect ? scale : 0.0f;
             {
                 CQ_PROFILE_SAMPLE("UI.Layout", UI);
                 BuildItems(scene, canvas, CanvasSize(canvas, screenSize), items);
@@ -3034,6 +3166,7 @@ namespace Conqueror
             Renderer2D::BeginScene(ortho * toPx, false);
             Renderer2D::SetOutputMode(0);
             RenderItems(items, toPx, true, screenSize);
+            s_PixelGrid = 0.0f;
             Renderer2D::EndScene();
             Renderer2D::SetOutputMode(-1);
         }

@@ -166,6 +166,7 @@ the Render Target component's Target Texture slot and on any texture slot to use
 | `CQ_VKGL_SPLIT_SAMPLERS=1` | Vulkan: bind the 2D batch like a device with 16 samplers per stage |
 | `CQ_METAL_TIMES=1` | Metal: log the GPU time and the shaders of every command buffer |
 | `CQ_METAL_SPLIT=<n>` | Metal: start a new command buffer after every n encoders (1 = time per pass) |
+| `CQ_METAL_SKIP=<name>,<name>` | Metal: leave out the draws and compute dispatches of these shaders (to find the pass that stops the GPU) |
 | Profiler (Ctrl+7) | CPU and GPU timings per pass, draw calls, triangles, texture memory |
 | Viewport > Stats | FPS, frame time, draw calls, culled objects, shadow draws |
 | `r.FrustumCulling 0` | draw everything (no camera or shadow cascade culling) |

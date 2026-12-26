@@ -1,0 +1,27 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# setup: mkdir -p {work}/wsd_{matrix}
+# check: python3 -I {dir}/checks/water_scene_depth.py {work}/wsd_{matrix}/w_0.png
+# The water reads the scene depth in its shader (shallow / deep colour, transparency at the shore) while it is depth tested against the same
+# texture. Direct3D 11 / 12, Metal and WebGPU gave the shader an empty texture until 0.59.15: every water surface was almost invisible there
+# (see particles_soft_depth)
+timeout 300
+random_seed 7
+fixed_step 60
+wait 30
+focus Game
+render_setting Post.AntiAliasing 0
+play
+wait 20
+create_primitive Cube Floor 0 -0.6 2
+create_primitive Cube Step 1.5 -0.2 4
+entity create Lake 0 0.45 3
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 6 8
+wait 60
+screenshot_frames {work}/wsd_{matrix}/w 1
+wait 5
+stop
+wait 5
+quit
