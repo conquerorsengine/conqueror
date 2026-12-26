@@ -1,5 +1,6 @@
 #include <functional>
 #include "Core/Time/TimeManager.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
 #include "Renderer3D.h"
 #include "Core/Console/ConsoleVariables.h"
@@ -1811,6 +1812,16 @@ namespace Conqueror
         bool wantSkyIBL = env.Settings.Environment.ImageBasedLighting && env.AmbientSource == 0;
         if (!wantSkyIBL && !env.Skybox)
             return; // keep the old map (for reflections), no cost
+        static uint32_t s_LostFrames = 0;
+        if (const uint32_t lost = LostFrames::Count(); lost != s_LostFrames)
+        {
+            // A stopped frame may have been the one that drew them
+            s_LostFrames = lost;
+            s->EnvCache.clear();
+            s->EnvMap.reset();
+            EnvironmentMap::ReleaseBRDFLUT();
+            EnvironmentMap::GetBRDFLUT();   // here, not in the middle of the scene pass that binds it
+        }
 
         // Use it from the cache (nullptr if missing); the least recently used one is dropped (at most
         // 4 skies)

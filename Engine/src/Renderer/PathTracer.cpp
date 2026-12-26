@@ -1,4 +1,5 @@
 #include "PathTracer.h"
+#include "Renderer/LostFrames.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 
@@ -467,6 +468,12 @@ void main()
 
         bool Render(Scene& scene, const RenderCamera& cam, uint32_t target, uint32_t depth)
         {
+            static uint32_t s_LostFrames = 0;
+            if (const uint32_t lost = LostFrames::Count(); lost != s_LostFrames)
+            {
+                s_LostFrames = lost;
+                Reset();
+            }
             State& s = S();
             if (!s.ProgramTried)
             {
