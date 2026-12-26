@@ -29,6 +29,8 @@ namespace Conqueror
         glm::vec3 GroundAlbedo = glm::vec3(0.12f);
 
         bool operator==(const ProceduralSkySettings& o) const;
+        // The two skies look nearly the same: a step of a sky that changes gradually (the sun within 10 degrees), not a jump to another one
+        bool SmallStep(const ProceduralSkySettings& o) const;
     };
 
     // Image-based lighting data:
@@ -44,6 +46,12 @@ namespace Conqueror
         static std::shared_ptr<EnvironmentMap> FromCubemap(uint32_t cubemapID, uint32_t resolution);
         // Draws a procedural sky cube map and generates the IBL from it
         static std::shared_ptr<EnvironmentMap> FromProceduralSky(const ProceduralSkySettings& settings, uint32_t resolution = 128);
+
+        // The same map in nine pieces, for a sky that changes little by little (a moving sun): Continue once a frame with the number of pieces to do (may be a
+        // fraction) until it returns 0, the pieces left. Nothing waits for the GPU. In one go it took 29 ms, one long frame eight times a second
+        static std::shared_ptr<EnvironmentMap> StartProceduralSky(const ProceduralSkySettings& settings, uint32_t resolution = 128);
+        float Continue(float pieces);
+        static constexpr int kPieces = 9;
 
         uint32_t GetPrefilteredID() const { return m_Prefiltered; }
         float GetPrefilteredMaxMip() const { return (float)(m_PrefilteredMips - 1); }
@@ -66,6 +74,20 @@ namespace Conqueror
         bool ComputeSH(uint32_t cubemapID, uint32_t resolution);
         void RetrySH() const;
         void Prefilter(uint32_t cubemapID, uint32_t resolution);
+        void CreatePrefiltered(uint32_t resolution);
+        void PrefilterLevel(uint32_t cubemapID, uint32_t resolution, int mip, int firstFace, int faceCount);
+        static uint32_t CreateSky(uint32_t resolution);
+        void DrawSky(const ProceduralSkySettings& settings, uint32_t resolution, int firstFace, int faceCount);
+
+        struct Work
+        {
+            ProceduralSkySettings Settings;
+            uint32_t Resolution = 0;
+            int Next = 0;
+            float Credit = 0.0f;
+            uint32_t Copy = 0;   // pixel buffer with the level the ambient light is read from
+        };
+        std::unique_ptr<Work> m_Work;
 
         uint32_t m_Prefiltered = 0;
         int m_PrefilteredMips = 1;

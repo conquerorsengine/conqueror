@@ -157,6 +157,10 @@ namespace Conqueror
             bool EnvIsProcedural = false;
             ProceduralSkySettings LastSky;
             std::chrono::steady_clock::time_point LastProceduralUpdate{};
+            // The next procedural sky, made in pieces while the sun moves (UpdateEnvironmentMap)
+            std::shared_ptr<EnvironmentMap> NextEnv;
+            ProceduralSkySettings NextSky;
+            uint64_t NextEnvFrame = 0;
             // 300: generated environment maps per sky (a procedural setting or a skybox texture). With a single slot, scenes asking
             // for different skies (the material preview in the Inspector + the open scene) regenerated the map from scratch 8 times a
             // second and took it from each other; the preview sphere went back and forth between the lighting of the two skies and
@@ -344,6 +348,7 @@ namespace Conqueror
             if (s->DecalDepthFBO) glDeleteFramebuffers(1, &s->DecalDepthFBO);
             s->EnvMap.reset();
             s->EnvCache.clear();
+            s->NextEnv.reset();
             delete s;
             s = nullptr;
         }
@@ -1894,24 +1899,53 @@ namespace Conqueror
             s->FrameDirty = true;
             return;
         }
+        auto finished = [&](const std::shared_ptr<EnvironmentMap>& map, const ProceduralSkySettings& made) {
+            State::EnvCacheEntry entry;
+            entry.Procedural = true;
+            entry.Sky = made;
+            entry.Map = map;
+            store(std::move(entry));
+            s->EnvMap = map;
+            s->EnvIsProcedural = true;
+            s->LastSky = made;
+            s->LastProceduralUpdate = now;
+            s->CachedSkybox.reset();
+            s->FrameDirty = true;
+        };
+        // A sky that changes little by little (the sun moves, a colour is dragged): the next map is made in pieces over a tenth of a second, the one shown
+        // stays until it is ready. In one go it stops a frame for 10 to 30 ms, eight times a second. A jump (a cut to another scene) is shown at once
+#if !defined(__EMSCRIPTEN__)   // the web reads the ambient light back over several frames of its own (EnvironmentMap::RetrySH)
+        if (s->EnvMap && s->EnvIsProcedural && sky.SmallStep(s->LastSky))
+        {
+            if (s->NextEnv && !sky.SmallStep(s->NextSky))
+                s->NextEnv.reset();
+            if (!s->NextEnv)
+            {
+                s->NextEnv = EnvironmentMap::StartProceduralSky(sky, sky.Physical ? 256u : 128u);
+                s->NextSky = sky;
+            }
+            const uint64_t frame = TimeManager::GetFrameCount();   // several views in a frame: the pieces are for the frame
+            if (s->NextEnv && s->NextEnvFrame != frame)
+            {
+                s->NextEnvFrame = frame;
+                const float pieces = (float)EnvironmentMap::kPieces * std::clamp(TimeManager::GetUnscaledDeltaTime() / 0.1f, 0.01f, 1.0f);
+                if (s->NextEnv->Continue(pieces) <= 0.0f)
+                    finished(std::exchange(s->NextEnv, nullptr), s->NextSky);
+            }
+            if (s->NextEnv)
+                return;
+            // (it could not be started: in one go)
+            if (s->LastSky == s->NextSky)
+                return;
+        }
+#endif
+        s->NextEnv.reset();
         bool throttled = std::chrono::duration<float>(now - s->LastProceduralUpdate).count() < 0.125f;
         if (!throttled || !s->EnvMap || !s->EnvIsProcedural)
         {
             auto map = EnvironmentMap::FromProceduralSky(sky, sky.Physical ? 256u : 128u);
             if (map)
-            {
-                State::EnvCacheEntry entry;
-                entry.Procedural = true;
-                entry.Sky = sky;
-                entry.Map = map;
-                store(std::move(entry));
-                s->EnvMap = map;
-                s->EnvIsProcedural = true;
-                s->LastSky = sky;
-                s->LastProceduralUpdate = now;
-                s->CachedSkybox.reset();
-                s->FrameDirty = true;
-            }
+                finished(map, sky);
         }
     }
 

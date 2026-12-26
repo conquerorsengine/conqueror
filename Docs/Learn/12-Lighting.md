@@ -73,6 +73,9 @@ The sky, ambient light, reflections, classic fog, halos and flares.
 | Exposure | 0.0 .. 8.0 | Brightness of the skybox texture. |
 | Rotation | 0.0 .. 360.0 ° | Turns the skybox around the vertical axis (degrees). |
 
+A moving sun (a day and night cycle) updates the sky, its ambient light and its reflections little by little, a tenth of a second per
+update, so no frame gets longer. A jump of more than 10 degrees is shown at once.
+
 ### Environment Lighting
 
 | Setting | Range | What it does |
