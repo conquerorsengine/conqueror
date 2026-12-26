@@ -1,0 +1,64 @@
+// The collector frees what a mark did not reach in parts, between two marks. Objects that stay alive over many marks, objects made while a sweep runs and a
+// full collection in the middle of a sweep must all keep their values
+class Node
+{
+    var value = 0;
+    var next = null;
+    var name = "";
+    func Init(v) { this.value = v; this.name = "n" + v; return this; }
+}
+
+func Chain(count)
+{
+    var first = null;
+    for (var i = count; i > 0; i -= 1)
+    {
+        var n = Node().Init(i);
+        n.next = first;
+        first = n;
+    }
+    return first;
+}
+
+func Sum(node)
+{
+    var sum = 0;
+    while (node != null)
+    {
+        if (node.name != "n" + node.value) return -1;
+        sum += node.value;
+        node = node.next;
+    }
+    return sum;
+}
+
+func Counter()
+{
+    var calls = 0;
+    return () => { calls += 1; return calls; };
+}
+
+var kept = Chain(5000);
+var ring = [];
+for (var i = 0; i < 64; i += 1) ring.Add(null);
+var table = {};
+var count = Counter();
+var wrong = 0;
+for (var round = 0; round < 40; round += 1)
+{
+    for (var i = 0; i < 30000; i += 1)
+    {
+        ring[i % 64] = "s" + i;          // lives for 64 steps, then garbage
+        if (i % 1000 == 0) table["k" + i] = [round, i];
+        if (i % 5000 == 0) count();
+    }
+    if (ring[29999 % 64] != "s29999") wrong += 1;
+    if (Sum(kept) != 12502500) wrong += 1;
+    if (table["k7000"][0] != round || table["k7000"][1] != 7000) wrong += 1;
+    if (round % 7 == 3) collectgarbage();   // often in the middle of a sweep
+}
+print("wrong", wrong, "calls", count(), "entries", table.Count);
+var before = Chain(20000);
+before = null;
+print("freed", collectgarbage() >= 40000, "again", collectgarbage() < 100);
+print(Sum(kept));

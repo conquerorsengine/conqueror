@@ -339,11 +339,19 @@ namespace Conqueror::CQS
         const size_t* SinceGCAddress() const { return &m_SinceGC; }
         const size_t* ThresholdAddress() const { return &m_Threshold; }
 
-        // Marking: Sweep is called after the root set is marked
+        // Marking: BeginSweep is called after the root set is marked
         void MarkValue(const Value& v);
         void MarkObject(CQSObject* obj);
         void TraceReferences();
-        size_t Sweep();
+
+        // The unreached objects are freed in parts between two marks: all at once (at least 200 000 of them) held one frame for 40 ms every 200 000
+        // allocations, 14 ms here and 26 ms in the next larger allocation anywhere in the engine, where glibc merged the freed blocks. While the sweep runs,
+        // ShouldCollect is true every kStepAllocations; a part looks at twice as many objects, so the sweep ends halfway to the next mark. Everything a script
+        // can reach was marked; what is created meanwhile goes into the new list and is not looked at
+        static constexpr size_t kStepAllocations = 512, kStepObjects = 1024;
+        void BeginSweep();
+        size_t Sweep(size_t objects);   // looks at so many objects, returns the freed ones
+        bool IsSweeping() const { return m_Unswept != nullptr; }
 
         // Persistent roots (e.g. the native bridge's Key/Mouse tables)
         void AddPersistentRoot(const Value& v) { m_PersistentRoots.push_back(v); }
@@ -358,6 +366,8 @@ namespace Conqueror::CQS
 
     private:
         CQSObject*              m_Objects = nullptr;
+        CQSObject*              m_Unswept = nullptr;    // of the objects at the last mark
+        size_t                  m_SinceMark = 0;        // allocations up to the last part of the sweep
         size_t                  m_ObjectCount = 0;
         size_t                  m_SinceGC = 0;
         size_t                  m_Threshold = 200000;

@@ -402,7 +402,7 @@ namespace Conqueror::CQS
                     if (CQSHeap::Get().ShouldCollect())
                     {
                         SYNC();
-                        CollectGarbage();
+                        CollectStep();
                     }
                     // Hot loop: compile the function and switch to native code from the loop header
                     // (OSR)
@@ -427,7 +427,7 @@ namespace Conqueror::CQS
                     Value* callBase = sp - ins.A - 1;
                     SYNC();
                     if (CQSHeap::Get().ShouldCollect())
-                        CollectGarbage();
+                        CollectStep();
                     if (!CallValue(callBase, ins.A)) THROW();
                     sp = callBase + 1;
                     break;
@@ -437,7 +437,7 @@ namespace Conqueror::CQS
                     Value* callBase = sp - ins.A - 1;
                     SYNC();
                     if (CQSHeap::Get().ShouldCollect())
-                        CollectGarbage();
+                        CollectStep();
                     if (!InvokeMethod(callBase, ins.A, fn->Names[ins.B], &fn->Caches[(size_t)ins.C])) THROW();
                     sp = callBase + 1;
                     break;

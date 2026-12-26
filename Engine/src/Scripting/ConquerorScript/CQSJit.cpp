@@ -274,13 +274,13 @@ namespace Conqueror::CQS
                 case OpCode::Call:
                 {
                     Value* callBase = sp - ins->A - 1;
-                    if (CQSHeap::Get().ShouldCollect()) vm->CollectGarbage();
+                    if (CQSHeap::Get().ShouldCollect()) vm->CollectStep();
                     return vm->CallValue(callBase, ins->A) ? 0 : 1;
                 }
                 case OpCode::Invoke:
                 {
                     Value* callBase = sp - ins->A - 1;
-                    if (CQSHeap::Get().ShouldCollect()) vm->CollectGarbage();
+                    if (CQSHeap::Get().ShouldCollect()) vm->CollectStep();
                     return vm->InvokeMethod(callBase, ins->A, fn->Names[ins->B], &fn->Caches[(size_t)ins->C]) ? 0 : 1;
                 }
                 case OpCode::SuperInvoke:
@@ -390,7 +390,7 @@ namespace Conqueror::CQS
             frame->IP = ins;
             vm->StackTopRef() = sp;
             if (CQSHeap::Get().ShouldCollect())
-                vm->CollectGarbage();
+                vm->CollectStep();
             return 0;
         }
 

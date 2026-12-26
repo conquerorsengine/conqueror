@@ -1871,10 +1871,28 @@ class Exception
 
     void CQSVM::CollectGarbage()
     {
+        if (CQSHeap::Get().IsDisabled())
+            return;
+        m_Stats.GCFreed += CQSHeap::Get().Sweep(SIZE_MAX);   // the rest of the last sweep: its marks are still set
+        MarkAll();
+        m_Stats.GCFreed += CQSHeap::Get().Sweep(SIZE_MAX);
+    }
+
+    void CQSVM::CollectStep()
+    {
+        if (CQSHeap::Get().IsSweeping())
+        {
+            CQ_PROFILE_SAMPLE("GC.Sweep", GC);
+            m_Stats.GCFreed += CQSHeap::Get().Sweep(CQSHeap::kStepObjects);
+        }
+        else
+            MarkAll();
+    }
+
+    void CQSVM::MarkAll()
+    {
         CQ_PROFILE_SAMPLE("GC.Collect", GC);
         CQSHeap& heap = CQSHeap::Get();
-        if (heap.IsDisabled())
-            return;
         // The persistent roots (the native bridge tables) always: later VMs use them even if no VM is
         // left
         heap.MarkPersistentRoots();
@@ -1882,9 +1900,8 @@ class Exception
         for (CQSVM* vm : LiveVMs())
             vm->MarkRoots();
         heap.TraceReferences();
-        size_t freed = heap.Sweep();
+        heap.BeginSweep();
         ++m_Stats.GCRuns;
-        m_Stats.GCFreed += freed;
     }
 
     std::vector<CQSVM*>& CQSVM::LiveVMs()
