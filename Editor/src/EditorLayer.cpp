@@ -2386,7 +2386,7 @@ namespace Conqueror::Editor
                 // A quarter of the window, but at 1920 that left the toolbar 30 px too narrow for its last button (Save): the Inspector gives up what the
                 // HOME tab needs, down to 340 px (its fields are laid out for that width; a small window already had it)
                 const float layoutWidth = std::max(ImGui::GetMainViewport()->Size.x, 1.0f);
-                const float toolbarNeeds = HomeRibbonWidth() + PlayGroupWidth() + 14.0f;   // + the toolbar's side margins and the splitter
+                const float toolbarNeeds = HomeRibbonWidth() + PlayGroupWidth() + 22.0f;   // + the toolbar's side margins, the splitter and 8 pixels before Play
                 const float rightWidth = std::min(layoutWidth * 0.25f, std::max(340.0f, layoutWidth - toolbarNeeds));
                 auto dock_id_right = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, rightWidth / layoutWidth, nullptr, &dockspace_id);
                 
@@ -2644,10 +2644,10 @@ namespace Conqueror::Editor
             for (const auto& group : groups)
             {
                 for (const char* label : group)
-                    w += RibbonButtonWidth(label) + 2.0f;
-                w += 12.0f;   // the separator between two groups
+                    w += RibbonButtonWidth(label);
+                w += (float)(group.size() - 1) * 2.0f + 5.0f;   // the gaps between the buttons and the one with the separator (EndRibbonGroup)
             }
-            return w + 52.0f + 2.0f + 72.0f;   // Local / Global and the snap step field
+            return w + 52.0f + 2.0f + 2.0f + std::max(64.0f, ImGui::CalcTextSize(" Snap step").x);   // Local / Global and the snap step field
         }
 
         // Play, Pause, Step (46 each), Record 52, the recording settings arrow, the gaps and the separator's margin
@@ -6752,6 +6752,14 @@ namespace Conqueror::Editor
             if (a.size() < 2) { err = "layout reset | dock <window> toolbar | expect_not_in_toolbar <window> | expect_visible <window> | expect_whole_item <window> <item>"; return false; }
             if (a[1] == "reset") { m_ResetLayout = true; return true; }
             if (a.size() < 3) { err = "layout " + a[1] + " <window>"; return false; }
+            if (a[1] == "expect_width" && a.size() > 4)   // expect_width <window> <min> <max>
+            {
+                const ImGuiWindow* window = ImGui::FindWindowByName(a[2].c_str());
+                const float width = window ? window->Size.x : 0.0f;
+                if (width >= std::stof(a[3]) && width <= std::stof(a[4])) return true;
+                err = "'" + a[2] + "' is " + std::to_string((int)width) + " pixels wide";
+                return false;
+            }
             if (a[1] == "expect_whole_item" && a.size() > 3)
             {
                 // The item is drawn completely inside the window (or child window) whose name contains the text

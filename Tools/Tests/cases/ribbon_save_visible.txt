@@ -9,6 +9,8 @@ layout reset
 wait 20
 layout expect_whole_item ribbon_ Save
 layout expect_visible Inspector
+# (the user, 26 December: 390 pixels left a wide gap between Save and Play) The Inspector gets everything the toolbar does not need
+layout expect_width Inspector 438 452
 app_window_size 1600 900
 wait 20
 layout reset
