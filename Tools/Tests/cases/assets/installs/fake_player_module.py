@@ -3,7 +3,8 @@
 player is a copy of this computer's player under the .exe name: only packaging is tried, it is not run) or removes it.
 
 usage: fake_player_module.py <editor bin folder> create|remove [module id] [platform key] [exe name]
-(default: windows windows ConquerorRuntime.exe)
+(default: windows windows ConquerorRuntime.exe; for the platform key "android" the last argument names the processor types, e.g.
+arm64-v8a,x86_64)
 """
 import os
 import shutil
@@ -24,6 +25,14 @@ if action == "remove":
 else:
     if os.path.isdir(module) and not os.path.isfile(marker):
         sys.exit(f"a real {module_id} module is installed here; not touching it")
+    if key == "android":
+        # The packager strips and packs the library, nothing runs it
+        for abi in exe_name.split(","):
+            os.makedirs(os.path.join(module, "player", key, abi), exist_ok=True)
+            open(os.path.join(module, "player", key, abi, "libconqueror.so"), "wb").write(b"\x7fELF fake " + abi.encode())
+        open(marker, "w").write("created by a regression test\n")
+        print("ok", action, module)
+        sys.exit(0)
     player = os.path.join(module, "player", key, "bin")
     os.makedirs(player, exist_ok=True)
     shutil.copy2(os.path.join(bin_dir, "conquerorsruntime"), os.path.join(player, exe_name))

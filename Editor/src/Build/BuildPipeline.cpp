@@ -610,7 +610,7 @@ namespace Conqueror::Editor
             { "OpenBSD", ICON_FA_SERVER, "Cross-built from Linux with clang + lld and an OpenBSD sysroot (Tools/BSD), or built on OpenBSD." },
             { "NetBSD", ICON_FA_SERVER, "Cross-built from Linux with clang + lld and a NetBSD sysroot (Tools/BSD), or built on NetBSD." },
             { "GNU Hurd", ICON_FA_SERVER, "Debian GNU/Hurd: cross-built from Linux (Tools/Hurd/make-sysroot.sh) or built on Hurd; X11 with Mesa software OpenGL." },
-            { "Android", ICON_FA_MOBILE_SCREEN, "Signed APK built from this editor with the Android SDK, NDK and a JDK (OpenGL ES 3)." },
+            { "Android", ICON_FA_MOBILE_SCREEN, "Signed APK built from this editor with the Android SDK and a JDK (OpenGL ES 3)." },
             { "Android Automotive", ICON_FA_CAR, "Android Automotive OS APK (system bars stay visible), same tools as Android." },
             { "Android TV", ICON_FA_TV, "Android TV / Google TV APK: TV launcher banner, remote (D-pad, OK, Back) and gamepad, no touchscreen needed." },
             { "ChromeOS", ICON_FA_LAPTOP, "Chromebook APK (Android apps on ChromeOS): resizable window, keyboard, mouse and touchpad; the Linux build also runs in ChromeOS Linux." },
@@ -621,7 +621,7 @@ namespace Conqueror::Editor
             { "visionOS", ICON_FA_VR_CARDBOARD, "Not buildable yet: the Apple Vision Pro player is not part of this engine version (it needs a Mac with Xcode)." },
             { "Web", ICON_FA_GLOBE, "WebAssembly + WebGL 2 for browsers (Chrome, Edge, Firefox, Safari 15+): the player is compiled with Emscripten (emsdk) the first time, the game is packaged as a static web site (index.html + Build/)." },
             { "Universal Windows Platform", ICON_FA_WINDOW_MAXIMIZE, "Not buildable yet: the UWP player is not part of this engine version (the Windows player runs on Windows 10 / 11)." },
-            { "QNX", ICON_FA_GAUGE_HIGH, "Built with the QNX SDP from the command line (Tools/QNX, Docs/Automotive.md); OpenGL ES 3 on QNX Screen." },
+            { "QNX", ICON_FA_GAUGE_HIGH, "Built with the QNX SDP from the command line (Tools/QNX, Docs/Learn/29-Automotive.md); OpenGL ES 3 on QNX Screen." },
         };
         return s_Platforms;
     }
@@ -1488,13 +1488,42 @@ namespace Conqueror::Editor
             // 47: the ready player of the Android module installed from the Hub (no NDK needed);
             // otherwise compiled with the NDK
             const fs::path androidPlayer = Installs::PrebuiltPlayerDir(o.EngineBinDir, platform);
+            // Player Settings > Target Architectures. Quest and Android XR are arm64 only (x86_64 can be added with CQ_QUEST_ABIS
+            // for emulator tests)
+            std::vector<std::string> abis;
+            const char* questAbis = std::getenv("CQ_QUEST_ABIS");
+            const bool headset = platform == "Meta Quest" || platform == "Android XR";
+            if (headset || o.Config.Player.Android.ARM64)
+                abis.push_back("arm64-v8a");
+            if (!headset && o.Config.Player.Android.X86_64)
+                abis.push_back("x86_64");
             if (!androidPlayer.empty())
             {
-                cmd += " --lib-dir \"" + androidPlayer.string() + "\" --abi arm64-v8a";
                 if (log) log("Using the prebuilt Android player of the " + Installs::PlatformModuleId(platform) + " module: " + androidPlayer.string());
+                // The modules up to 0.59.16 have the ARM64 player only, and a new project asks for both: such a build ended with
+                // "The Android SDK, NDK and a JDK are required". What the module does not have is left out and named in the log
+                for (auto it = abis.begin(); it != abis.end();)
+                {
+                    if (fs::is_regular_file(androidPlayer / *it / "libconqueror.so", ec))
+                    {
+                        ++it;
+                        continue;
+                    }
+                    if (log) log("Warning: the installed Android module has no " + *it + " player, the package is made without it (update the module in the Hub).");
+                    it = abis.erase(it);
+                }
+                if (abis.empty())
+                    return fail("The installed Android module has no player for the chosen Target Architectures (Project Settings > Player > Android). "
+                                "Turn on ARM64 or update the module in the Hub.");
+                cmd += " --lib-dir \"" + androidPlayer.string() + "\"";
             }
             else
                 cmd += " --build --build-root \"" + buildRoot.string() + "\"";
+            if (headset && questAbis && *questAbis)
+                cmd += std::string(" ") + questAbis;
+            else
+                for (const std::string& abi : abis)
+                    cmd += " --abi " + abi;
             if (platform == "Android Automotive")
                 cmd += " --automotive";
             else if (platform == "Android TV")
@@ -1519,17 +1548,6 @@ namespace Conqueror::Editor
                 cmd += " --package " + package + " --version-code " + std::to_string(std::max(1, ap.VersionCode));
                 static const char* orientations[] = { "sensorLandscape", "landscape", "sensorPortrait", "portrait", "fullSensor" };
                 cmd += std::string(" --orientation ") + orientations[std::clamp(ap.Orientation, 0, 4)];
-                // Quest is arm64 only (x86_64 can be added with CQ_QUEST_ABIS for emulator tests)
-                const char* questAbis = std::getenv("CQ_QUEST_ABIS");
-                if (platform == "Meta Quest" || platform == "Android XR")
-                    cmd += questAbis && *questAbis ? std::string(" ") + questAbis : std::string(" --abi arm64-v8a");
-                else
-                {
-                    if (ap.ARM64)
-                        cmd += " --abi arm64-v8a";
-                    if (ap.X86_64)
-                        cmd += " --abi x86_64";
-                }
                 auto quoted = [](const std::string& v) { return v.find('"') == std::string::npos; };
                 if (!ap.Keystore.empty())
                 {
@@ -1556,10 +1574,16 @@ namespace Conqueror::Editor
                 cmd += " --install --run";
             if (appBundle)
                 cmd += " --aab";
-            const int rc = RunCommand(cmd, log);
+            // The packager's own words say what is missing ("[package_apk] ERROR: ...")
+            std::string reason;
+            const int rc = RunCommand(cmd, [&](const std::string& line) {
+                if (const size_t at = line.find("ERROR: "); at != std::string::npos)
+                    reason = line.substr(at + 7);
+                if (log) log(line);
+            });
             if (rc != 0 || !fs::exists(apk, ec))
-                return fail("Android packaging failed (exit code " + std::to_string(rc) +
-                            "). The Android SDK, NDK and a JDK are required, see Docs/Automotive.md.");
+                return fail("Android packaging failed: " + (reason.empty() ? "exit code " + std::to_string(rc) : reason) +
+                            ". Needed: the Android SDK, a JDK and, without the Android module of the Hub, the NDK (Docs/Learn/29-Automotive.md).");
             report.Executable = apk;
         }
 

@@ -1,0 +1,17 @@
+# template: basic3d
+# requires: CQ_TEST_ANDROID
+# env: CQ_ENGINE_SOURCE_DIR={dir}/../../..
+# setup: python3 -I {dir}/assets/installs/fake_player_module.py {bin} create android android arm64-v8a
+# teardown: python3 -I {dir}/assets/installs/fake_player_module.py {bin} remove android android
+# The Android modules up to 0.59.16 have the ARM64 player only: every build of a new project (ARM64 and x86-64 are on) ended with
+# "Android packaging failed (exit code 1). The Android SDK, NDK and a JDK are required" (26 December, while the AR template's APK was
+# made for a phone). The build now leaves the missing type out and says so
+wait 30
+build output Builds/Android
+build platform Android
+build start
+wait_until 600000 build expect_done
+build expect_success
+build expect_log "the installed Android module has no x86_64 player"
+build expect_log "[package_apk] arm64-v8a:"
+quit

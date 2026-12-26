@@ -335,7 +335,7 @@ namespace Conqueror::PlatformModules
         if (platform == "Embedded Linux")
             return Make(platform, Status::CommandLine, "The device's Yocto / Buildroot SDK, or Tools/Linux/arm64-cross.toolchain.cmake",
                         "cmake -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON "
-                        "-DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON (Docs/Automotive.md)");
+                        "-DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON (Docs/Learn/29-Automotive.md)");
         if (platform == "Dedicated Server")
             return Make(platform, Status::NotAvailable, "The Windows / Linux / macOS player without graphics",
                         "A headless server player is not part of this engine version; built games already run as a server with --server");

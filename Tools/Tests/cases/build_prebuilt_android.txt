@@ -1,0 +1,18 @@
+# template: basic3d
+# requires: CQ_TEST_ANDROID
+# env: CQ_ENGINE_SOURCE_DIR={dir}/../../..
+# setup: python3 -I {dir}/assets/installs/fake_player_module.py {bin} create android android arm64-v8a,x86_64
+# teardown: python3 -I {dir}/assets/installs/fake_player_module.py {bin} remove android android
+# A new project (ARM64 and x86-64 are on) is packaged with the players of the Android module installed from the Hub, without the NDK:
+# both processor types are in the APK. Needs the Android SDK + JDK (runs with CQ_TEST_ANDROID=1); only the packaging is tried, the
+# players are stand-ins
+wait 30
+build output Builds/Android
+build platform Android
+build start
+wait_until 600000 build expect_done
+build expect_success
+build expect_log "Using the prebuilt Android player of the android module"
+build expect_log "[package_apk] arm64-v8a:"
+build expect_log "[package_apk] x86_64:"
+quit

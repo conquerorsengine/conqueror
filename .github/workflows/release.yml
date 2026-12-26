@@ -301,19 +301,29 @@ jobs:
       - name: Build
         run: |
           sudo apt-get update && sudo apt-get install -y ninja-build
-          cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
-          cmake --build build-android --target conqueror --parallel
+          # Both processor types a new project asks for, without debug info (680 MB -> 55 MB each): the packager can only strip them where
+          # the user has the NDK
+          mkdir -p so/arm64-v8a so/x86_64
+          for abi in arm64-v8a x86_64; do
+            cmake -S . -B build-android-$abi -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake \
+              -DANDROID_ABI=$abi -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
+            cmake --build build-android-$abi --target conqueror --parallel
+            $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded \
+              -o so/$abi/libconqueror.so "$(find build-android-$abi -name 'libconqueror.so' | head -1)"
+            rm -r build-android-$abi
+          done
+          ls -la so/*
       - name: Package
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          SO=$(find build-android -name 'libconqueror.so' | head -1)
           # bundletool (Apache-2.0): App Bundle (.aab) packaging
           python3 Tools/Release/fetch_toolchain.py bundletool any tc/bundletool
-          for m in android meta-quest android-xr; do
-            python3 Tools/Release/package.py module $m --host any --out dist --add $SO=player/android/arm64-v8a/libconqueror.so --add tc/bundletool=bundletool
+          python3 Tools/Release/package.py module android --host any --out dist --add so=player/android --add tc/bundletool=bundletool
+          # The headsets are ARM64 only
+          for m in meta-quest android-xr; do
+            python3 Tools/Release/package.py module $m --host any --out dist --add so/arm64-v8a=player/android/arm64-v8a --add tc/bundletool=bundletool
           done
       - uses: actions/upload-artifact@v4
         with: { name: dist-android, path: dist, retention-days: 3 }

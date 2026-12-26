@@ -35,6 +35,11 @@ jobs:
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
           export CQ_REGRESSION_BIN="$PWD/build/bin"
           xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@opengl linux_smoke || { cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -40; grep -a -E "ERROR|error|CRITICAL|link error" build/bin/Conqueror.log | tail -40; exit 1; }
+      - name: A new project becomes an APK with the Hub's Android module (the runner has the Android SDK and a JDK)
+        timeout-minutes: 10
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin"
+          CQ_TEST_ANDROID=1 xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py build_prebuilt_android build_prebuilt_android_arm64 || { cat ~/.cache/cq-build/regression/_Reg_build_prebuilt_android*.result.txt | tail -40; exit 1; }
       - name: Every shader links through the Vulkan path (lavapipe; reports first, does not fail the job yet)
         continue-on-error: true
         timeout-minutes: 20
@@ -525,8 +530,12 @@ jobs:
         run: cmake --build build-hurd --target ConquerorRuntime --parallel
 
   android:
-    name: Android (NDK, arm64-v8a player)
+    name: Android (NDK, ${{ matrix.abi }} player)
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
     steps:
       - uses: actions/checkout@v5
       - name: Install dependencies
@@ -535,7 +544,7 @@ jobs:
         run: >
           cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake
-          -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
+          -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
       - name: Build
         run: cmake --build build-android --target conqueror --parallel
 

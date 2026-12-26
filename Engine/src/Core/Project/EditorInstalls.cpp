@@ -636,7 +636,7 @@ namespace Conqueror::Installs
         if (id == "web")
             return fs::is_regular_file(dir / "conqueror.wasm", ec) ? dir : fs::path();
         if (key == "android")
-            return fs::is_regular_file(dir / "arm64-v8a" / "libconqueror.so", ec) ? dir : fs::path();
+            return fs::is_regular_file(dir / "arm64-v8a" / "libconqueror.so", ec) || fs::is_regular_file(dir / "x86_64" / "libconqueror.so", ec) ? dir : fs::path();
         return fs::is_regular_file(ExecutableNames::Find(dir / "bin", ExecutableNames::Runtime, ExecutableNames::RuntimePrevious, ExecutableNames::RuntimeLegacy, windows), ec) ? dir : fs::path();
     }
 
@@ -668,7 +668,7 @@ namespace Conqueror::Installs
             add("macos", "Mac Build Support", "Platforms", "Prebuilt player for macOS (Apple Silicon). Signing and notarization need Xcode on a Mac.", {});
             add("web", "Web Build Support", "Platforms", "Prebuilt WebAssembly + WebGL 2 player; runs in any modern browser.", {});
             add("android", "Android Build Support", "Platforms",
-                "Prebuilt ARM64 player, APK / AAB packaging and signing. Also Android TV, ChromeOS and Android Automotive.", { "jdk", "android-sdk" });
+                "Prebuilt ARM64 and x86-64 player, APK / AAB packaging and signing. Also Android TV, ChromeOS and Android Automotive.", { "jdk", "android-sdk" });
             add("meta-quest", "Meta Quest Build Support", "Platforms", "OpenXR player for Meta Quest headsets (Android based).", { "jdk", "android-sdk" });
             add("android-xr", "Android XR Build Support", "Platforms", "OpenXR player for Android XR headsets.", { "jdk", "android-sdk" });
             // Apple and QNX / HarmonyOS: the packagers come with the editor (Tools/), the vendor's SDK must be with the user

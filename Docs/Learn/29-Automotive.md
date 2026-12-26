@@ -50,8 +50,9 @@ AMD RX 580 with Mesa). WebGL 2 itself is checked with the web player in headless
 
 ### Requirements
 
-- Android SDK with `build-tools` (aapt2, zipalign, apksigner), `platforms;android-36` and the NDK
-  (`ndk;29.0.14206865` was used). The SDK is found through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `~/Android/Sdk`.
+- Android SDK with `build-tools` (aapt2, zipalign, apksigner) and `platforms;android-36`.
+- The player: **Android Build Support** from the Hub's **Installs** page (prebuilt for arm64-v8a and x86_64), or the NDK
+  (`ndk;29.0.14206865` was used), which compiles it from the engine's source. The SDK is found through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `~/Android/Sdk`.
 - A JDK (`keytool` and `apksigner` need Java).
 - Python 3 and CMake 3.20+ (Ninja is used when installed).
 
@@ -61,8 +62,11 @@ game files.
 ### From the editor
 
 **Build → Build Settings → Platform → Android** (or **Android Automotive**) → **Build**. The output folder gets
-`<Product>.apk`; the first build compiles the player for arm64-v8a and x86_64 with the NDK (this takes a while, later
-builds reuse it from `build-android/`, or from `CQ_ANDROID_BUILD_ROOT` when that variable is set). **Build And Run**
+`<Product>.apk`. With the Hub's Android module the package is ready in seconds; without it the first build compiles the
+player for arm64-v8a and x86_64 with the NDK (this takes a while, later builds reuse it from `build-android/`, or from
+`CQ_ANDROID_BUILD_ROOT` when that variable is set). **Project Settings → Player → Android → Target Architectures** chooses
+the processor types: ARM64 for phones, tablets and cars, x86-64 for the emulator and Chromebooks. A type the installed
+module does not have (modules up to 0.59.16 have ARM64 only) is left out, the build log names it. **Build And Run**
 installs the APK with `adb` and starts it on the connected device or emulator.
 
 ### From the command line

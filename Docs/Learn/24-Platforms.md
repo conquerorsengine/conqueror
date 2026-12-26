@@ -60,7 +60,7 @@ was found and what to install:
 | Windows | this PC, or the MinGW-w64 cross compiler on Linux (`x86_64-w64-mingw32-g++`) | Windows, Linux |
 | macOS | Xcode command line tools | a Mac |
 | FreeBSD | this PC, or clang + a FreeBSD 14 sysroot (`CQ_FREEBSD_SYSROOT`) on Linux | FreeBSD, Linux |
-| Android, Android Automotive | Android SDK (build-tools, a platform), NDK, JDK | any desktop |
+| Android, Android Automotive | Android SDK (build-tools, a platform), JDK, the Hub's Android module (or the NDK) | any desktop |
 | Web | Emscripten SDK (emsdk) + Python 3, or a prebuilt web player (`CQ_WEB_RUNTIME`) | any desktop |
 | Linux ARM (32-bit), x86 (32-bit), RISC-V, PowerPC, LoongArch | clang + lld + a Debian sysroot (`Tools/Linux/make-linux-sysroot.sh <arch>`, `CQ_LINUX_<ARCH>_SYSROOT`) | Linux |
 | iOS | Xcode with the iOS platform + CMake + Python 3 (`Tools/iOS/package_ios.py`) | a Mac |
@@ -79,7 +79,7 @@ Linux is started with Wine by **Build And Run** when Wine is installed.
 | Linux x86-64 | Linux | primary platform; full automated test suite; also runs inside the Steam Linux Runtime (Steam Deck) |
 | Windows x64 | Windows (MSVC / MinGW) or Linux (MinGW cross toolchain, `Tools/Windows`; also from the editor's Build Settings) | cross build tested under Wine on OpenGL, Vulkan, Direct3D 11 and Direct3D 12 |
 | macOS | macOS | editor, player and hub built on Apple Silicon in CI; the CI renders a 3D template in the editor with the Metal backend (test metal_smoke) |
-| Android (phone / tablet) | Linux with the Android NDK | APK built and signed without Gradle (`Tools/Android/package_apk.py`); tested on the emulator (GL ES 3) |
+| Android (phone / tablet) | the Hub's Android module, or the Android NDK | APK built and signed without Gradle (`Tools/Android/package_apk.py`); tested on the emulator (GL ES 3) |
 | Android Automotive | same | tested on the AAOS emulator ([Automotive](29-Automotive.md)) |
 | Automotive Grade Linux | Yocto layer `Tools/AGL/meta-conqueror` | Wayland-only player build tested |
 | FreeBSD | Linux (cross, `Tools/BSD`) or FreeBSD | cross build links; runtime not yet tested on BSD |
