@@ -163,6 +163,8 @@ namespace Conqueror
         LoadShader("TAAU", "Engine/src/Shaders/PostProcess/TAAU.cqsh");
         // OWN-1: TAAU in a frame without events, the camera still / moving (Include/TAAUFragment.glsl)
         LoadShader("TAAUStill", "Engine/src/Shaders/PostProcess/TAAUStill.cqsh");
+        LoadShader("TAAUStillPlain", "Engine/src/Shaders/PostProcess/TAAUStillPlain.cqsh");
+        LoadShader("TAAUStillRegions", "Engine/src/Shaders/PostProcess/TAAUStillRegions.cqsh");
         LoadShader("TAAUMove", "Engine/src/Shaders/PostProcess/TAAUMove.cqsh");
         LoadShader("TAAUPlain", "Engine/src/Shaders/PostProcess/TAAUPlain.cqsh");
         LoadShader("TAAUPlainRegions", "Engine/src/Shaders/PostProcess/TAAUPlainRegions.cqsh");
@@ -4191,7 +4193,7 @@ namespace Conqueror
             // folded out and the camera's stillness folded in (TAAUStill / TAAUMove, Include/TAAUFragment.glsl); the uniforms below are set
             // the same way
             std::shared_ptr<Shader> taauPlain;
-            bool taauMoving = false;   // the moving camera's own program (TAAUMove.cqsh)
+            bool taauOwnVertices = false;   // the quiet programs make their own triangles (Include/TAARegionVertex.glsl)
             {
                 // The fog difference is only written while the camera moves; TAAUMove knows it (with it the full program ran in every moving frame)
                 const bool fogDeltaNow = m_CameraStill && m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
@@ -4203,12 +4205,16 @@ namespace Conqueror
                     if (Valid(quietShader))
                     {
                         taau = quietShader;
-                        taauMoving = !m_CameraStill;
+                        taauOwnVertices = true;
                     }
                     // Liste 1 item 14: while the camera moves most pixels need only a small part of that program
                     auto plainShader = PostProcess::GetShader("TAAUPlain");
                     if (Valid(quietShader) && Valid(plainShader) && plainWanted && (motionTiles || !(m_FinalHasVelocity || internalMask)))
                         taauPlain = plainShader;
+                    // And while it stands still most pixels are out of reach of anything that moves
+                    auto stillPlain = PostProcess::GetShader("TAAUStillPlain");
+                    if (m_CameraStill && s_TAAUPlain && historyValid && Valid(quietShader) && Valid(stillPlain) && (motionTiles || !m_FinalHasVelocity))
+                        taauPlain = stillPlain;
                 }
             }
             TrackPictureGrowth();
@@ -4251,9 +4257,16 @@ namespace Conqueror
                 exactHist = true;
             }
             // The 16x16 pixel regions in which not every pixel is a plain one
-            auto regionShader = PostProcess::GetShader("TAAUPlainRegions");
-            if (!exactHist || !Valid(regionShader))
+            auto regionShader = PostProcess::GetShader(m_CameraStill ? "TAAUStillRegions" : "TAAUPlainRegions");
+            if (!(m_CameraStill || exactHist) || !Valid(regionShader))
                 taauPlain = nullptr;
+            const bool maskMarks = internalMask && (shadowMask || normals);
+            if (taauPlain && m_CameraStill && !motionTiles && !maskMarks)
+            {
+                // Nothing moves in this frame: the small program for the whole image
+                taau = taauPlain;
+                taauPlain = nullptr;
+            }
             if (taauPlain)
             {
                 CQ_PROFILE_GPU("TAAU Plain Regions");
@@ -4261,10 +4274,24 @@ namespace Conqueror
                 glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUPlainRegions.Framebuffer);
                 glViewport(0, 0, (GLsizei)m_TAAUPlainRegions.Width, (GLsizei)m_TAAUPlainRegions.Height);
                 regionShader->Bind();
-                regionShader->SetInt("u_ExactHist", 0);
-                regionShader->SetInt("u_LoopOne", 1);
                 regionShader->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
-                BindTexture(0, m_TAAUExactHist.Texture);
+                if (m_CameraStill)
+                {
+                    regionShader->SetInt("u_Mask", 0);
+                    regionShader->SetInt("u_HasMask", maskMarks ? 1 : 0);
+                    regionShader->SetInt("u_MotionTiles", 1);
+                    regionShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
+                    regionShader->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
+                    regionShader->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+                    BindTexture(0, maskMarks ? m_TAAUMask.Texture : 0);
+                    BindTexture(1, motionTiles);
+                }
+                else
+                {
+                    regionShader->SetInt("u_ExactHist", 0);
+                    regionShader->SetInt("u_LoopOne", 1);
+                    BindTexture(0, m_TAAUExactHist.Texture);
+                }
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
             }
@@ -4278,8 +4305,6 @@ namespace Conqueror
                 taau->SetInt("u_Current", 0);
                 taau->SetInt("u_History", 1);
                 taau->SetFloat("u_AccCap", (float)JitterPhaseCount() - 0.5f);
-                // Liste 1 item 7: aimed and still against SSAA without the floor. NIS: the seams' error 3.60 -> 3.28 levels, their depth 0.92 -> 0.95, the
-                // surfaces as before. FSR 1, CAS and plain TAAU draw surfaces sharper than NIS already: their seams went past SSAA (2.38 -> 2.78, 3.23 -> 4.25)
                 taau->SetInt("u_Depth", 2);
                 taau->SetInt("u_Velocity", 4);
                 taau->SetInt("u_MotionTiles", 5);
@@ -4384,7 +4409,7 @@ namespace Conqueror
                 // Liste 1 item 9: the resolve alone (the "TAAU" scope covers every pass of this path up to the output)
                 CQ_PROFILE_GPU("TAAU Resolve");
                 prepareResolve(taau);
-                if (!taauMoving)
+                if (!taauOwnVertices)
                     PostProcess::DrawFullscreenQuad();
                 else
                     // These programs make their own triangles (Include/TAARegionVertex.glsl): over their regions, or the image

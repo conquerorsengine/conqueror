@@ -119,7 +119,7 @@ namespace Conqueror
         // r.RayDepthTiles: the SSGI and SSR rays look at the nearest depth of each block of the screen first (DepthTiles.cqsh; the same picture, 0 for comparison)
         static bool GetRayDepthTiles() { return s_RayDepthTiles; }
         static void SetRayDepthTiles(bool enabled) { s_RayDepthTiles = enabled; }
-        // r.TAAUPlain: the pixels of TAA + an upscaler that need only a small part of the resolve get a small program (TAAUPlain.cqsh; the same picture, 0 for comparison)
+        // r.TAAUPlain: the pixels of TAA + an upscaler that need only a small part of the resolve get a small program (TAAUPlain.cqsh, TAAUStillPlain.cqsh; the same picture, 0 for comparison)
         static bool GetTAAUPlain() { return s_TAAUPlain; }
         static void SetTAAUPlain(bool enabled) { s_TAAUPlain = enabled; }
         static bool GetCloudDome();
@@ -487,7 +487,7 @@ namespace Conqueror
         RenderTarget m_EdgeAny;                                 // 1 where one of m_EdgePairs' four values is not 0
         RenderTarget m_MotionTiles;                             // MotionTiles.cqsh: motion / a depth edge near each 4x4 internal pixels
         RenderTarget m_MotionTilesRaw;                          // its first step
-        RenderTarget m_TAAUPlainRegions;                        // TAAUPlainRegions.cqsh: the regions TAAU's whole resolve draws while the camera moves
+        RenderTarget m_TAAUPlainRegions;                        // TAAUPlainRegions.cqsh, TAAUStillRegions.cqsh: the regions TAAU's whole resolve draws
         uint32_t m_MotionTilesFrame = 0;                        // m_FrameIndex + 1 of the frame it was made in
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;

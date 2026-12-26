@@ -17,7 +17,7 @@ int cqLoopOne = 1;
 layout(location = 1) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
 layout(location = 3) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
-#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
+#ifdef CQ_TAAU_QUIET
 vec2 v_UV;                        // the pixel's place: from gl_FragCoord (main), the same value in both programs of a frame drawn by regions
 #else
 in vec2 v_UV;
@@ -57,7 +57,7 @@ uniform float u_ProjScale = 1.0; // this frame's focal length / the previous fra
 uniform int u_ShadowBoxCount = 0;
 uniform sampler2D u_FogDelta;     // 367: display-space change of this frame's internal samples from the previous camera's distance fog
 uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera moves)
-// OWN-1: compiled three times. TAAU.cqsh: everything; TAAUStill.cqsh / TAAUMove.cqsh: a frame without any of the events below (the debug
+// OWN-1: compiled several times. TAAU.cqsh: everything; TAAUStill.cqsh / TAAUMove.cqsh: a frame without any of the events below (the debug
 // view, a light change, particles / water in the reactive mask, a resized history, the first frame of a stop, a widening field of view) with the
 // camera still / moving, the events and the stillness folded in at compile time (the uniforms stay
 // declared for the C++ side). On GCN the full program used 128 registers (2 waves per SIMD) and 36 KB of code; the still one uses 84 (3 waves)
@@ -74,6 +74,12 @@ uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera m
 #define u_HasFogDelta 0
 #endif
 #define u_CameraStill CQ_TAAU_CAMERA_STILL
+#endif
+// Liste 1 item 14: TAAUStillPlain.cqsh: the camera still, and nothing that moves (an object, its shadow) within reach of the pixel (TAAUStillRegions.cqsh)
+#ifdef CQ_TAAU_NO_OBJECT
+#define u_HasVelocity 0
+#define u_HasMotionFlag 0
+#define u_HistoryValid 1
 #endif
 // 386 / 361: the internal-resolution masks (MovingShadowMask.cqsh, RGBA8): r the moving shadow volume, g the reactive mask, b an opaque
 // object moving this frame, a the sun shadow (one texture for them: TAAU binds 16 textures, the most a fragment stage has on every target GPU)
@@ -432,10 +438,8 @@ void ResolveTAAU()
 #else
 void ResolveTAAU()
 {
-#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
-    v_UV = gl_FragCoord.xy * u_OutTexel;
-#endif
 #ifdef CQ_TAAU_QUIET
+    v_UV = gl_FragCoord.xy * u_OutTexel;
     // As a minimum with 1 the compiler still knows the longest run: it unrolls the loop but keeps its exits, the reads stay one after the other (the
     // moving program 3.85 -> 3.6 ms, the still one 2.05 -> 1.8 on an RX 580)
     cqLoopOne = min(textureSize(u_Depth, 0).x, 1);
@@ -517,6 +521,7 @@ void ResolveTAAU()
         // While moving a Blackman-Harris approximation (the edges stay soft every frame); while still a narrow filter: a wide
         // filter spread every sample onto the neighbouring output pixels and blurred the accumulated upscaling
         float w = exp(-2.7 * dot(d, d));
+#ifndef CQ_TAAU_NO_OBJECT   // (it asks for them below, where it needs one)
         sum += c * w;
         wsum += w;
         wmax = max(wmax, w);
@@ -530,6 +535,7 @@ void ResolveTAAU()
         }
         else if (max(abs(d.x), abs(d.y)) < 0.5)
             inBoxSurface = true;
+#endif
         float wn = exp(-3.2 * dot(d, d));
         sumN += c * wn;
         wsumN += wn;
@@ -537,10 +543,12 @@ void ResolveTAAU()
         // Where there is no silhouette (inside a surface, a normal crease, a thin gap) native TAA's narrow filter (exp(-4.5 d²)): with 3.2
         // a one-pixel line like the gap between distant cubes accumulated paler than in native TAA (286). On a depth silhouette (wall top
         // / sky, a ramp edge) it stays 3.2: a narrower filter showed the steps of the internal resolution (330 / 314)
+#ifndef CQ_TAAU_NO_OBJECT
         float wg = exp(-4.5 * dot(d, d));
         sumG += c * wg;
         wsumG += wg;
         wmaxG = max(wmaxG, wg);
+#endif
         vec3 yc = RGBToYCoCg(c);
         mn = min(mn, yc);
         mx = max(mx, yc);
@@ -998,7 +1006,9 @@ void ResolveTAAU()
         for (int i = 0; i < 9 * cqLoopOne; ++i)
         {
             vec4 mk = texelFetch(u_InternalMask, clamp(base + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), inMax), 0);
+#ifndef CQ_TAAU_NO_OBJECT
             movingShadow = movingShadow || mk.r > 0.5;
+#endif
             shadowNow += mk.a;
         }
         shadowNow /= 9.0;
@@ -1365,6 +1375,30 @@ void ResolveTAAU()
     // (sigma 0.43) at a 1.5 scale is sharp in an output column falling near an internal sample and soft in between; since the first samples
     // of young pixels accumulated with a different sharpness column by column, a vertical comb pattern stayed in the sky the pyramid
     // uncovered while running sideways (the user's 32 and 34)
+#ifdef CQ_TAAU_NO_OBJECT
+    // Nearly every pixel here takes the narrow filter: of the others the one it needs, in a young pixel or a thin gap. All of them in every pixel took a sixth of this program
+    if (accBefore < 3.99 || thinGap)
+    {
+        float k = accBefore < 3.99 ? -2.7 : -4.5;
+        vec3 sumK = vec3(0.0);
+        float wsumK = 0.0, wmaxK = 0.0;
+        for (int y = -1; y <= 1 * cqLoopOne; ++y)
+        for (int x = -1; x <= 1 * cqLoopOne; ++x)
+        {
+            ivec2 t = clamp(base + ivec2(x, y), ivec2(0), inMax);
+            vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
+            vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
+            float w = exp(k * dot(d, d));
+            sumK += c * w;
+            wsumK += w;
+            wmaxK = max(wmaxK, w);
+        }
+        current = sumK / max(wsumK, 1e-4);
+        sumG = sumK;
+        wsumG = wsumK;
+        wmaxG = wmaxK;
+    }
+#endif
     vec3 currentWide = sumS / max(wsumS, 1e-4);
     // 336: the wide filter in the young / disoccluded frames of an output pixel that is fully sky by the exact depth uses only sky
     // samples: sigma 0.9 output pixels also gathered the internal samples of the wall below / the cube beside it, and the disoccluded sky
@@ -1594,8 +1628,8 @@ void ResolveTAAU()
 }
 #endif
 
-#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
-#define CQ_TAAU_BY_REGIONS 1   // TAAUMove.cqsh, TAAUPlain.cqsh: drawn with Include/TAARegionVertex.glsl
+#ifdef CQ_TAAU_QUIET
+#define CQ_TAAU_BY_REGIONS 1   // TAAUMove.cqsh, TAAUPlain.cqsh, TAAUStill.cqsh, TAAUStillPlain.cqsh: drawn with Include/TAARegionVertex.glsl
 #include "Include/TAARegionBits.glsl"
 #endif
 
