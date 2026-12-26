@@ -164,7 +164,9 @@ namespace Conqueror::MTL
         if (m_Times || m_Split || !m_Skipped.empty())
             CQ_CORE_INFO("[Metal] Diagnostics: GPU times {0}, encoders per command buffer {1}, skipped shaders: {2}", m_Times ? "on" : "off",
                          m_Split ? std::to_string(m_Split) : "all", Join(m_Skipped));
-        NewInflight(kFrames);
+        // One less than the pieces of the ring: the frame that is being made has a piece too. With kFrames here the fourth frame wrote its data over that of
+        // the first while the GPU still read it, whenever the GPU was three frames behind
+        NewInflight(kFrames - 1);
         for (Frame& f : m_Frames)
             if (!NewChunk(f, kChunkSize))
             {
@@ -425,7 +427,7 @@ namespace Conqueror::MTL
         m_Drawable = nil;
         ++m_FrameSerial;
         m_FrameIndex = (m_FrameIndex + 1) % kFrames;
-        // At most kFrames frames in flight: wait until the next ring slot's frame is done
+        // Wait until the frame that used the next piece of the ring is done
         Await(m_Inflight);
         Recover();
         Frame& f = m_Frames[m_FrameIndex];
@@ -454,7 +456,7 @@ namespace Conqueror::MTL
         return Await(done, seconds);
     }
 
-    // The frames that may be on their way. Counted up from zero: a semaphore that is released below the value it was made with stops the program
+    // The frames that may be on their way beside the one being made. Counted up from zero: a semaphore that is released below the value it was made with stops the program
     void Core::NewInflight(uint32_t frames)
     {
         m_Inflight = dispatch_semaphore_create(0);
