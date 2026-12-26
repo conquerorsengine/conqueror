@@ -1433,7 +1433,7 @@ namespace Conqueror
             if (regionValue == 0 && !movingRegions)
                 PostProcess::DrawFullscreenQuad();
             else
-                PostProcess::DrawWithoutBuffers(regions ? 6 * regionsNow.Width * regionsNow.Height : 3);
+                PostProcess::DrawWithoutBuffers(regions ? PostProcess::RegionVertices(regionsNow.Width, regionsNow.Height) : 3);
             Renderer::GetStats().PostProcessPasses++;
         };
         // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them

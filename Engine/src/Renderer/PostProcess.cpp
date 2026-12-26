@@ -4317,14 +4317,14 @@ namespace Conqueror
                     PostProcess::DrawFullscreenQuad();
                 else
                     // These programs make their own triangles (Include/TAARegionVertex.glsl): over their regions, or the image
-                    PostProcess::DrawWithoutBuffers(taauPlain ? 6 * m_TAAUPlainRegions.Width * m_TAAUPlainRegions.Height : 3);
+                    PostProcess::DrawWithoutBuffers(taauPlain ? PostProcess::RegionVertices(m_TAAUPlainRegions.Width, m_TAAUPlainRegions.Height) : 3);
                 if (taauPlain)
                 {
                     // The whole program first: its few regions take long, the plain ones fill the GPU beside them
                     CQ_PROFILE_GPU("TAAU Plain Regions Draw");
                     prepareResolve(taauPlain);
                     taauPlain->SetInt("u_RegionValue", 0);
-                    PostProcess::DrawWithoutBuffers(6 * m_TAAUPlainRegions.Width * m_TAAUPlainRegions.Height);
+                    PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(m_TAAUPlainRegions.Width, m_TAAUPlainRegions.Height));
                     Renderer::GetStats().PostProcessPasses++;
                     BindTexture(16, 0);
                 }

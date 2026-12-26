@@ -315,7 +315,7 @@ vec3 MixLight(vec3 a, vec3 b, float t)
 // (or in the sky) the exact depth shows, the previous frame's exact depth confirms the history's place, nothing moves here and the history is not young.
 // This is what the whole program below comes to for such a pixel, step by step the same: whoever changes the one changes the other
 // (test taau_plain_same_picture). Every pixel used to pay for the whole program, also in the sky: 3.4 ms at 1080p on an RX 580
-void main()
+void ResolveTAAU()
 {
     v_UV = gl_FragCoord.xy * u_OutTexel;
     ivec2 outPix = ivec2(gl_FragCoord.xy);
@@ -429,7 +429,7 @@ void main()
     }
 }
 #else
-void main()
+void ResolveTAAU()
 {
 #if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
     v_UV = gl_FragCoord.xy * u_OutTexel;
@@ -1603,3 +1603,18 @@ void main()
     }
 }
 #endif
+
+#if defined(CQ_TAAU_QUIET) && !CQ_TAAU_CAMERA_STILL
+#define CQ_TAAU_BY_REGIONS 1   // TAAUMove.cqsh, TAAUPlain.cqsh: drawn with Include/TAARegionVertex.glsl
+#include "Include/TAARegionBits.glsl"
+#endif
+
+void main()
+{
+#ifdef CQ_TAAU_BY_REGIONS
+    if (CQ_OtherRegion())
+        discard;
+    else
+#endif
+        ResolveTAAU();
+}

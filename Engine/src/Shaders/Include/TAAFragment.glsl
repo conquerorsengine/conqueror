@@ -2424,7 +2424,12 @@ void ResolvePlain()
 uniform sampler2D u_RegionMask;   // TAARegions.cqsh: one texel per 16x16 pixels, 1: a moving object is in reach
 #endif
 
-void main()
+#if defined(CQ_TAA_REGION) && (CQ_TAA_REGION == 1 || defined(CQ_TAA_PLAIN))
+#define CQ_TAA_BY_REGIONS 1   // drawn with Include/TAARegionVertex.glsl
+#include "Include/TAARegionBits.glsl"
+#endif
+
+void DrawPixel()
 {
 #ifdef CQ_TAA_REGION
     v_UV = gl_FragCoord.xy * u_Texel;
@@ -2453,4 +2458,14 @@ void main()
 #endif
         ResolveTAA();
 #endif
+}
+
+void main()
+{
+#ifdef CQ_TAA_BY_REGIONS
+    if (CQ_OtherRegion())
+        discard;
+    else   // (Direct3D's discard alone does not end the program)
+#endif
+        DrawPixel();
 }

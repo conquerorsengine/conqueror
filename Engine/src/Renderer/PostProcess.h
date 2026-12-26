@@ -720,6 +720,8 @@ namespace Conqueror
 
         // Shared resources
         static void DrawFullscreenQuad();
+        // The vertices for a program drawn by regions (Include/TAARegionVertex.glsl): two rectangles per eight texels of a row of the map
+        static uint32_t RegionVertices(uint32_t mapWidth, uint32_t mapHeight) { return 12 * ((mapWidth + 7) / 8) * mapHeight; }
         static void DrawWithoutBuffers(uint32_t vertices);   // the vertex shader makes the triangles from gl_VertexID
         static std::shared_ptr<Shader> GetShader(const char* name);
         // The last compile error of the Full Screen Pass shader (the Inspector shows it)
