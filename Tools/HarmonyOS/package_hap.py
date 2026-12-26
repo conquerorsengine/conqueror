@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Conqueror Engine -> HarmonyOS HAP projesi (HarmonyOS 5+ PC "2in1" ve tablet).
 
-Puts the editor (libConquerorEditor.so) or the player (libconqueror.so) built with the OpenHarmony NDK into a DevEco / hvigor project
+Puts the editor (libConquerorsEditor.so) or the player (libconqueror.so) built with the OpenHarmony NDK into a DevEco / hvigor project
 from the Tools/HarmonyOS/template template: the .so files into entry/libs/<abi>/, the engine resources (editor) or the built game
 folder (player) under entry/src/main/resources/rawfile/ (with the cq_files.txt list; the app extracts them to filesDir on first start).
 
@@ -15,7 +15,7 @@ folder (player) under entry/src/main/resources/rawfile/ (with the cq_files.txt l
 Building (OpenHarmony native SDK, e.g. 6.0 Release):
   cmake -Wno-deprecated -S . -B build/ohos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \\
         -DCMAKE_TOOLCHAIN_FILE=<sdk>/native/build/cmake/ohos.toolchain.cmake -DOHOS_ARCH=arm64-v8a -DOHOS_STL=c++_static
-  cmake --build build/ohos-arm64 --target ConquerorEngine conqueror
+  cmake --build build/ohos-arm64 --target ConquerorsEngine conqueror
 
 A signature is needed to install the HAP (DevEco Studio > Project Structure > Signing Configs; on HarmonyOS devices an AppGallery
 Connect debug certificate). An unsigned HAP is only for checking the package structure.
@@ -50,7 +50,7 @@ def fail(msg):
 
 def engine_version():
     text = (ENGINE_ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-    m = re.search(r"project\(ConquerorEngine VERSION ([0-9.]+)", text)
+    m = re.search(r"project\(Conquerors?Engine VERSION ([0-9.]+)", text)
     return m.group(1) if m else "1.0.0"
 
 
@@ -136,7 +136,7 @@ def copy_libraries(out, build_dirs, library, sdk_native):
                     fail(f"libc++_shared.so not found: {libcxx}")
                 shutil.copy2(libcxx, dst_dir / libcxx.name)
     if not found:
-        fail(f"lib{library}.so not found under <build-dir>/lib/<abi>/ (build the {'ConquerorEngine' if library == 'ConquerorEditor' else 'conqueror'} target first)")
+        fail(f"lib{library}.so not found under <build-dir>/lib/<abi>/ (build the {'ConquerorsEngine' if library == 'ConquerorsEditor' else 'conqueror'} target first)")
     return found
 
 
@@ -219,7 +219,7 @@ def main():
     player = args.player.resolve() if args.player else None
     if player and not player.is_dir():
         fail(f"game folder not found: {player}")
-    library = "conqueror" if player else "ConquerorEditor"
+    library = "conqueror" if player else "ConquerorsEditor"
     version = args.version or engine_version()
     game = re.sub(r"[^a-z0-9]", "", player.name.lower()) if player else ""
     values = {

@@ -2,7 +2,7 @@
 #   source ~/qnx800/qnxsdp-env.sh
 #   cmake -S . -B build-qnx -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/QNX/qnx.toolchain.cmake -DCQ_QNX_ARCH=aarch64le \
 #         -DCMAKE_BUILD_TYPE=Release
-#   cmake --build build-qnx --target ConquerorRuntime
+#   cmake --build build-qnx --target ConquerorsRuntime
 # Only the player is built (the editor is a desktop application). Graphics: OpenGL ES 3.x (Screen + EGL), 3D physics (Jolt) off
 # since Jolt does not know QNX (CQ_ENABLE_JOLT), audio: miniaudio has no QNX back end (a silent "null" device).
 set(CMAKE_SYSTEM_NAME QNX)

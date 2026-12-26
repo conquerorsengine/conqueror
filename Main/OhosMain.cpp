@@ -1,5 +1,5 @@
-// HarmonyOS entry point (editor): while libConquerorEditor.so loads, the NAPI module "ConquerorEditor" is registered (ArkTS:
-// import engine from 'libConquerorEditor.so', XComponent libraryname: 'ConquerorEditor'). The engine resources in the HAP
+// HarmonyOS entry point (editor): while libConquerorsEditor.so loads, the NAPI module "ConquerorsEditor" is registered (ArkTS:
+// import engine from 'libConquerorsEditor.so', XComponent libraryname: 'ConquerorsEditor'). The engine resources in the HAP
 // are extracted to filesDir/editor and the editor runs with the desktop's main body (CQ_EditorMain) on the engine thread.
 // The HAP app is a single process, there is no launcher (hub): if no project is given (the ArkTS start() argument), on first
 // launch the sample 3D project is copied to filesDir/Projects/My Project and opened; other projects are opened from the File
@@ -52,7 +52,7 @@ namespace
 
 extern "C" __attribute__((constructor)) void CQ_RegisterEditorModule(void)
 {
-    Conqueror::OHOS::RegisterModule("ConquerorEditor", &EditorEntry, "editor");
+    Conqueror::OHOS::RegisterModule("ConquerorsEditor", &EditorEntry, "editor");
 }
 
 #endif

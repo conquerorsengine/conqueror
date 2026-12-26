@@ -100,7 +100,7 @@ jobs:
           cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/arm64-cross.toolchain.cmake
           -DCQ_ARM64_SYSROOT=$HOME/arm64-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
       - name: Build
-        run: cmake --build build-arm64 --target ConquerorRuntime --parallel
+        run: cmake --build build-arm64 --target ConquerorsRuntime --parallel
 
   linux-cross:
     name: Linux ${{ matrix.arch }} player (cross-compiled from x86_64 with clang, Tools/Linux)
@@ -128,7 +128,7 @@ jobs:
           cmake -S . -B build-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake
           -DCQ_LINUX_ARCH=${{ matrix.arch }} -DCQ_LINUX_SYSROOT=$HOME/sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
       - name: Build
-        run: cmake --build build-cross --target ConquerorRuntime --parallel
+        run: cmake --build build-cross --target ConquerorsRuntime --parallel
 
   web:
     name: Web player (Emscripten, WebAssembly + WebGL 2, single thread and threads)
@@ -146,7 +146,7 @@ jobs:
         run: |
           source $HOME/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF
-          cmake --build build-web --target ConquerorRuntime --parallel
+          cmake --build build-web --target ConquerorsRuntime --parallel
       - name: The player runs in a browser (smoke and water, headless Chrome, WebGL 2)
         timeout-minutes: 10
         run: python3 Tools/Tests/web_player.py --runtime build-web/bin --out web-test
@@ -158,7 +158,7 @@ jobs:
         run: |
           source $HOME/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build-web-mt -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=ON
-          cmake --build build-web-mt --target ConquerorRuntime --parallel
+          cmake --build build-web-mt --target ConquerorsRuntime --parallel
 
   web-webgpu:
     name: Web player with WebGPU (Emscripten, shaders translated with Tint)
@@ -178,7 +178,7 @@ jobs:
         run: |
           source $HOME/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build-webgpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF -DCQ_DAWN_DIR=$HOME/dawn
-          cmake --build build-webgpu --target ConquerorRuntime --parallel
+          cmake --build build-webgpu --target ConquerorsRuntime --parallel
       - name: The player runs in a browser (smoke and water, headless Chrome, WebGPU)
         timeout-minutes: 10
         run: python3 Tools/Tests/web_player.py --runtime build-webgpu/bin --graphics-api webgpu --out webgpu-test
@@ -202,7 +202,7 @@ jobs:
           -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON
           -DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON
       - name: Build
-        run: cmake --build build --target ConquerorRuntime --parallel
+        run: cmake --build build --target ConquerorsRuntime --parallel
 
   windows:
     name: Windows (MSVC)
@@ -421,7 +421,7 @@ jobs:
           cmake -S . -B build-ios -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }}
           -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCQ_RUNTIME_ONLY=ON
       - name: Build
-        run: cmake --build build-ios --target ConquerorRuntime --parallel
+        run: cmake --build build-ios --target ConquerorsRuntime --parallel
 
   freebsd:
     name: FreeBSD (player, in a VM)
@@ -439,7 +439,7 @@ jobs:
               libxkbcommon wayland wayland-protocols evdev-proto
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
 
   openbsd:
     name: OpenBSD (player, in a VM)
@@ -455,7 +455,7 @@ jobs:
             pkg_add -I cmake ninja
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
 
   netbsd:
     name: NetBSD (player, in a VM)
@@ -476,7 +476,7 @@ jobs:
             done
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
 
   hurd:
     name: GNU/Hurd (player, cross-compiled with clang)
@@ -500,7 +500,7 @@ jobs:
           cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake
           -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
       - name: Build
-        run: cmake --build build-hurd --target ConquerorRuntime --parallel
+        run: cmake --build build-hurd --target ConquerorsRuntime --parallel
 
   android:
     name: Android (NDK, arm64-v8a player)
@@ -555,11 +555,11 @@ jobs:
           cmake -Wno-deprecated -S . -B build-ohos -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_TOOLCHAIN_FILE=$HOME/ohos-sdk/native/build/cmake/ohos.toolchain.cmake
           -DOHOS_ARCH=${{ matrix.arch }} -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_static
-      - name: Build (libConquerorEditor.so + libconqueror.so)
-        run: cmake --build build-ohos --target ConquerorEngine conqueror --parallel
+      - name: Build (libConquerorsEditor.so + libconqueror.so)
+        run: cmake --build build-ohos --target ConquerorsEngine conqueror --parallel
       - name: Check the libraries and package the HAP project (no hvigor on the runner)
         run: |
-          for lib in libConquerorEditor.so libconqueror.so; do
+          for lib in libConquerorsEditor.so libconqueror.so; do
             f=build-ohos/lib/${{ matrix.arch }}/$lib
             ls -l "$f"
             # NAPI module registration and the GLFW layer must be inside; only system libraries may be needed at run time
@@ -567,5 +567,5 @@ jobs:
             ~/ohos-sdk/native/llvm/bin/llvm-readelf -d "$f" | grep NEEDED
           done
           python3 Tools/HarmonyOS/package_hap.py --out build-hap --build-dir build-ohos
-          test -f build-hap/entry/libs/${{ matrix.arch }}/libConquerorEditor.so
+          test -f build-hap/entry/libs/${{ matrix.arch }}/libConquerorsEditor.so
           test -f build-hap/entry/src/main/resources/rawfile/cq_files.txt

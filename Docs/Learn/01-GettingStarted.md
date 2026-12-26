@@ -19,7 +19,7 @@ The build produces three programs in `build/bin`:
 | `conquerorsengine` | The editor (`conquerorsengine <project folder>` opens a project directly) |
 | `conquerorsruntime` | The player used by built games |
 
-CMake target names are unchanged (`cmake --build build --target ConquerorRuntime`).
+The CMake targets are `ConquerorsEngine`, `ConquerorsLauncher` and `ConquerorsRuntime` (`cmake --build build --target ConquerorsRuntime`).
 
 Platform-specific notes (Windows, macOS, FreeBSD, Android, QNX cross builds) are in the main [README](../../README.md) and in
 [Platforms](24-Platforms.md).

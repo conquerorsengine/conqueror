@@ -25,7 +25,7 @@ EXTRA_OECMAKE = " \
     -DGLFW_BUILD_WAYLAND=ON \
 "
 
-OECMAKE_TARGET_COMPILE = "ConquerorRuntime"
+OECMAKE_TARGET_COMPILE = "ConquerorsRuntime"
 
 do_install() {
     install -d ${D}${libexecdir}/conqueror

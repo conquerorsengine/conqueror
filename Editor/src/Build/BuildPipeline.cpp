@@ -293,6 +293,18 @@ namespace Conqueror::Editor
 #endif
         }
 
+        // A build folder made with the Makefile generator while the target was called ConquerorRuntime does not know ConquerorsRuntime, and make looks for the
+        // target before it notices that the CMake files changed: CMake writes the Makefile again first. (Ninja does it by itself)
+        void RefreshOldMakefile(const fs::path& buildRoot, const std::function<void(const std::string&)>& log)
+        {
+            std::ifstream makefile(buildRoot / "Makefile", std::ios::binary);
+            if (!makefile)
+                return;
+            const std::string text((std::istreambuf_iterator<char>(makefile)), std::istreambuf_iterator<char>());
+            if (text.find("\nConquerorsRuntime:") == std::string::npos)
+                RunCommand("cmake \"" + buildRoot.string() + "\"", log);
+        }
+
         std::string FormatBytes(uint64_t bytes)
         {
             char buf[64];
@@ -1164,9 +1176,10 @@ namespace Conqueror::Editor
                 if (rc != 0)
                     return fail("Configuring the " + platform + " player failed (exit code " + std::to_string(rc) + "), see the log");
             }
+            RefreshOldMakefile(buildRoot, log);
             // Updated on every build (if the source changed only the changes are compiled)
             step(0.1f, "Compiling the " + platform + " player (the first time takes several minutes)");
-            const int rc = RunCommand("cmake --build \"" + buildRoot.string() + "\" --target ConquerorRuntime -j" + std::to_string(jobs), log);
+            const int rc = RunCommand("cmake --build \"" + buildRoot.string() + "\" --target ConquerorsRuntime -j" + std::to_string(jobs), log);
             if (rc != 0 || !fs::exists(crossExe, ec))
                 return fail("Compiling the " + platform + " player failed (exit code " + std::to_string(rc) + "), see the log");
             playerBinDir = buildRoot / "bin";
@@ -1179,8 +1192,9 @@ namespace Conqueror::Editor
             if (!o.BuildRuntimeIfMissing || !fs::exists(buildDir / "CMakeCache.txt", ec))
                 return fail("Player executable not found: " + runtimeExe.string());
             step(0.1f, "Compiling the player (cmake --build)");
+            RefreshOldMakefile(buildDir, log);
             const unsigned jobs = std::max(2u, std::thread::hardware_concurrency());
-            const int rc = RunCommand("cmake --build \"" + buildDir.string() + "\" --target ConquerorRuntime -j" + std::to_string(jobs), log);
+            const int rc = RunCommand("cmake --build \"" + buildDir.string() + "\" --target ConquerorsRuntime -j" + std::to_string(jobs), log);
             if (rc != 0 || !fs::exists(runtimeExe, ec))
                 return fail("Compiling the player failed (exit code " + std::to_string(rc) + ")");
         }

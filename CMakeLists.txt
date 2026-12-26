@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ConquerorEngine VERSION 0.59.15 LANGUAGES C CXX)
+project(ConquerorsEngine VERSION 0.59.15 LANGUAGES C CXX)
 # The version is in two places: here and in Engine/src/Core/Base/Version.h (the editor's --version, the Hub and the release packages
 # read it from there). In 0.575.3 only this one was updated, and the editor and packages thought they were 0.573.3: configuration
 # stops if they differ
@@ -119,7 +119,7 @@ endfunction()
 # 0.58.0: the executables are named in lower case: conquerorsengine, conquerorslauncher, conquerorsruntime. There is ONE file per program: no
 # compatibility links with the older names (ConquerorsEngine ..., ConquerorEngine ...) are created. The editor installs of older versions are still
 # found by the code that looks for them (ExecutableNames.h); that code only reads.
-# The CMake target names do not change (like --target ConquerorRuntime in CI and the build scripts)
+# The CMake targets have the same names with capitals: ConquerorsEngine, ConquerorsEditor (a library), ConquerorsLauncher, ConquerorsRuntime
 function(cq_executable_name target newname previousname oldname)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${newname})
     # Windows: the main thread's stack is 1 MB by default (Linux 8 MB). The editor of the FPS template died silently (no crash report, the log ended)
@@ -173,7 +173,7 @@ if(ANDROID OR CQ_RUNTIME_ONLY OR CMAKE_SYSTEM_NAME STREQUAL "QNX" OR IOS)
 endif()
 
 # HarmonyOS PC / tablet (the OpenHarmony native SDK toolchain, CMAKE_SYSTEM_NAME=OHOS): the editor and the player are shared
-# libraries the HAP loads (lib/<OHOS_ARCH>/libConquerorEditor.so, libconqueror.so); the ArkTS side gives the XComponent
+# libraries the HAP loads (lib/<OHOS_ARCH>/libConquerorsEditor.so, libconqueror.so); the ArkTS side gives the XComponent
 # surface. The launcher (hub) and the command line tools cannot run as separate processes (a HAP app is a single process). The
 # HAP template and packager: Tools/HarmonyOS
 if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")

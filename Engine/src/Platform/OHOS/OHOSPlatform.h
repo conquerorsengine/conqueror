@@ -17,7 +17,7 @@ namespace Conqueror::OHOS
     using MainFunction = int (*)(int argc, char** argv);
 
     // Registers the target's (editor / player) NAPI module; called while the .so is loaded (a static constructor). moduleName is
-    // the library name ("ConquerorEditor" -> libConquerorEditor.so; ArkTS: import engine from 'libConquerorEditor.so' and the
+    // the library name ("ConquerorsEditor" -> libConquerorsEditor.so; ArkTS: import engine from 'libConquerorsEditor.so' and the
     // XComponent libraryname). main is called on the engine thread (the desktop's main body), contentFolder is the folder under
     // filesDir the HAP rawfile contents are extracted into ("editor", "game")
     CQ_API void RegisterModule(const char* moduleName, MainFunction main, const char* contentFolder);

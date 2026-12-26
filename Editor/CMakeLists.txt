@@ -1,4 +1,4 @@
-project(ConquerorEditor)
+project(ConquerorsEditor)
 
 # Collect all source files
 file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS

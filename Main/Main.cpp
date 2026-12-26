@@ -8,7 +8,7 @@
 extern Conqueror::Application* Conqueror::CreateApplication(ApplicationCommandLineArgs args);
 
 #if defined(CQ_PLATFORM_OHOS)
-// HarmonyOS: the editor is the shared library the HAP loads (libConquerorEditor.so); the NAPI module calls this body
+// HarmonyOS: the editor is the shared library the HAP loads (libConquerorsEditor.so); the NAPI module calls this body
 // on the engine thread (OhosMain.cpp)
 int CQ_EditorMain(int argc, char** argv)
 #else
