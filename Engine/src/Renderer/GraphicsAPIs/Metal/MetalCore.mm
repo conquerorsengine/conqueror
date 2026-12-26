@@ -2,6 +2,7 @@
 
 #include "MetalCore.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/LostFrames.h"
 
 #if defined(CQ_PLATFORM_IOS)
     // iOS / iPadOS: the game view's own CAMetalLayer (Platform/iOS/GLFWiOS.mm)
@@ -29,6 +30,11 @@ namespace Conqueror::MTL
 
         // A command buffer the GPU did not finish (Metal's completion thread sets it): from then on the shaders are noted
         std::atomic<bool> s_GpuError{ false };
+        std::atomic<bool> s_FrameLost{ false };     // a command buffer was stopped since the last look (Recover)
+        std::atomic<uint64_t> s_LostFrom{ UINT64_MAX };   // the first number of Once in a stopped one
+        std::atomic<uint32_t> s_Queue{ 0 };         // the number of the queue in use
+        std::atomic<bool> s_QueueIgnored{ false };  // Metal ignores everything it still sends
+        constexpr NSInteger kAccessRevoked = 4;     // MTLCommandBufferErrorAccessRevoked, called Blacklisted in older SDKs
         std::atomic<int> s_ErrorsLogged{ 0 };
 
         int EnvInt(const char* name)
@@ -145,6 +151,7 @@ namespace Conqueror::MTL
 
         m_Times = EnvInt("CQ_METAL_TIMES") > 0;
         m_Split = (uint32_t)std::max(EnvInt("CQ_METAL_SPLIT"), 0);
+        m_StopAtFrame = (uint64_t)std::max(EnvInt("CQ_METAL_STOP"), 0);
         m_NotePrograms = m_Times;
         if (const char* skip = std::getenv("CQ_METAL_SKIP"))
         {
@@ -156,7 +163,7 @@ namespace Conqueror::MTL
         if (m_Times || m_Split || !m_Skipped.empty())
             CQ_CORE_INFO("[Metal] Diagnostics: GPU times {0}, encoders per command buffer {1}, skipped shaders: {2}", m_Times ? "on" : "off",
                          m_Split ? std::to_string(m_Split) : "all", Join(m_Skipped));
-        m_Inflight = dispatch_semaphore_create(kFrames);
+        NewInflight(kFrames);
         for (Frame& f : m_Frames)
             if (!NewChunk(f, kChunkSize))
             {
@@ -265,6 +272,9 @@ namespace Conqueror::MTL
         id<MTLCommandBuffer> cmd = CommandBuffer();
         const uint64_t frame = m_FrameSerial;
         const uint32_t encoders = m_Encoders;
+        const uint32_t queue = s_Queue;
+        const uint64_t kept = m_KeptCommitted;
+        m_KeptCommitted = m_KeptWork;
         const bool times = m_Times;
         std::vector<std::string> programs;
         programs.swap(m_Programs);
@@ -272,10 +282,18 @@ namespace Conqueror::MTL
             const double ms = ([finished GPUEndTime] - [finished GPUStartTime]) * 1000.0;
             if ([finished status] == MTLCommandBufferStatusError)
             {
+                NSError* e = [finished error];
                 s_GpuError = true;
+                if (queue == s_Queue)   // a late one of the queue before is counted already (Recover)
+                {
+                    uint64_t from = s_LostFrom;
+                    while (kept < from && !s_LostFrom.compare_exchange_weak(from, kept)) {}
+                    s_FrameLost = true;
+                    if (e && [e code] == kAccessRevoked)
+                        s_QueueIgnored = true;
+                }
                 if (s_ErrorsLogged.fetch_add(1) < 8)
                 {
-                    NSError* e = [finished error];
                     CQ_CORE_ERROR("[Metal] The GPU stopped a command buffer of frame {0} after {1:.0f} ms ({2} encoders): {3} (code {4}). Shaders: {5}", frame, ms, encoders,
                                   e ? [[e localizedDescription] UTF8String] : "unknown error", e ? (int)[e code] : 0, Join(programs));
                     LogEncoderStates(e);
@@ -351,6 +369,13 @@ namespace Conqueror::MTL
         return m_Compute;
     }
 
+    void Core::Once(void (^work)())
+    {
+        work();
+        void (^again)() = [work copy];
+        m_Frames[m_FrameIndex].Kept.emplace_back(m_KeptWork++, again);   // after the work: it may have started a new command buffer
+    }
+
     void Core::Flush()
     {
         if (!m_Device)
@@ -358,9 +383,7 @@ namespace Conqueror::MTL
         EndEncoding();
         if (m_Command)
         {
-            id<MTLCommandBuffer> cmd = m_Command;
-            Commit(nil);
-            [cmd waitUntilCompleted];
+            CommitAndWait();
         }
     }
 
@@ -393,12 +416,113 @@ namespace Conqueror::MTL
         ++m_FrameSerial;
         m_FrameIndex = (m_FrameIndex + 1) % kFrames;
         // At most kFrames frames in flight: wait until the next ring slot's frame is done
-        dispatch_semaphore_wait(m_Inflight, DISPATCH_TIME_FOREVER);
+        Await(m_Inflight);
+        Recover();
         Frame& f = m_Frames[m_FrameIndex];
         if (f.Chunks.size() > 1)
             f.Chunks.resize(1);
         f.Chunk = 0;
         f.Offset = 0;
+        f.Kept.clear();
+    }
+
+    // Not forever: a queue the system ignores never finishes anything
+    bool Core::Await(dispatch_semaphore_t semaphore)
+    {
+        while (dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, 100 * (int64_t)NSEC_PER_MSEC)) != 0)
+            if (s_QueueIgnored)
+                return false;
+        return true;
+    }
+
+    // The current command buffer to its end; false: it never came there
+    bool Core::CommitAndWait()
+    {
+        dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        Commit(^{ dispatch_semaphore_signal(done); });
+        return Await(done);
+    }
+
+    // The frames that may be on their way. Counted up from zero: a semaphore that is released below the value it was made with stops the program
+    void Core::NewInflight(uint32_t frames)
+    {
+        m_Inflight = dispatch_semaphore_create(0);
+        for (uint32_t i = 0; i < frames; ++i)
+            dispatch_semaphore_signal(m_Inflight);
+    }
+
+    // The system stopped a command buffer: a time limit, a fault, or another program's work on the same graphics card. After the second one it ignores the
+    // command queue ("access revoked"): one more buffer comes back with an error, the following ones never, and the game waited for them for good behind a
+    // black or frozen picture (Liste 6 item 8: the AR template in the iOS Simulator on a busy Mac). So every stop starts a new queue. What the stopped
+    // frames should have brought over is sent again; the pictures that are drawn once or carried from frame to frame start again (LostFrames)
+    void Core::Recover()
+    {
+        if (m_StopAtFrame && m_FrameSerial == m_StopAtFrame)
+            StopGpu();
+        if (!s_FrameLost)
+            return;
+        // The frames on their way end first (or never will): all losses are known then, and the memory their data came from is still untouched
+        for (uint32_t i = 1; i < kFrames && Await(m_Inflight); ++i) {}
+        NewInflight(kFrames - 1);   // this frame has the other one
+        m_CompletedFrame = m_FrameSerial - 1;
+        for (int attempt = 0; attempt < 3 && s_FrameLost.exchange(false); ++attempt)
+        {
+            LostFrames::Note();
+            if (id<MTLCommandQueue> queue = [m_Device newCommandQueue])
+                m_Queue = queue;
+            ++s_Queue;
+            s_QueueIgnored = false;
+            std::vector<std::pair<uint64_t, void (^)()>> again;
+            for (const Frame& f : m_Frames)
+                for (const auto& k : f.Kept)
+                    if (k.first >= s_LostFrom)
+                        again.push_back(k);
+            std::sort(again.begin(), again.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            for (const auto& k : again)
+                k.second();
+            EndEncoding();
+            CommitAndWait();   // also without copies: whether the new queue works
+            if (m_RecoversLogged < 8)
+            {
+                ++m_RecoversLogged;
+                CQ_CORE_WARN("[Metal] New command queue after the stopped frames (frame {0}, {1}), {2} copies sent again", m_FrameSerial, s_FrameLost ? "it was stopped too" : "it works",
+                             again.size());
+            }
+        }
+        s_LostFrom = UINT64_MAX;
+    }
+
+    // CQ_METAL_STOP=<frame> (tests): two command buffers of about 40 seconds; the system stops each one after 20 (measured in the iOS Simulator). Not work
+    // without an end: nobody stops that there, the graphics card of the Mac hangs
+    void Core::StopGpu()
+    {
+        NSError* error = nil;
+        id<MTLLibrary> library = [m_Device newLibraryWithSource:@"#include <metal_stdlib>\nusing namespace metal;\n"
+                                                                 "kernel void busy(device atomic_uint* v [[buffer(0)]], constant uint& n [[buffer(1)]], uint i [[thread_position_in_grid]]) "
+                                                                 "{ uint x = i + 1; for (uint k = 0; k < n; ++k) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; "
+                                                                 "if ((k & 1023u) == 0u) atomic_fetch_add_explicit(v, x & 1u, memory_order_relaxed); } "
+                                                                 "atomic_store_explicit(v + 1, x, memory_order_relaxed); }"
+                                                        options:nil
+                                                          error:&error];
+        id<MTLComputePipelineState> pipeline = library ? [m_Device newComputePipelineStateWithFunction:[library newFunctionWithName:@"busy"] error:&error] : nil;
+        id<MTLBuffer> values = [m_Device newBufferWithLength:64 options:MTLResourceStorageModeShared];
+        if (!pipeline || !values)
+        {
+            CQ_CORE_ERROR("[Metal] CQ_METAL_STOP: {0}", error ? [[error localizedDescription] UTF8String] : "no pipeline");
+            return;
+        }
+        CQ_CORE_INFO("[Metal] CQ_METAL_STOP: 40 seconds of work, twice, in frame {0}", m_FrameSerial);
+        const uint32_t rounds = 1u << 29;
+        for (int i = 0; i < 2; ++i)
+        {
+            id<MTLComputeCommandEncoder> compute = Compute();
+            [compute setComputePipelineState:pipeline];
+            [compute setBuffer:values offset:0 atIndex:0];
+            [compute setBytes:&rounds length:sizeof(rounds) atIndex:1];
+            [compute dispatchThreadgroups:MTLSizeMake(128, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+            EndEncoding();
+            Commit(nil);
+        }
     }
 
     void Core::Shutdown()
@@ -407,9 +531,8 @@ namespace Conqueror::MTL
             return;
         Flush();
         // Wait for the frames in flight to finish (so the semaphore count comes back)
-        id<MTLCommandBuffer> fence = [m_Queue commandBuffer];
-        [fence commit];
-        [fence waitUntilCompleted];
+        CommandBuffer();
+        CommitAndWait();
         for (Frame& f : m_Frames)
             f.Chunks.clear();
         m_Drawable = nil;

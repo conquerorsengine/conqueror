@@ -9,6 +9,7 @@
 
 import argparse
 import json
+import os
 import plistlib
 import re
 import struct
@@ -112,7 +113,11 @@ def main():
     ap.add_argument("--expect-log", default=None)
     ap.add_argument("--close", action="append", default=[],
                     help="bundle id of an app to terminate before the launch (e.g. the game an earlier step left running)")
+    ap.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="environment variable of the game (e.g. CQ_METAL_STOP=400)")
     args = ap.parse_args()
+    for pair in args.env:
+        name, _, value = pair.partition("=")
+        os.environ["SIMCTL_CHILD_" + name] = value   # simctl gives these to the app it launches
 
     bundle_id = plistlib.load(open(args.app / "Info.plist", "rb"))["CFBundleIdentifier"]
     devices = json.loads(sh(["xcrun", "simctl", "list", "devices", "available", "-j"]).stdout)["devices"]
@@ -128,6 +133,8 @@ def main():
     for other in args.close:
         if other != bundle_id:
             sh(["xcrun", "simctl", "terminate", udid, other], check=False)
+    if args.env:   # the game of an earlier step still runs without them
+        sh(["xcrun", "simctl", "terminate", udid, bundle_id], check=False)
     # The simulator starts the app on its own side: a relative path is resolved there, and when it could not open SpringBoard
     # refused to launch
     out_log = Path(args.screenshot).resolve().with_suffix(".log")

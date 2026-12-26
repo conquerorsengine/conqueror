@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct GLFWwindow;
@@ -69,6 +70,10 @@ namespace Conqueror::MTL
         // CQ_METAL_SKIP=Particle,Ribbon: the draws and dispatches of these shaders are left out (to find the one that breaks a frame)
         bool Skips(const std::string& label) const;
 
+        // Work whose result is kept: data for a texture or a buffer, mipmaps, a ray tracing structure. Encoded now, and again (in the same order) when the
+        // system stopped the command buffer it was in, see Recover. The block takes the encoder from Core itself
+        void Once(void (^work)());
+
         // Submit the commands and wait for the GPU (read-back)
         void Flush();
         uint64_t FrameSerial() const { return m_FrameSerial; }
@@ -88,12 +93,18 @@ namespace Conqueror::MTL
             std::vector<id<MTLBuffer>> Chunks;           // the first piece persistent, the overflows released when the frame ends
             size_t Chunk = 0;
             uint64_t Offset = 0;
+            std::vector<std::pair<uint64_t, void (^)()>> Kept;   // Once: number and work; the data it reads is in the pieces above
         };
         bool NewChunk(Frame& f, uint64_t size);
         // Commit the current command buffer; done runs on Metal's thread when the GPU has finished it
         void Commit(void (^done)());
         // CQ_METAL_SPLIT=N: a new command buffer after every N encoders
         void SplitCommands();
+        bool Await(dispatch_semaphore_t semaphore);
+        bool CommitAndWait();
+        void NewInflight(uint32_t frames);
+        void Recover();
+        void StopGpu();
 
         GLFWwindow* m_Window = nullptr;
         id<MTLDevice> m_Device = nil;
@@ -111,6 +122,9 @@ namespace Conqueror::MTL
         volatile uint64_t m_CompletedFrame = 0;
         uint64_t m_EncoderEpoch = 1;
         uint32_t m_Encoders = 0, m_Split = 0;            // encoders in the current command buffer, the most in one (0: no limit)
+        uint64_t m_KeptWork = 0, m_KeptCommitted = 0;    // the numbers of Once: given out, committed
+        uint64_t m_StopAtFrame = 0;                      // CQ_METAL_STOP
+        uint32_t m_RecoversLogged = 0;
         bool m_Times = false;
         bool m_NotePrograms = false;
         std::vector<std::string> m_Programs;             // of the current command buffer
