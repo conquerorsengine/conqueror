@@ -1,0 +1,10 @@
+# template: vehicle
+# Liste 1 item 14: a cascade of the sun's shadow map draws only the objects whose shadow a pixel that reads this cascade can see. The square of a cascade
+# covers far more than its part of the view: beside the start line the cars were drawn into every cascade, 538 shadow draw calls a frame, now 127
+timeout 200
+wait_until 60000 layout_settled
+focus Viewport
+camera 9 14 20 0 0.6 68
+wait 20
+render_stats shadow_max 250
+quit

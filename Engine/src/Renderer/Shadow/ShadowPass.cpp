@@ -24,6 +24,8 @@
 
 #include <unordered_map>
 #include <glad/glad.h>
+
+#include <limits>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <cmath>
@@ -197,6 +199,81 @@ namespace Conqueror
         RenderCommand::DrawIndexed(mesh.GetVertexArray(), mesh.GetIndexCount());
     }
 
+    // Where the pixels that read one cascade can lie (Lighting.glsl CQ_SunShadow, VolumetricFog.cqsh): the slice of the view between two splits, as seen from the
+    // light. The cascade's square covers the sphere around that slice, four and more times as much: a car next to the camera was drawn into every cascade although
+    // only the first one shows its shadow. A caster whose shadow cannot touch the slice changes no pixel
+    struct ShadowPass::ReceiverSlice
+    {
+        glm::mat4 View{ 1.0f };          // world -> light (looks along -z)
+        glm::vec3 Edges[8];              // outline of the slice: outward normal, distance
+        int EdgeCount = 0;               // 0: not known, everything may be seen
+        glm::vec2 Min{ 0.0f }, Max{ 0.0f };
+        float Farthest = 0.0f;           // depth of the last point a shadow can fall on
+
+        ReceiverSlice() = default;
+        ReceiverSlice(const glm::mat4& view, const glm::vec3 (&corners)[8], float margin) : View(view)
+        {
+            glm::vec2 p[8];
+            Farthest = -std::numeric_limits<float>::infinity();
+            for (int k = 0; k < 8; ++k)
+            {
+                const glm::vec3 c = glm::vec3(view * glm::vec4(corners[k], 1.0f));
+                if (!std::isfinite(c.x) || !std::isfinite(c.y) || !std::isfinite(c.z))
+                    return;
+                p[k] = glm::vec2(c);
+                Farthest = std::max(Farthest, -c.z + margin);
+            }
+            // The convex outline (Andrew's monotone chain, counter-clockwise)
+            std::sort(p, p + 8, [](const glm::vec2& a, const glm::vec2& b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
+            Min = glm::vec2(p[0].x, p[0].y);
+            Max = Min;
+            glm::vec2 hull[17];
+            int n = 0;
+            auto turn = [](const glm::vec2& a, const glm::vec2& b, const glm::vec2& c) { return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x); };
+            for (int k = 0; k < 8; ++k)
+            {
+                Min = glm::min(Min, p[k]);
+                Max = glm::max(Max, p[k]);
+                while (n >= 2 && turn(hull[n - 2], hull[n - 1], p[k]) <= 0.0f) --n;
+                hull[n++] = p[k];
+            }
+            for (int k = 6, lower = n + 1; k >= 0; --k)
+            {
+                while (n >= lower && turn(hull[n - 2], hull[n - 1], p[k]) <= 0.0f) --n;
+                hull[n++] = p[k];
+            }
+            --n;    // the first point again
+            Min -= margin;
+            Max += margin;
+            if (n < 3)
+                return;
+            for (int k = 0; k < n; ++k)
+            {
+                const glm::vec2 d = hull[(k + 1) % n] - hull[k];
+                const float length = glm::length(d);
+                if (!(length > 1e-6f))
+                    continue;
+                const glm::vec2 normal(d.y / length, -d.x / length);
+                Edges[EdgeCount++] = glm::vec3(normal, glm::dot(normal, hull[k]) + margin);
+            }
+        }
+
+        bool Misses(const glm::mat4& world, const glm::vec3& center, const glm::vec3& extents) const
+        {
+            if (EdgeCount == 0)
+                return false;
+            const glm::mat4 m = View * world;
+            const glm::vec3 c = glm::vec3(m * glm::vec4(center, 1.0f));
+            const glm::vec3 e = glm::abs(glm::vec3(m[0])) * extents.x + glm::abs(glm::vec3(m[1])) * extents.y + glm::abs(glm::vec3(m[2])) * extents.z;
+            if (c.x - e.x > Max.x || c.x + e.x < Min.x || c.y - e.y > Max.y || c.y + e.y < Min.y || -c.z - e.z > Farthest)
+                return true;
+            for (int k = 0; k < EdgeCount; ++k)
+                if (Edges[k].x * c.x + Edges[k].y * c.y - std::abs(Edges[k].x) * e.x - std::abs(Edges[k].y) * e.y > Edges[k].z)
+                    return true;
+            return false;
+        }
+    };
+
     void ShadowPass::Init()
     {
         m_DirectionalShadowMap = ShadowMap::Create(4096, 4096);
@@ -334,9 +411,14 @@ namespace Conqueror
         static thread_local std::unordered_map<uint32_t, CasterBox> s_SkinnedBoxes;
         s_SkinnedBoxes.clear();
         glm::vec4 planes[6];
-        auto outside = [&](const Mesh& mesh, const glm::mat4& world) {
+        ReceiverSlice slices[kMaxCascades];
+        const ReceiverSlice* slice = nullptr;
+        // swaying: the wind moves its vertices out of its bounds
+        auto outside = [&](const Mesh& mesh, const glm::mat4& world, bool swaying = false) {
             if (!cull || !(mesh.GetBoundsRadius() > 0.0f))
                 return false;
+            if (!swaying && slice->Misses(world, mesh.GetBoundsCenter(), mesh.GetBoundsExtents()))
+                return true;
             glm::vec3 c, e;
             Renderer3D::TransformBox(world, mesh.GetBoundsCenter(), mesh.GetBoundsExtents(), c, e);
             return !Renderer3D::BoxInFrustum(planes, c, e);
@@ -387,6 +469,24 @@ namespace Conqueror
             const int row = i / cols;
             m_CascadeRects[i] = glm::vec4((float)col / cols, (float)row / rows, 1.0f / cols, 1.0f / rows);
             Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
+            if (cameraProj[3][3] == 0.0f)   // perspective
+            {
+                // The pixels of the cascade before blend into this one near its end; 2 % more on every side for the jitter of the picture and of the fog. The
+                // margin: what the filter reaches (14 texels times 1.24, the longest arm of its disk, Lighting.glsl) and the shift along the normal
+                const float from = i == 0 ? 0.0f : std::max(splitNear - FadeBand(settings) * 1.01f, 0.0f), to = splitFar * 1.001f;
+                const float softness = std::max(settings.Softness, 0.25f);
+                const float margin = (17.5f * softness + 3.0f) * texelSize + std::max(settings.NormalBias, texelSize);
+                const glm::vec3 middle = (rayDir[0] + rayDir[1] + rayDir[2] + rayDir[3]) * 0.25f;
+                glm::vec3 receivers[8];
+                for (int k = 0; k < 4; ++k)
+                {
+                    const glm::vec3 ray = middle + (rayDir[k] - middle) * 1.02f;
+                    receivers[k] = cameraPos + ray * from;
+                    receivers[k + 4] = cameraPos + ray * to;
+                }
+                slices[i] = ReceiverSlice(lightView, receivers, margin);
+            }
+            slice = &slices[i];
             CasterList& casters = m_Casters[i];
             for (auto entity : meshView)
             {
@@ -477,6 +577,7 @@ namespace Conqueror
             // last tree of the previous cascade)
             m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
             Renderer3D::ExtractFrustum(m_LightSpaceMatrices[i], planes);
+            slice = &slices[i];
 
             bool batches = false;
             for (size_t b = 0; b < m_Casters[i].Used; ++b)
@@ -583,7 +684,8 @@ namespace Conqueror
                             }
                             it = s_SkinnedBoxes.emplace((uint32_t)entity, box).first;
                         }
-                        if (it->second.Valid && !Renderer3D::BoxInFrustum(planes, it->second.Center, it->second.Extents))
+                        if (it->second.Valid && (!Renderer3D::BoxInFrustum(planes, it->second.Center, it->second.Extents)
+                                                 || slice->Misses(glm::mat4(1.0f), it->second.Center, it->second.Extents)))
                             continue;
                     }
 
@@ -656,7 +758,7 @@ namespace Conqueror
                 for (size_t mi = 0; mi < model->Meshes.size(); ++mi)
                 {
                     auto& mesh = model->Meshes[mi];
-                    if (!mesh || outside(*mesh, transform.WorldTransform))
+                    if (!mesh || outside(*mesh, transform.WorldTransform, windy))
                         continue;
                     // The shadow uses the automatic LOD too (a cheap depth draw)
                     const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh.get();

@@ -2188,7 +2188,7 @@ namespace Conqueror
         int cascades = s_ShadowPass.GetActiveCascadeCount();
         bool shadowsOn = cascades > 0 && rs.Shadows.Enabled && s->Sun.CastShadows;
         f.ShadowParams = glm::vec4(shadowsOn ? 1.0f : 0.0f, rs.Shadows.Strength, (float)rs.Shadows.Quality, rs.Shadows.Softness);
-        float fadeBand = std::max(rs.Shadows.Distance * 0.06f, 0.5f);
+        float fadeBand = ShadowPass::FadeBand(rs.Shadows);
         f.ShadowParams2 = glm::vec4(rs.Shadows.DepthBias, rs.Shadows.NormalBias, (float)cascades, fadeBand);
         f.ShadowColor = glm::vec4(rs.Shadows.Color, 0.0f);
         const auto& lsm = s_ShadowPass.GetLightSpaceMatrices();

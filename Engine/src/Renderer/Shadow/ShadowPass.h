@@ -46,6 +46,8 @@ namespace Conqueror
                      const glm::vec3& cameraPos = glm::vec3(0.0f));
 
         uint32_t GetAtlasTextureID() const;
+        // The band before the end of a cascade in which its shadows blend into the next one's, world units (Lighting.glsl CQ_SunShadow)
+        static float FadeBand(const ShadowSettings& settings) { return std::max(settings.Distance * 0.06f, 0.5f); }
         std::shared_ptr<ShadowMap> GetDirectionalShadowMap() const { return m_DirectionalShadowMap; }
         const std::vector<glm::mat4>& GetLightSpaceMatrices() const { return m_LightSpaceMatrices; }
         const std::vector<float>& GetCascadeSplits() const { return m_CascadeSplits; }
@@ -70,6 +72,7 @@ namespace Conqueror
     private:
         void CalculateCascadeSplits(float nearPlane, float farPlane, int count, float lambda);
         void EnsureResolution(int resolution);
+        struct ReceiverSlice;
 
         std::shared_ptr<ShadowMap> m_DirectionalShadowMap;
         std::shared_ptr<Shader> m_DepthShader;
