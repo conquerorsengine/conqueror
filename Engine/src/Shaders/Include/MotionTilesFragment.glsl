@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 #include "Include/GatherCompat.glsl"
 
 layout(location = 0) out vec4 Tile;
@@ -86,7 +87,7 @@ void main()
         for (int x = 0; x < 2; ++x)
         {
             vec2 corner = vec2(t * 4 + ivec2(x, y) * 2 + 1) * texel;   // the corner between 2x2 pixels
-            vec4 d = textureGather(u_Depth, corner, 0);
+            vec4 d = CQ_SCENE_DEPTH(textureGather(u_Depth, corner, 0));
             lo = min(lo, d);
             hi = max(hi, d);
             if (u_HasVelocity == 1)

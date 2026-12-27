@@ -4,6 +4,7 @@
 // normals per pixel instead of 75 and 26) and shared. The same places, weights and result; where compute shaders are missing the fragment version runs
 #type compute
 #version 450
+#include "Include/SceneDepth.glsl"
 layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(binding = 0, rgba16f) uniform writeonly image2D u_Output;
@@ -55,7 +56,7 @@ void main()
     {
         int row = e / kSide;
         vec2 uv = first + vec2(e - row * kSide, row) * step;
-        float d = textureLod(u_Depth, uv + corner, 0.0).r;
+        float d = CQ_SCENE_DEPTH(textureLod(u_Depth, uv + corner, 0.0).r);
         vec4 g = textureLod(u_GNormal, uv + corner, 0.0);
         vec3 light = textureLod(u_Source, uv, 0.0).rgb;
         vec3 n = OctDecode(g.xy);

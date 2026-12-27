@@ -18,6 +18,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 layout(location = 0) out vec4 o_Color;
 layout(location = 1) out vec4 o_State;
 in vec2 v_UV;
@@ -106,7 +107,7 @@ void main()
             return;
         }
     }
-    if (u_LiveBackground == 1 && texture(u_Depth, v_UV).r >= 1.0)
+    if (u_LiveBackground == 1 && CQ_SCENE_DEPTH(texture(u_Depth, v_UV).r) >= 1.0)
         return;
     // Nothing of the 5x5 below in this tile: its reads are skipped (the same result)
     vec4 tile = u_HasMotionTiles == 1 ? texelFetch(u_MotionTiles, ivec2(v_UV * vec2(textureSize(u_Depth, 0))) / 4, 0) : vec4(1.0);
@@ -150,7 +151,7 @@ void main()
         float dMin = 1.0, dMax = 0.0;
         for (int k = 0; k < 25; ++k)
         {
-            float d = texture(u_Depth, v_UV + vec2(k % 5 - 2, k / 5 - 2) * u_Texel).r;
+            float d = CQ_SCENE_DEPTH(texture(u_Depth, v_UV + vec2(k % 5 - 2, k / 5 - 2) * u_Texel).r);
             dMin = min(dMin, d);
             dMax = max(dMax, d);
         }
@@ -166,7 +167,7 @@ void main()
                 if (!((x * y == 0 || abs(x) == 2) && abs(x) + abs(y) != 3))
                     continue;
                 vec2 uv = v_UV + vec2(x, y) * u_Texel;
-                float rawDepth = texture(u_Depth, uv).r;
+                float rawDepth = CQ_SCENE_DEPTH(texture(u_Depth, uv).r);
                 vec4 wp = u_InvViewProj * vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
                 if (rawDepth < 1.0 && InMovingShadow(wp.xyz / wp.w))
                     inShadowBox = true;

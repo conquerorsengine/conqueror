@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "VkGLInterop.h"
 #include "Core/Utils/TypedStruct.h"
 
@@ -487,7 +488,7 @@ namespace Conqueror::VkGLInterop
         {
             const char* vsSrc = "#version 450 core\nvoid main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }\n";
             const char* fsSrc = "#version 450 core\nlayout(location = 0) out float o_Depth;\nlayout(binding = 0) uniform sampler2D u_Depth;\n"
-                                "void main(){ o_Depth = texelFetch(u_Depth, ivec2(gl_FragCoord.xy), 0).r; }\n";
+                                "uniform int u_Reversed;\nvoid main(){ float d = texelFetch(u_Depth, ivec2(gl_FragCoord.xy), 0).r; o_Depth = u_Reversed == 1 ? 1.0 - d : d; }\n";
             auto compile = [](GLenum type, const char* src) {
                 GLuint sh = glCreateShader(type);
                 glShaderSource(sh, 1, &src, nullptr);
@@ -516,6 +517,7 @@ namespace Conqueror::VkGLInterop
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
         glUseProgram(s_Program);
+        glUniform1i(glGetUniformLocation(s_Program, "u_Reversed"), SceneDepth::Reversed() ? 1 : 0);
         glBindTextureUnit(0, glDepthTexture);
         glBindVertexArray(s_VAO);
         glDrawArrays(GL_TRIANGLES, 0, 3);

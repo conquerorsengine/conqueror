@@ -53,7 +53,11 @@ namespace Conqueror::MtlGL
                 comp.set_msl_options(mo);
                 spirv_cross::CompilerGLSL::Options go = comp.get_common_options();
                 go.vertex.flip_vert_y = true;          // The GL row order is kept (images are kept in the GL orientation)
-                go.vertex.fixup_clipspace = true;      // z: [-w,w] -> [0,w]
+                // z: [-w,w] -> [0,w]; a program with CQ_ClipBlock writes it so itself (Renderer/SceneDepth.h)
+                go.vertex.fixup_clipspace = true;
+                for (const auto& block : comp.get_shader_resources().uniform_buffers)
+                    if (block.name.find("CQ_ClipBlock") != std::string::npos)
+                        go.vertex.fixup_clipspace = false;
                 comp.set_common_options(go);
                 // The constant buffers after the vertex attribute buffers (0..15)
                 spirv_cross::ShaderResources res = comp.get_shader_resources();

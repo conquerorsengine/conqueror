@@ -19,6 +19,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 layout(location = 0) out vec4 FragColor;
 #include "Include/ExactFillCommon.glsl"
 
@@ -71,7 +72,7 @@ vec4 StillSample(ivec2 outPix)
     for (int k = 0; k < 9; ++k)
     {
         ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
-        float dep = texelFetch(u_Depth, t, 0).r;
+        float dep = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
         float wd = dep >= 1.0 ? 1e30 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
         // A sample outside the surfaces around the exact depth (an unrecorded draw: billboard, alpha-cutout instance): not used
         unknown = unknown || (wd > 1e29 ? wide.y < 1e29 : (wd < wide.x * 0.97 - 0.02 || (wide.y < 1e29 && wd > wide.y * 1.03 + 0.02)));

@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 #include "Include/ControlFlow.glsl"
 
 #include "Include/Common.glsl"
@@ -121,7 +122,7 @@ float SceneCoverageAt(vec2 fragCoord, float pull)
         ivec2 o = ivec2(k & 1, k >> 1);
         ivec2 t = clamp(b + o, ivec2(0), sz - 1);
         float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-        float sceneDepth = texelFetch(u_SceneDepth, t, 0).r;
+        float sceneDepth = CQ_SCENE_DEPTH(texelFetch(u_SceneDepth, t, 0).r);
         vec2 ndc = (vec2(t) + 0.5) / vec2(sz) * 2.0 - 1.0 - u_JitterNDC;
         cover += w * GridShown(vec4(PlaneInvW(ndc)), pull, vec4(sceneDepth)).x;
     }
@@ -150,7 +151,7 @@ float ExactCoverage(ivec2 ip, float pull, out vec2 range)
     {
         vec2 texel = 1.0 / vec2(textureSize(u_ExactDepth, 0)), at = vec2(first) + 1.0;
         // Each gather's own samples (own: not in one before) are added at once: few values are kept, so that Intel's compiler can run 16 pixels together
-#define CQ_SAMPLES(across, up, own) { vec4 depths = textureGather(u_ExactDepth, (at + vec2(across, up)) * texel, 0); \
+#define CQ_SAMPLES(across, up, own) { vec4 depths = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (at + vec2(across, up)) * texel, 0)); \
         cover += dot(GridShown(iw + slope.x * (across + vec4(0.0, 1.0, 1.0, 0.0)) + slope.y * (up + vec4(1.0, 1.0, 0.0, 0.0)), pull, depths), own); \
         nearest = min(nearest, min(min(depths.x, depths.y), min(depths.z, depths.w))); farthest = max(farthest, max(max(depths.x, depths.y), max(depths.z, depths.w))); }
         CQ_SAMPLES(0.0, 0.0, vec4(1.0))
@@ -162,7 +163,7 @@ float ExactCoverage(ivec2 ip, float pull, out vec2 range)
         for (int s = 0; s < u_ExactFactor * u_ExactFactor; ++s)
         {
             ivec2 sub = ivec2(s % u_ExactFactor, s / u_ExactFactor);
-            float sceneDepth = texelFetch(u_ExactDepth, first + sub, 0).r;
+            float sceneDepth = CQ_SCENE_DEPTH(texelFetch(u_ExactDepth, first + sub, 0).r);
             cover += GridShown(vec4(iw + dot(slope, vec2(sub))), pull, vec4(sceneDepth)).x;
             nearest = min(nearest, sceneDepth);
             farthest = max(farthest, sceneDepth);
@@ -214,7 +215,7 @@ bool ExactMatchesScene(vec2 fragCoord, vec2 own)
     for (int k = 0; k < 4; ++k)
     {
         ivec2 t = clamp(b + ivec2(k & 1, k >> 1), ivec2(0), sz - 1);
-        nearestDepth = min(nearestDepth, texelFetch(u_SceneDepth, t, 0).r);
+        nearestDepth = min(nearestDepth, CQ_SCENE_DEPTH(texelFetch(u_SceneDepth, t, 0).r));
     }
     float sceneNear = LinearDistance(nearestDepth);
     float farLimit = sceneNear * 0.97 - 0.01;
@@ -234,7 +235,7 @@ bool ExactMatchesScene(vec2 fragCoord, vec2 own)
         for (int k = 0; k < 8; ++k)
         {
             int at = min(i + k, blocks * blocks - 1);
-            vec4 g = textureGather(u_ExactDepth, (first + vec2(min(ivec2(at % blocks, at / blocks) * 2, ivec2(side - 2)))) * texel, 0);
+            vec4 g = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (first + vec2(min(ivec2(at % blocks, at / blocks) * 2, ivec2(side - 2)))) * texel, 0));
             nearest = min(nearest, g);
             farthest = max(farthest, g);
         }

@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "DebugDraw.h"
 #include "DebugDrawInternal.h"
 #include "DebugPalette.h"
@@ -72,7 +73,7 @@ namespace Conqueror
         
         // Shader
         std::string vertexSrc = R"(
-            #version 330 core
+            #version 450 core
             layout(location = 0) in vec3 a_Position;
             layout(location = 1) in vec4 a_Color;
             
@@ -92,7 +93,7 @@ namespace Conqueror
         )";
         
         std::string fragmentSrc = R"(
-            #version 330 core
+            #version 450 core
             layout(location = 0) out vec4 color;
             
             in vec4 v_Color;
@@ -108,6 +109,11 @@ namespace Conqueror
             // depth change over one internal pixel is enough
             uniform int u_SceneTest = 0;
             uniform sampler2D u_SceneDepth;
+            #ifdef CQ_REVERSED_DEPTH
+            #define CQ_SCENE_DEPTH(stored) (1.0 - (stored))
+            #else
+            #define CQ_SCENE_DEPTH(stored) (stored)
+            #endif
             uniform vec4 u_OutRect;
             uniform vec3 u_ProjZ;        // (P22, P32, orthographic)
             float LinDepth(float d)
@@ -120,7 +126,7 @@ namespace Conqueror
                 ivec2 sz = textureSize(u_SceneDepth, 0);
                 vec2 uv = (gl_FragCoord.xy - u_OutRect.xy) / max(u_OutRect.zw, vec2(1.0));
                 ivec2 p = clamp(ivec2(uv * vec2(sz)), ivec2(0), sz - 1);
-                float c = texelFetch(u_SceneDepth, p, 0).r;
+                float c = CQ_SCENE_DEPTH(texelFetch(u_SceneDepth, p, 0).r);
                 if (c >= 1.0)
                     return false;   // sky
                 float lc = LinDepth(c);
@@ -133,8 +139,8 @@ namespace Conqueror
                 for (int axis = 0; axis < 2; ++axis)
                 {
                     ivec2 o = axis == 0 ? ivec2(1, 0) : ivec2(0, 1);
-                    float a = texelFetch(u_SceneDepth, clamp(p + o, ivec2(0), sz - 1), 0).r;
-                    float b = texelFetch(u_SceneDepth, clamp(p - o, ivec2(0), sz - 1), 0).r;
+                    float a = CQ_SCENE_DEPTH(texelFetch(u_SceneDepth, clamp(p + o, ivec2(0), sz - 1), 0).r);
+                    float b = CQ_SCENE_DEPTH(texelFetch(u_SceneDepth, clamp(p - o, ivec2(0), sz - 1), 0).r);
                     float da = a >= 1.0 ? 1e30 : abs(LinDepth(a) - lc);
                     float db = b >= 1.0 ? 1e30 : abs(LinDepth(b) - lc);
                     float m = min(da, db);
@@ -531,6 +537,7 @@ namespace Conqueror
 
         s_Data->LineShader->Bind();
         s_Data->LineShader->SetMat4("u_ViewProjection", viewProjection);
+        const SceneDepth::Matrix depth(viewProjection);
         s_Data->LineShader->SetFloat3("u_CameraPosition", s_Data->CameraPosition);
         s_Data->LineShader->SetFloat("u_FadeRadius", s_Data->GridFadeRadius);
         s_Data->LineShader->SetFloat("u_GridStep", s_Data->GridStep);

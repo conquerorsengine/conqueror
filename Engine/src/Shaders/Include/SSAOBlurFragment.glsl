@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 #include "Include/ControlFlow.glsl"
 #include "Include/GatherCompat.glsl"
 #include "Include/AOUpsample.glsl"
@@ -66,15 +67,15 @@ void main()
     vec2 texel = 1.0 / size, at = vec2(c);
     // Blocks: a the pixel, its left and lower neighbours, b the right ones, e the upper ones, f the upper right corner. In a block x is the upper
     // left, y the upper right, z the lower right, w the lower left texel
-    vec4 da = textureGather(u_Depth, at * texel, 0);
+    vec4 da = CQ_SCENE_DEPTH(textureGather(u_Depth, at * texel, 0));
     if (da.y >= 1.0)
     {
         FragAO = 1.0;
         return;
     }
     vec4 za = ViewDepths(da);
-    vec4 zb = ViewDepths(textureGather(u_Depth, (at + vec2(2.0, 0.0)) * texel, 0));
-    vec4 ze = ViewDepths(textureGather(u_Depth, (at + vec2(0.0, 2.0)) * texel, 0));
+    vec4 zb = ViewDepths(CQ_SCENE_DEPTH(textureGather(u_Depth, (at + vec2(2.0, 0.0)) * texel, 0)));
+    vec4 ze = ViewDepths(CQ_SCENE_DEPTH(textureGather(u_Depth, (at + vec2(0.0, 2.0)) * texel, 0)));
     float zc = za.y;
     // The surface's slope on screen: the smaller difference of the two sides (at an edge the other
     // surface is not looked at)
@@ -84,7 +85,7 @@ void main()
     CQ_BRANCH if (spatial > 10.5)
     {
         // The weight beyond the 3 x 3 is below 1e-4 (exp(-0.88 spatial)): a twentieth of a level
-        float zf = ViewDepths(textureGather(u_Depth, (at + 2.0) * texel, 0)).w;
+        float zf = ViewDepths(CQ_SCENE_DEPTH(textureGather(u_Depth, (at + 2.0) * texel, 0))).w;
         vec4 oa = textureGather(u_AO, at * texel, 0);
         vec4 ob = textureGather(u_AO, (at + vec2(2.0, 0.0)) * texel, 0);
         vec4 oe = textureGather(u_AO, (at + vec2(0.0, 2.0)) * texel, 0);
@@ -105,7 +106,7 @@ void main()
     {
         vec2 o = vec2(k % 3, k / 3) * 2.0 - 2.0;   // the lower left texel of the block, from the pixel
         vec2 uv = (at + o + 1.0) * texel;
-        vec4 z = ViewDepths(textureGather(u_Depth, uv, 0));
+        vec4 z = ViewDepths(CQ_SCENE_DEPTH(textureGather(u_Depth, uv, 0)));
         vec4 ox = vec4(o.x, o.x + 1.0, o.x + 1.0, o.x), oy = vec4(o.y + 1.0, o.y + 1.0, o.y, o.y);
         vec4 rel = (z - (zc + gx * ox + gy * oy)) * toTol;
         vec4 w = exp(-0.22 * spatial * (ox * ox + oy * oy) - rel * rel);
@@ -119,7 +120,7 @@ void main()
 #else
 float DepthAt(ivec2 t, ivec2 hsz, ivec2 fsz)
 {
-    float d = texelFetch(u_Depth, AOSourceTexel(clamp(t, ivec2(0), hsz - 1), hsz, fsz), 0).r;
+    float d = CQ_SCENE_DEPTH(texelFetch(u_Depth, AOSourceTexel(clamp(t, ivec2(0), hsz - 1), hsz, fsz), 0).r);
     return d >= 1.0 ? -1.0 : AOViewDepth(d, u_NearFar);
 }
 
@@ -148,7 +149,7 @@ void main()
         if (abs(gy) > 1e8) gy = 0.0;
     }
     ivec2 ft = AOSourceTexel(c, hsz, fsz);
-    float spatial = SpatialScale(ft, vec2(fsz), texelFetch(u_Depth, ft, 0).r);
+    float spatial = SpatialScale(ft, vec2(fsz), CQ_SCENE_DEPTH(texelFetch(u_Depth, ft, 0).r));
     float tol = 0.02 * zc + 0.02;
     float sum = 0.0;
     float wsum = 0.0;

@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // TAAU (TAA + NIS / FSR 1 / CAS ...): the fragment stage of TAAU.cqsh, TAAUStill.cqsh and TAAUMove.cqsh
 // Several programs of this file draw parts of the same frame: the same formula has to give the same last digit in all of them, so Direct3D's compiler (FXC)
 // must not reorder the arithmetic. The name of the output tells it (DxShaderTranslate.cpp): the source is written anew on the way there, a #define, a
@@ -136,13 +137,13 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, vec2 inSize, out float occW
     float dmax = 0.0;
     for (int j = 0; j <= 1 * cqLoopOne; ++j)
     for (int i = 0; i <= 1 * cqLoopOne; ++i)
-        dmax = max(dmax, texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r);
+        dmax = max(dmax, CQ_SCENE_DEPTH(texelFetch(u_PrevDepth, clamp(p0 + ivec2(i, j), ivec2(0), psz - 1), 0).r));
     occW = ViewW(prevUV, dmax);
     if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
         return -1.0;
     // Where the occluder's point (its place in the previous frame) is this frame (assuming a static
     // surface)
-    float dq = texelFetch(u_PrevDepth, clamp(ivec2(prevUV * vec2(psz)), ivec2(0), psz - 1), 0).r;
+    float dq = CQ_SCENE_DEPTH(texelFetch(u_PrevDepth, clamp(ivec2(prevUV * vec2(psz)), ivec2(0), psz - 1), 0).r);
     vec4 q = u_PrevInvViewProj * vec4(prevUV * 2.0 - 1.0, dq * 2.0 - 1.0, 1.0);
     q /= q.w;
     vec4 qn = u_ViewProjNow * q;
@@ -406,7 +407,7 @@ void ResolveTAAU()
         mn = min(mn, yc);
         mx = max(mx, yc);
         m1 += yc.x;
-        float dep = texelFetch(u_Depth, t, 0).r;
+        float dep = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
         if (dep < closest)
         {
             closest = dep;
@@ -525,7 +526,7 @@ void ResolveTAAU()
     // close to this point's) are gathered in a separate range: the history of a disoccluded pixel is clipped only to the
     // colours of its own surface
     ivec2 cTex = clamp(base, ivec2(0), inMax);
-    float cDepth = texelFetch(u_Depth, cTex, 0).r;
+    float cDepth = CQ_SCENE_DEPTH(texelFetch(u_Depth, cTex, 0).r);
     // No object velocity and no mark of the motion vector pass around this pixel (MotionTiles.cqsh, the usual case): the velocity buffer is not read
     bool velocityNear = u_HasVelocity == 1 && (u_HasMotionTiles == 0 || texelFetch(u_MotionTiles, cTex / 4, 0).r > 0.5);
     vec2 cUV = (vec2(cTex) + 0.5) * u_InTexel;
@@ -556,7 +557,7 @@ void ResolveTAAU()
     if (u_CameraStill == 1)
     {
         // Two gathers: the 2x2 up to the middle sample and the 2x2 from it on (x: upper left, y: upper right, z: lower right, w: lower left)
-        vec4 a = textureGather(u_Depth, vec2(base) * u_InTexel, 0), b = textureGather(u_Depth, vec2(base + 1) * u_InTexel, 0);
+        vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(base) * u_InTexel, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(base + 1) * u_InTexel, 0));
         vec3 bend = abs(vec3(a.x + b.z, a.z + b.x, a.w + b.y) - 2.0 * a.y);
         float nearest = min(min(min(a.x, a.y), min(a.z, a.w)), min(b.x, min(b.y, b.z)));
         // (the depth is linear in the inverse distance, see u_ProjZ)
@@ -581,7 +582,7 @@ void ResolveTAAU()
         float ws = exp(-0.62 * dot(d, d));
         sumS += c * ws;
         wsumS += ws;
-        if (texelFetch(u_Depth, t, 0).r >= 1.0)
+        if (CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r) >= 1.0)
         {
             sumSky += c * ws;
             wsumSky += ws;
@@ -599,7 +600,7 @@ void ResolveTAAU()
         mx = max(mx, yc);
         m1 += yc;
         m2 += yc * yc;
-        float dep = texelFetch(u_Depth, t, 0).r;
+        float dep = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
         float wd = dep >= 1.0 ? 1e9 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
         wz[(y + 1) * 3 + (x + 1)] = wd;
         if (wd < 1e8)
@@ -833,7 +834,7 @@ void ResolveTAAU()
         for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
-            float ad = texelFetch(u_Depth, t, 0).r;
+            float ad = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
             nr[k] = ad < 1.0 && abs(ViewW((vec2(t) + 0.5) * u_InTexel, ad) - curW) < 0.02 * curW + 0.02;
         }
         // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
@@ -1083,7 +1084,7 @@ void ResolveTAAU()
         for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             ivec2 t = clamp(cTex + axisOff[k], ivec2(0), inMax);
-            float ad = texelFetch(u_Depth, t, 0).r;
+            float ad = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
             nr[k] = ad < 1.0 && abs(ViewW((vec2(t) + 0.5) * u_InTexel, ad) - cwN) < 0.02 * cwN + 0.02;
         }
         // nr: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2
@@ -1108,7 +1109,7 @@ void ResolveTAAU()
         for (int k = 0; k < 4 * cqLoopOne; ++k)
         {
             ivec2 pt = clamp(p0 + ivec2(k & 1, k >> 1), ivec2(0), psz - 1);
-            float pd = texelFetch(u_PrevDepth, pt, 0).r;
+            float pd = CQ_SCENE_DEPTH(texelFetch(u_PrevDepth, pt, 0).r);
             float pw = pd >= 1.0 ? 1e9 : ViewW((vec2(pt) + 0.5) / vec2(psz), pd);
             historyDepthOk = historyDepthOk || abs(pw - prevClip.w) < tolW;
         }

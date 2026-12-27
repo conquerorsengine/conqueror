@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // The shared declarations and functions of ExactFill.cqsh (while the camera moves) and ExactFillStill.cqsh
 // (while still)
 #ifndef CQ_EXACT_FILL_COMMON
@@ -32,7 +33,7 @@ float ViewW(vec2 uv, float depth)
 // closer to it (352: the two-surface threshold 2 %, tolerance 3 %; the same as TAAU's surface groups)
 bool OnSurface(ivec2 t, float dist, bool sky, float other)
 {
-    float dep = texelFetch(u_Depth, t, 0).r;
+    float dep = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
     float w = ViewW((vec2(t) + 0.5) * u_InTexel, dep);
     bool on = abs(w - dist) < 0.03 * dist + 0.02 && !(other < 1e29 && abs(w - other) < abs(w - dist));
     return sky ? dep >= 1.0 : (dep < 1.0 && on);

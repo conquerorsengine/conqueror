@@ -22,6 +22,7 @@ namespace Conqueror
         // Depth/Stencil
         DEPTH24STENCIL8,
         DEPTH32F,    // sampleable depth (SSAO, soft particles)
+        SceneDepth,  // the scene's depth and stencil, stored the other way round (Renderer/SceneDepth.h)
         
         // Defaults
         Depth = DEPTH24STENCIL8

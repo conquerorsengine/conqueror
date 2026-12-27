@@ -32,6 +32,7 @@ namespace Conqueror
     {
         constexpr uint32_t Frame = 0;
         constexpr uint32_t Lights = 1;
+        constexpr uint32_t ClipDepth = 2;              // how the vertex programs write the depth (Renderer/SceneDepth.h)
         constexpr uint32_t PostProcessConstants = 7;   // constants of the final-pass compute shaders (NIS ...)
     }
 }

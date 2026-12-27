@@ -3,6 +3,7 @@
     #define GLFW_INCLUDE_NONE
 #endif
 #include "XR/ARCore.h"
+#include "Renderer/SceneDepth.h"
 #include "Scene/GodotNodes.h"
 #include "Core/Utils/ShellCompat.h"
 #include "Core/Debug/StartupTrace.h"
@@ -12123,6 +12124,7 @@ namespace Conqueror::Editor
             const int x = std::clamp((int)(std::stof(a[1]) * (float)w), 0, w - 1), y = std::clamp((int)(std::stof(a[2]) * (float)h), 0, h - 1);
             float depth = 0.0f;
             glGetTextureSubImage(tex, 0, x, y, 0, 1, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, sizeof(float), &depth);
+            depth = SceneDepth::FromStored(depth);
             char buf[96];
             std::snprintf(buf, sizeof(buf), "VIEWPORT_DEPTH %.6f", depth);
             Automation::Report(buf);

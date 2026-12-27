@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // Conqueror's Engine - shared shader helpers
 // Usage: #include "Include/Common.glsl"
 
@@ -42,9 +43,9 @@ float SampleDepth(sampler2D depthTex, vec2 uv)
     float d10 = texelFetch(depthTex, clamp(i0 + ivec2(1, 0), ivec2(0), hi), 0).r;
     float d01 = texelFetch(depthTex, clamp(i0 + ivec2(0, 1), ivec2(0), hi), 0).r;
     float d11 = texelFetch(depthTex, clamp(i0 + ivec2(1, 1), ivec2(0), hi), 0).r;
-    return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+    return CQ_SCENE_DEPTH(mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y));
 #else
-    return texture(depthTex, uv).r;
+    return CQ_SCENE_DEPTH(texture(depthTex, uv).r);
 #endif
 }
 

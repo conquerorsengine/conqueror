@@ -1,4 +1,5 @@
 #include "PathTracer.h"
+#include "Renderer/SceneDepth.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/Utilities/Renderer3D/Renderer3D.h"
@@ -142,6 +143,7 @@ layout(rgba16f, binding = 1) uniform writeonly image2D u_DnOut;
 layout(rgba32f, binding = 2) uniform readonly image2D u_DnAlbedo;   // the accumulated albedo of the primary hit (a: sample count)
 layout(rgba16f, binding = 3) uniform readonly image2D u_DnNormal;   // 315: the primary hit normal (a = 0: sky)
 uniform sampler2D u_DnDepth;
+uniform int u_DnReversed;  // SceneDepth: 1 at the near plane
 uniform ivec2 u_DnSize;
 uniform int u_DnStep;
 uniform int u_DnMode;      // 0: the variance pre-pass (rgb + the luminance variance into a), 1: a filter pass
@@ -151,6 +153,7 @@ uniform float u_DnFar;
 float DnLinear(ivec2 p)
 {
     float d = texelFetch(u_DnDepth, clamp(p, ivec2(0), u_DnSize - 1), 0).r;
+    if (u_DnReversed == 1) d = 1.0 - d;
     float z = d * 2.0 - 1.0;
     return 2.0 * u_DnNear * u_DnFar / max(u_DnFar + u_DnNear - z * (u_DnFar - u_DnNear), 1e-6);
 }
@@ -237,6 +240,7 @@ layout(rgba32f, binding = 3) uniform readonly image2D u_RpPrevAlbedo;
 layout(r32f, binding = 4) uniform readonly image2D u_RpPrevW;
 layout(r32f, binding = 5) uniform writeonly image2D u_RpCurW;
 uniform sampler2D u_RpDepth;
+uniform int u_RpReversed;   // SceneDepth: 1 at the near plane
 uniform mat4 u_RpInvViewProj;
 uniform mat4 u_RpViewProj;
 uniform mat4 u_RpPrevViewProj;
@@ -248,6 +252,7 @@ void main()
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (p.x >= u_RpSize.x || p.y >= u_RpSize.y) return;
     float d = texelFetch(u_RpDepth, p, 0).r;
+    if (u_RpReversed == 1) d = 1.0 - d;
     vec2 uv = (vec2(p) + 0.5) / vec2(u_RpSize);
     vec4 wp = u_RpInvViewProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
     wp /= wp.w;
@@ -394,6 +399,7 @@ void main()
             glUniform1f(U("u_DnNear"), cam.NearClip);
             glUniform1f(U("u_DnFar"), cam.FarClip);
             glUniform1i(U("u_DnDepth"), 0);
+            glUniform1i(U("u_DnReversed"), SceneDepth::Reversed() ? 1 : 0);
             glBindTextureUnit(0, depth);
             glBindImageTexture(2, s.AlbedoAccum, 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA32F);
             glBindImageTexture(3, s.PrimaryNormal, 0, GL_FALSE, 0, GL_READ_ONLY, GL_RGBA16F);
@@ -449,6 +455,7 @@ void main()
             glUniform1f(U("u_RpCap"), kReprojectCap);
             glUniform1i(U("u_RpWOnly"), wOnly ? 1 : 0);
             glUniform1i(U("u_RpDepth"), 0);
+            glUniform1i(U("u_RpReversed"), SceneDepth::Reversed() ? 1 : 0);
             glBindTextureUnit(0, depth);
             const int prevW = s.WIndex, curW = wOnly ? s.WIndex : 1 - s.WIndex;
             glBindImageTexture(0, s.Accum, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA32F);

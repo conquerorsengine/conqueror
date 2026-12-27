@@ -294,6 +294,7 @@ namespace Conqueror::GLProfile
                 case GL_DEPTH_COMPONENT16: case GL_DEPTH_COMPONENT24: case GL_DEPTH_COMPONENT32: format = GL_DEPTH_COMPONENT; type = GL_UNSIGNED_INT; break;
                 case GL_DEPTH_COMPONENT32F: format = GL_DEPTH_COMPONENT; type = GL_FLOAT; break;
                 case GL_DEPTH24_STENCIL8: format = GL_DEPTH_STENCIL; type = GL_UNSIGNED_INT_24_8; break;
+                case GL_DEPTH32F_STENCIL8: format = GL_DEPTH_STENCIL; type = GL_FLOAT_32_UNSIGNED_INT_24_8_REV; break;
                 case GL_R8: format = GL_RED; break;
                 case GL_RG8: format = GL_RG; break;
                 case GL_RGB8: format = GL_RGB; break;
@@ -1993,6 +1994,10 @@ namespace Conqueror::GLProfile
             if (!glad_glColorMaski)
                 glad_glColorMaski = &S_ColorMaskiES;
             glad_glTexImage2DMultisample = &S_TexImage2DMultisampleES;
+            // The reversed depth (Renderer/SceneDepth.h): clip space from 0 to 1
+            glad_glClipControl = nullptr;
+            if (HasExtension("GL_EXT_clip_control"))
+                Load(glad_glClipControl, getProc, "glClipControlEXT");
             // The extension decides, not the address: Android gives one for every function it knows, also when the driver does not have it
             if (HasExtension("GL_EXT_disjoint_timer_query") || HasExtension("GL_EXT_disjoint_timer_query_webgl2"))
             {
@@ -2024,6 +2029,9 @@ namespace Conqueror::GLProfile
         if (!glad_glDebugMessageCallback) glad_glDebugMessageCallback = &S_DebugMessageCallbackNoop;
         if (!glad_glDebugMessageControl) glad_glDebugMessageControl = &S_DebugMessageControlNoop;
 
+        if (!glad_glClipControl && !s_Info.ES && HasExtension("GL_ARB_clip_control"))
+            Load(glad_glClipControl, getProc, "glClipControl");   // before 4.5
+        s_Info.ClipControl = glad_glClipControl != nullptr;   // (before the stubs of the missing functions)
 #if defined(__EMSCRIPTEN__)
         InstallWebGLGuards();
         if (const int stubs = InstallMissingStubs(); stubs > 0)

@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "Renderer/PostProcess.h"
 #include "TextRenderer.h"
 #include "Renderer.h"
@@ -243,6 +244,7 @@ namespace Conqueror
         s_Data.TextShader->SetFloat("u_SDFTexelStep", 128.0f / ((float)FontAtlas::SDFSpread * 255.0f));
         // The text's transform once: the glyph vertices in the text's local plane
         s_Data.TextShader->SetMat4("u_ViewProjection", s_Data.ViewProjection * transform);
+        const SceneDepth::Matrix depth(s_Data.ViewProjection);
         s_Data.TextShader->SetInt("u_Texture", 0);
 
         // Glyphs on the same texture in one call (atlas: usually the whole text)

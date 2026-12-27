@@ -26,6 +26,7 @@ namespace Conqueror::GLProfile
         bool PolygonMode = true;            // no wireframe in ES
         bool TimerQueries = true;
         bool TextureBarrier = true;         // a texture may be read while it is bound as a target (4.5, GL_NV_texture_barrier); never in ES
+        bool ClipControl = false;           // clip space from 0 to 1 (4.5, GL_EXT_clip_control in ES): the reversed scene depth (Renderer/SceneDepth.h)
         std::string Description;            // "OpenGL ES 3.2 (Mesa ...)"
     };
 

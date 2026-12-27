@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 #include "Include/ControlFlow.glsl"
 #include "Include/GatherCompat.glsl"
 // TAARegions.cqsh (the camera still) and TAAMoveRegions.cqsh (CQ_TAA_MOVING 1): the fragment stage
@@ -86,9 +87,11 @@ float LeastDepth(vec2 first)
 {
     vec4 m = vec4(1e9);
 #define s u_Depth
+#define CQ_DEPTH_AT(i) CQ_SCENE_DEPTH(CQ_AT(i, 0))
     for (int j = 0; j < 9 * u_LoopOne; ++j)
-        m = min(m, min(min(min(CQ_AT(0, 0), CQ_AT(1, 0)), min(CQ_AT(2, 0), CQ_AT(3, 0))),
-                       min(min(min(CQ_AT(4, 0), CQ_AT(5, 0)), min(CQ_AT(6, 0), CQ_AT(7, 0))), CQ_AT(8, 0))));
+        m = min(m, min(min(min(CQ_DEPTH_AT(0), CQ_DEPTH_AT(1)), min(CQ_DEPTH_AT(2), CQ_DEPTH_AT(3))),
+                       min(min(min(CQ_DEPTH_AT(4), CQ_DEPTH_AT(5)), min(CQ_DEPTH_AT(6), CQ_DEPTH_AT(7))), CQ_DEPTH_AT(8))));
+#undef CQ_DEPTH_AT
 #undef s
     return min(min(m.x, m.y), min(m.z, m.w));
 }
@@ -123,7 +126,7 @@ bool Reaches(vec3 c, vec3 e, vec3 inv, vec3 lo, vec3 hi)
 
 // A gather of depths with the sky's (1) as 0
 vec4 Solid(vec4 d) { return mix(d, vec4(0.0), greaterThanEqual(d, vec4(1.0))); }
-#define CQ_DEPTH(i) textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0)
+#define CQ_DEPTH(i) CQ_SCENE_DEPTH(textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0))
 #ifdef CQ_TAA_MOVING
 #define CQ_REACHES(r) (r)
 // 0 no, 1 within reach, 2 in the shadow of an object that only slid (its history slides too: the whole program)

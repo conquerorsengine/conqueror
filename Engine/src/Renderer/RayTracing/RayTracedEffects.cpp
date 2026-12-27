@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "RayTracedEffects.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 
@@ -13,6 +14,8 @@ namespace Conqueror
     {
         const char* kFxCommon = R"(
 uniform sampler2D u_FxDepth;
+uniform int u_FxReversed;   // Renderer/SceneDepth.h
+float fxDepth(float stored) { return u_FxReversed == 1 ? 1.0 - stored : stored; }
 uniform mat4 u_FxInvViewProj;
 uniform vec3 u_FxCamera;
 uniform ivec2 u_FxSize;
@@ -59,7 +62,7 @@ void main()
     ivec2 tx = fxTexel(px);
     vec2 uv = (vec2(tx) + 0.5) / vec2(textureSize(u_FxDepth, 0));
     vec4 g = texelFetch(u_FxNormal, ivec2(uv * vec2(textureSize(u_FxNormal, 0))), 0);
-    float depth = texelFetch(u_FxDepth, tx, 0).r;
+    float depth = fxDepth(texelFetch(u_FxDepth, tx, 0).r);
     vec4 outC = vec4(0.0);
     float outH = 0.0;
     if (u_NodeCount > 0 && g.w >= 1.5 && g.z <= u_FxParams.y && depth < 1.0)
@@ -88,7 +91,7 @@ void main()
                 if (all(greaterThanEqual(suv, vec2(0.0))) && all(lessThanEqual(suv, vec2(1.0))))
                 {
                     ivec2 stx = clamp(ivec2(suv * vec2(textureSize(u_FxDepth, 0))), ivec2(0), textureSize(u_FxDepth, 0) - 1);
-                    float sd = texelFetch(u_FxDepth, stx, 0).r;
+                    float sd = fxDepth(texelFetch(u_FxDepth, stx, 0).r);
                     vec3 sp = fxWorld(suv, sd);
                     float tol = max(0.05, 0.01 * length(hp - u_FxCamera));
                     if (sd < 1.0 && distance(sp, hp) < tol)
@@ -133,7 +136,7 @@ void main()
         return;
     ivec2 full = textureSize(u_FxDepth, 0);
     ivec2 tx = fxTexel(px);
-    float d = texelFetch(u_FxDepth, tx, 0).r;
+    float d = fxDepth(texelFetch(u_FxDepth, tx, 0).r);
     if (u_NodeCount == 0 || d >= 0.99999)
     {
         imageStore(u_OutAO, px, vec4(1.0));
@@ -144,10 +147,10 @@ void main()
     vec3 p = fxWorld(uv, d);
     // Normal from the depth (the side with the smaller difference to the neighbours: the right
     // normal at edges)
-    vec3 pr = fxWorld(uv + vec2(texel.x, 0.0), texelFetch(u_FxDepth, min(tx + ivec2(1, 0), full - 1), 0).r);
-    vec3 pl = fxWorld(uv - vec2(texel.x, 0.0), texelFetch(u_FxDepth, max(tx - ivec2(1, 0), ivec2(0)), 0).r);
-    vec3 pt = fxWorld(uv + vec2(0.0, texel.y), texelFetch(u_FxDepth, min(tx + ivec2(0, 1), full - 1), 0).r);
-    vec3 pb = fxWorld(uv - vec2(0.0, texel.y), texelFetch(u_FxDepth, max(tx - ivec2(0, 1), ivec2(0)), 0).r);
+    vec3 pr = fxWorld(uv + vec2(texel.x, 0.0), fxDepth(texelFetch(u_FxDepth, min(tx + ivec2(1, 0), full - 1), 0).r));
+    vec3 pl = fxWorld(uv - vec2(texel.x, 0.0), fxDepth(texelFetch(u_FxDepth, max(tx - ivec2(1, 0), ivec2(0)), 0).r));
+    vec3 pt = fxWorld(uv + vec2(0.0, texel.y), fxDepth(texelFetch(u_FxDepth, min(tx + ivec2(0, 1), full - 1), 0).r));
+    vec3 pb = fxWorld(uv - vec2(0.0, texel.y), fxDepth(texelFetch(u_FxDepth, max(tx - ivec2(0, 1), ivec2(0)), 0).r));
     vec3 dx = distance(pr, p) < distance(pl, p) ? pr - p : p - pl;
     vec3 dy = distance(pt, p) < distance(pb, p) ? pt - p : p - pb;
     vec3 n = cross(dx, dy);
@@ -220,6 +223,7 @@ void main()
             glUniform3fv(U(program, "u_FxCamera"), 1, &camera.x);
             glUniform2i(U(program, "u_FxSize"), w, h);
             glUniform1i(U(program, "u_FxDepth"), 4);
+            glUniform1i(U(program, "u_FxReversed"), SceneDepth::Reversed() ? 1 : 0);
             glBindTextureUnit(4, depth);
         }
     }

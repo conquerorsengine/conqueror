@@ -1,0 +1,57 @@
+# template: empty
+# matrix: CQ_GL_PROFILE=es3.2 4.1
+# check: python3 {dir}/checks/far_paper.py {work}
+# far_paper_in_front with the functions a phone (OpenGL ES 3.2 with GL_EXT_clip_control) and an older desktop driver (4.1 with GL_ARB_clip_control) have
+wait_until 3000 layout_settled
+focus Viewport
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+render_setting Post.Bloom false
+create_primitive cube Board30 -11.292 4.1 -30
+entity scale Board30 2.7 2.25 0.1
+comp set Board30 MeshRenderer Color 1 0 0 1
+comp set Board30 MeshRenderer Unlit true
+create_primitive cube Paper30 -11.292 4.1 -29.9005
+entity scale Paper30 2.16 1.8 0.002
+comp set Paper30 MeshRenderer Color 0 1 0 1
+comp set Paper30 MeshRenderer Unlit true
+create_primitive cube Board60 -7.235 6.2 -60
+entity scale Board60 5.4 4.5 0.1
+comp set Board60 MeshRenderer Color 1 0 0 1
+comp set Board60 MeshRenderer Unlit true
+create_primitive cube Paper60 -7.235 6.2 -59.9005
+entity scale Paper60 4.32 3.6 0.002
+comp set Paper60 MeshRenderer Color 0 1 0 1
+comp set Paper60 MeshRenderer Unlit true
+create_primitive cube Board100 12.058 9 -100
+entity scale Board100 9 7.5 0.1
+comp set Board100 MeshRenderer Color 1 0 0 1
+comp set Board100 MeshRenderer Unlit true
+create_primitive cube Paper100 12.058 9 -99.9005
+entity scale Paper100 7.2 6 0.002
+comp set Paper100 MeshRenderer Color 0 1 0 1
+comp set Paper100 MeshRenderer Unlit true
+create_primitive cube Board200 75.281 16 -200
+entity scale Board200 18 15 0.1
+comp set Board200 MeshRenderer Color 1 0 0 1
+comp set Board200 MeshRenderer Unlit true
+create_primitive cube Paper200 75.281 16 -199.9
+entity scale Paper200 14.4 12 0.002
+comp set Paper200 MeshRenderer Color 0 1 0 1
+comp set Paper200 MeshRenderer Unlit true
+camera 1 0 0 0 2 0
+wait 6
+screenshot "{work}/paper_0.png"
+camera 1 0 -9 0 2 0
+wait 6
+screenshot "{work}/paper_1.png"
+camera 1 0 9 0 2 0
+wait 6
+screenshot "{work}/paper_2.png"
+camera 3.7 0 2 0 2 0
+wait 6
+screenshot "{work}/paper_3.png"
+camera 7.3 0 -3 0 2 0
+wait 6
+screenshot "{work}/paper_4.png"
+quit

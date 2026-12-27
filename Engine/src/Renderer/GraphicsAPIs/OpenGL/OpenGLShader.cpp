@@ -5,6 +5,7 @@
 #include "Core/Logging/Log.h"
 #include "Core/ShaderSystem/CQShaderLoader.h"
 #include "Renderer/RHI/RendererAPI.h"
+#include "Renderer/SceneDepth.h"
 
 #include <algorithm>
 #include <array>
@@ -322,8 +323,12 @@ namespace Conqueror
         return out;
     }
 
-    bool OpenGLShader::Compile(const std::unordered_map<GLenum, std::string>& shaderSources)
+    bool OpenGLShader::Compile(const std::unordered_map<GLenum, std::string>& givenSources)
     {
+        // How the depth is written and read (Renderer/SceneDepth.h)
+        std::unordered_map<GLenum, std::string> shaderSources;
+        for (const auto& [stage, text] : givenSources)
+            shaderSources[stage] = SceneDepth::Patch(stage, text);
         if (shaderSources.empty())
         {
             if (m_LastError.empty())

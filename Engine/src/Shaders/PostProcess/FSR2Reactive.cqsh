@@ -16,6 +16,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 layout(location = 0) out vec4 FragColor;
 in vec2 v_UV;
 uniform sampler2D u_Depth;
@@ -61,7 +62,7 @@ void main()
 {
     if (u_BackgroundOnly == 1)
     {
-        FragColor = vec4(texture(u_Depth, v_UV).r >= 1.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
+        FragColor = vec4(CQ_SCENE_DEPTH(texture(u_Depth, v_UV).r) >= 1.0 ? 1.0 : 0.0, 0.0, 0.0, 1.0);
         return;
     }
     float reactive = u_HasReactive == 1 ? texture(u_Reactive, v_UV).r : 0.0;
@@ -82,7 +83,7 @@ void main()
         else if (vel.w > 1.5)
             reactive = 1.0;
     }
-    float depth = texture(u_Depth, v_UV).r;
+    float depth = CQ_SCENE_DEPTH(texture(u_Depth, v_UV).r);
     if (depth < 1.0 && u_ShadowBoxCount > 0)
     {
         vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);

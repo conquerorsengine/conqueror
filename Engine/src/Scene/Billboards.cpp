@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "Billboards.h"
 #include "Renderer/DrawBufferGuard.h"
 #include "Renderer/PassSplit.h"
@@ -251,6 +252,7 @@ namespace Conqueror
             Shader& sh = *S().BillboardShader;
             sh.Bind();
             sh.SetMat4("u_ViewProjection", camera.Projection * camera.View);
+            const SceneDepth::Matrix depth(camera.Projection * camera.View);
             sh.SetInt("u_Texture", 0);
             for (auto& [key, batch] : batches)
             {
@@ -312,6 +314,7 @@ namespace Conqueror
                     glEnable(GL_BLEND);
                     glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
                     sh.SetMat4("u_ViewProjection", viewProj);
+                    const SceneDepth::Matrix depth(viewProj);
                     Draw(verts);
                 }
             }
@@ -444,6 +447,7 @@ namespace Conqueror
                 glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
                 glDisable(GL_BLEND);
                 sh.SetMat4("u_ViewProjection", viewProj);
+                const SceneDepth::Matrix depth(viewProj);
                 for (auto& [q, quad] : tests)
                 {
                     if (q->Count == 1)
@@ -520,6 +524,7 @@ namespace Conqueror
                 glEnable(GL_BLEND);
                 glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
                 sh.SetMat4("u_ViewProjection", glm::mat4(1.0f));
+                const SceneDepth::Matrix depth(glm::mat4(1.0f));
                 Draw(verts);
             }
 

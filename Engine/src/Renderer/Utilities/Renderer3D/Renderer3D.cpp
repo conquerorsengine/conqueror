@@ -1,4 +1,5 @@
 #include <functional>
+#include "Renderer/SceneDepth.h"
 #include "Core/Utils/FrameMap.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/LostFrames.h"
@@ -2233,6 +2234,7 @@ namespace Conqueror
         f.View = cam.View;
         f.Projection = cam.Projection;
         f.ViewProjection = cam.Projection * cam.View;
+        SceneDepth::SetProjection(cam.Projection);
         f.InvView = glm::inverse(cam.View);
         f.InvProjection = glm::inverse(cam.Projection);
         f.CameraPosTime = glm::vec4(cam.Position, env.Time);
@@ -3911,6 +3913,7 @@ namespace Conqueror
             return;
         shader->Bind();
         shader->SetMat4("u_ViewProjection", viewProj);
+        const SceneDepth::Matrix depth(viewProj);
         shader->SetMat4("u_Transform", transform);
         shader->SetFloat3("u_Color", color);
         shader->SetInt("u_UseTexture", 0);
@@ -3982,6 +3985,7 @@ namespace Conqueror
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         s_IconShader->Bind();
         s_IconShader->SetMat4("u_ViewProjection", viewProjection);
+        const SceneDepth::Matrix scope(viewProjection);
         s_IconShader->SetMat4("u_Transform", transform);
         s_IconShader->SetFloat3("u_Color", color);
         s_IconShader->SetFloat("u_Alpha", alpha);

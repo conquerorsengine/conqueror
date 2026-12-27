@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "Renderer/PostProcess.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Renderer2D.h"
@@ -225,6 +226,7 @@ namespace Conqueror
         if (s_Data.CustomShader)
             SetSamplerUniforms(shader);
         shader.SetMat4("u_ViewProjection", s_Data.ViewProjection);
+        const SceneDepth::Matrix depth(s_Data.ViewProjection);
         shader.SetInt("u_OutputMode", s_Data.OutputMode);
         shader.SetFloat("u_AlphaClip", s_Data.AlphaClip);
         const bool lit = s_Data.Lit && s_Data.LightTexture != 0;

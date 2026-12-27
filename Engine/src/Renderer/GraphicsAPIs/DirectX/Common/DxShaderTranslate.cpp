@@ -381,7 +381,11 @@ namespace Conqueror::DXCommon
                 hc.set_hlsl_options(ho);
                 spirv_cross::CompilerGLSL::Options go = hc.get_common_options();
                 go.vertex.flip_vert_y = true;          // The GL row order is kept (images are kept in the GL orientation)
-                go.vertex.fixup_clipspace = true;      // z: [-w,w] -> [0,w]
+                // z: [-w,w] -> [0,w]; a program with CQ_ClipBlock writes it so itself (Renderer/SceneDepth.h)
+                go.vertex.fixup_clipspace = true;
+                for (const auto& block : hc.get_shader_resources().uniform_buffers)
+                    if (block.name.find("CQ_ClipBlock") != std::string::npos)
+                        go.vertex.fixup_clipspace = false;
                 hc.set_common_options(go);
                 hlsl = PortableHLSL(hc.compile());
                 p.CrossMs += msSince(crossStart);

@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "PostProcess.h"
 #include "BoxMerge.h"
 #include "ShadowBoxes.h"
@@ -166,7 +167,7 @@ namespace Conqueror
         ReleaseCloudDome(m_CloudDome);
         m_CloudDomeValid = false;
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
-                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_RegionRects, &m_RegionWhole, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
+                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_UsualDepth, &m_RegionRects, &m_RegionWhole, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
                           &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_TAACells, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_TAAUPlainRegions, &m_FogDelta, &m_BackgroundBefore, &m_BackgroundShare,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
@@ -979,7 +980,10 @@ namespace Conqueror
             CQ_PROFILE_GPU("Object Motion");
             EnsureTarget(m_Velocity, m_Width, m_Height, GL_RGBA16F);
             if (!m_VelocityFramebuffer)
+            {
                 glCreateFramebuffers(1, &m_VelocityFramebuffer);
+                SceneDepth::Mark(m_VelocityFramebuffer);
+            }
             glNamedFramebufferTexture(m_VelocityFramebuffer, GL_COLOR_ATTACHMENT0, m_Velocity.Texture, 0);
             glNamedFramebufferTexture(m_VelocityFramebuffer, GL_DEPTH_STENCIL_ATTACHMENT, sceneDepth, 0);
             if (glCheckNamedFramebufferStatus(m_VelocityFramebuffer, GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)

@@ -660,6 +660,7 @@ namespace Conqueror
         static inline bool s_TAAUPlain = true;
         static inline bool s_TAAURawFrames = true;
         static constexpr int kDepthTileSize = 16;
+        RenderTarget m_UsualDepth;      // for a full-screen effect of the user's that hands u_Depth to a function (SceneDepth::WrapReads)
         RenderTarget m_RegionRects, m_RegionWhole;   // the rectangles of the regions with something drawn in them; does that cover half of the picture? (GeometryRegions.cqsh)
         bool m_GeometryRegionsReady = false;
         // The GPU's answer to that question, some frames old, without ever waiting for it. As long as it is yes, the passes are the one triangle they would be

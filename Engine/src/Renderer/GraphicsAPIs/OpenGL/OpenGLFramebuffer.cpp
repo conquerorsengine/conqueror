@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "GLProfile.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/SceneDepth.h"
 
 #include <glad/glad.h>
 
@@ -75,6 +76,7 @@ namespace Conqueror
             {
                 case FramebufferTextureFormat::DEPTH24STENCIL8:  return true;
                 case FramebufferTextureFormat::DEPTH32F:         return true;
+                case FramebufferTextureFormat::SceneDepth:       return true;
                 default: break;
             }
 
@@ -208,6 +210,10 @@ namespace Conqueror
             {
                 case FramebufferTextureFormat::DEPTH24STENCIL8:
                     Utils::AttachDepthTexture(m_DepthAttachment, m_Specification.Samples, GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL_ATTACHMENT, m_Specification.Width, m_Specification.Height);
+                    break;
+                case FramebufferTextureFormat::SceneDepth:
+                    Utils::AttachDepthTexture(m_DepthAttachment, m_Specification.Samples, SceneDepth::Format(), GL_DEPTH_STENCIL_ATTACHMENT, m_Specification.Width, m_Specification.Height);
+                    SceneDepth::Mark(m_RendererID);
                     break;
                 case FramebufferTextureFormat::DEPTH32F:
                     Utils::AttachDepthTexture(m_DepthAttachment, m_Specification.Samples, GL_DEPTH_COMPONENT32F, GL_DEPTH_ATTACHMENT, m_Specification.Width, m_Specification.Height);

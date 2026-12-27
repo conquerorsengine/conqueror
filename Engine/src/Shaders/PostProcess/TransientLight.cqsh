@@ -27,6 +27,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 #include "Include/Lighting.glsl"
@@ -140,7 +141,7 @@ void main()
         if (u_HasLayerHistory == 1)
         {
             vec2 velocity = vec2(0.0);
-            float depth = texelFetch(u_Depth, p, 0).r;
+            float depth = CQ_SCENE_DEPTH(texelFetch(u_Depth, p, 0).r);
             if (u_CameraStill == 0)
             {
                 vec4 w = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
@@ -190,7 +191,7 @@ void main()
         return;
     }
     vec4 gn = texelFetch(u_GNormal, p, 0);
-    float depth = texelFetch(u_Depth, p, 0).r;
+    float depth = CQ_SCENE_DEPTH(texelFetch(u_Depth, p, 0).r);
     if (gn.w < 1.5 || depth >= 1.0)
     {
         FragColor = scene;   // no sky / opaque surface data

@@ -3,6 +3,7 @@
 #include "Core/Base/Base.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/RHI/VertexArray.h"
+#include "Renderer/SceneDepth.h"
 
 #include <glad/glad.h>
 
@@ -88,6 +89,7 @@ namespace Conqueror
         
         // Enable MSAA (Multi-Sample Anti-Aliasing)
         glEnable(GL_MULTISAMPLE);
+        SceneDepth::Install();   // before the first shader and the first framebuffer
     }
 
     void OpenGLRendererAPI::SetViewport(uint32_t x, uint32_t y, uint32_t width, uint32_t height)

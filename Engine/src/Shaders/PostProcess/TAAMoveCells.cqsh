@@ -12,6 +12,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 #include "Include/GatherCompat.glsl"
 // r: the nearest depth of the cell and two pixels around it, g: the farthest that is not the sky's (0 without one), b: 1 at the sky's edge or a deep step in a
 // pixel's 3x3 (BackgroundShift in Include/TAAFragment.glsl), 0.4: something transparent over the AR camera picture, a: the history of the same 4x4 pixels (1 not the clean sky's, 2 a motion flag, 3 a stored offset)
@@ -33,7 +34,7 @@ void main()
     vec2 low = floor(gl_FragCoord.xy) * 4.0, first = low - 1.0;
     // The texels -2 .. 5 in both directions: four rows of four gathers
     vec4 leastRow[4], mostRow[4], solidRow[4];
-#define CQ_DEPTH(i, j) textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0)
+#define CQ_DEPTH(i, j) CQ_SCENE_DEPTH(textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0))
 #define CQ_SOLID(d) mix(d, vec4(0.0), greaterThanEqual(d, vec4(1.0)))
 #define CQ_ROW(j) { vec4 a = CQ_DEPTH(0, j), b = CQ_DEPTH(1, j), c = CQ_DEPTH(2, j), d = CQ_DEPTH(3, j); \
         leastRow[j] = vec4(Least(a), Least(b), Least(c), Least(d)); mostRow[j] = vec4(Most(a), Most(b), Most(c), Most(d)); \

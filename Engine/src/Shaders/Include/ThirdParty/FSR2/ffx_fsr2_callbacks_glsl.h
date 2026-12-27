@@ -310,7 +310,7 @@ FfxFloat32 SampleMipLuma(FfxFloat32x2 fUV, FfxInt32 mipLevel)
 #if defined(FSR2_BIND_SRV_INPUT_DEPTH)
 FfxFloat32 LoadInputDepth(FfxInt32x2 iPxPos)
 {
-	return texelFetch(r_input_depth, iPxPos, 0).r;
+	return CQ_SCENE_DEPTH(texelFetch(r_input_depth, iPxPos, 0).r);
 }
 #endif
 
@@ -482,7 +482,7 @@ FfxFloat32x2 SampleLockStatus(FfxFloat32x2 fUV)
 #if defined(FSR2_BIND_SRV_DEPTH)
 FfxFloat32 LoadSceneDepth(FfxInt32x2 iPxInput)
 {
-	return texelFetch(r_input_depth, iPxInput, 0).r;
+	return CQ_SCENE_DEPTH(texelFetch(r_input_depth, iPxInput, 0).r);
 }
 #endif
 

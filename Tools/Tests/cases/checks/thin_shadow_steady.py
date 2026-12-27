@@ -26,6 +26,10 @@ def blue(path):
 R, T = files(ref), files(pic)
 if len(R) < 60 or len(T) < 60:
     sys.exit(f"FAIL: {len(R)} and {len(T)} pictures")
+# The place is given for a game view of 1094 x 588 (Linux); it is as many pixels as its window leaves it (1098 x 604 on Windows), its height holds the same angle
+w, h = Image.open(R[0]).size
+x0, x1 = (round(w / 2 + (x - 547) * h / 588) for x in (x0, x1))
+y0, y1 = (round(h / 2 + (y - 294) * h / 588) for y in (y0, y1))
 strength, error = [], []
 for r, t in zip(R[10:60], T[10:60]):
     a, b = blue(r), blue(t)

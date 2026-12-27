@@ -63,7 +63,7 @@ FfxFloat32 CqMagnify(FfxInt32x2 iPxHrPos)
     if (cbCq.iCqMagnify == 0)
         return 0.0f;
     const FfxInt32x2 iSrc = clamp(FfxInt32x2(floor((FfxFloat32x2(iPxHrPos) + 0.5f) * DownscaleFactor())), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
-    const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iSrc, 0).r;
+    const FfxFloat32 fDepth = CQ_SCENE_DEPTH(texelFetch(r_cq_sky_depth, iSrc, 0).r);
     if (fDepth >= 1.0f)
         return 0.0f;
     const FfxFloat32x2 fNdc = (FfxFloat32x2(iSrc) + 0.5f) / FfxFloat32x2(RenderSize()) * 2.0f - 1.0f;
@@ -178,7 +178,7 @@ FfxFloat32x3 CqEncodeDisplay(FfxFloat32x3 fLinear)
 
 FfxFloat32 CqSourceDistance(FfxInt32x2 iPos)
 {
-    const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, clamp(iPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r;
+    const FfxFloat32 fDepth = CQ_SCENE_DEPTH(texelFetch(r_cq_sky_depth, clamp(iPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r);
     return fDepth >= 1.0f ? 1e30f : cbCq.fCqProjScale.w / (fDepth * 2.0f - 1.0f + cbCq.fCqProjScale.z);
 }
 

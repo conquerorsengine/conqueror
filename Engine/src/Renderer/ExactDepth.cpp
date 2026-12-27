@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "ExactDepth.h"
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/Renderer.h"
@@ -152,6 +153,7 @@ namespace Conqueror
         glTextureParameteri(m_Depth, GL_TEXTURE_COMPARE_MODE, GL_NONE);
         glCreateFramebuffers(1, &m_DepthFramebuffer);
         glNamedFramebufferTexture(m_DepthFramebuffer, GL_DEPTH_ATTACHMENT, m_Depth, 0);
+        SceneDepth::Mark(m_DepthFramebuffer);
         glNamedFramebufferDrawBuffer(m_DepthFramebuffer, GL_NONE);
         glNamedFramebufferReadBuffer(m_DepthFramebuffer, GL_NONE);
         if (glCheckNamedFramebufferStatus(m_DepthFramebuffer, GL_DRAW_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)

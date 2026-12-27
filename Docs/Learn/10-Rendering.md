@@ -112,6 +112,10 @@ Configured per camera / Post Process Volume; each effect has a console variable 
 - In the editor a Game tab that is hidden behind another tab is not rendered while editing (the game keeps running in
   Play mode).
 - `r.FrustumCulling 0` and `r.OpaqueSort 0` turn these off for debugging or comparisons.
+- **Depth.** The scene's depth is a 32-bit floating point value, 1 at the camera's near plane and 0 at the far one ("reversed Z"). Two
+  surfaces a millimetre apart keep their order at 100 m, also with a near plane of 3 cm. Two surfaces at exactly the same place still
+  flicker: move one of them forward a little. Shaders do not have to know about it: `gl_FragCoord.z`, `gl_FragDepth` and the `u_Depth`
+  texture of an image effect go from 0 (near) to 1 (far). An OpenGL ES device without `GL_EXT_clip_control` uses a 24-bit depth.
 
 ## Materials
 

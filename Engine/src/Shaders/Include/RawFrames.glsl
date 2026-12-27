@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // Liste 1 items 2, 4, 7, 11: the pixels of TAA with an upscaler made of the raw samples of the last frames. ExactHist.cqsh: where nothing moves by itself; ExactHistMoves.cqsh
 // (CQ_RAW_MOVES): the rest. Needs v_UV, u_Depth, u_InvViewProjNow, u_ProjZ, u_InTexel, u_OutTexel, u_JitterUV, u_ExactWide, u_MotionTiles, Include/Common.glsl, Include/Vignette.glsl
 // Liste 1 items 2, 4, 11: TAAU's inputs of this frame and the last ones (RawFrame.cqsh: the colour squared and without its vignette, the distance), side by side in one texture
@@ -62,7 +63,7 @@ float RawOwner(float own, float slack, vec2 at, ivec2 last, out vec2 moved)
         }
         if (a == 0.0)
         {
-            float z = texelFetch(u_Depth, n, 0).r;
+            float z = CQ_SCENE_DEPTH(texelFetch(u_Depth, n, 0).r);
             far = z >= 1.0 ? 6e4 : u_ProjZ.y / (z * 2.0 - 1.0 + u_ProjZ.x);
         }
         if (abs(far - own) >= slack)
@@ -171,7 +172,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         {
             // Does the exact depth show what the scene shows here (it knows nothing of billboards and textures with holes)
             vec2 g = vec2(base) * u_InTexel, gx = vec2(u_InTexel.x, 0.0), gy = vec2(0.0, u_InTexel.y);
-            vec4 a = textureGather(u_Depth, g, 0), b = textureGather(u_Depth, g + gx, 0), c = textureGather(u_Depth, g + gy, 0), d = textureGather(u_Depth, g + u_InTexel, 0);
+            vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, g, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, g + gx, 0)), c = CQ_SCENE_DEPTH(textureGather(u_Depth, g + gy, 0)), d = CQ_SCENE_DEPTH(textureGather(u_Depth, g + u_InTexel, 0));
             vec4 lo = min(min(a, b), min(c, d)), hi = max(max(a, b), max(c, d));
             float nearest = min(min(lo.x, lo.y), min(lo.z, lo.w)), farthest = max(max(hi.x, hi.y), max(hi.z, hi.w));
             vec2 wide = texelFetch(u_ExactWide, ivec2(gl_FragCoord.xy), 0).rg;

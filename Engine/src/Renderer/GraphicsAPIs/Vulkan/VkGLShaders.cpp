@@ -42,7 +42,8 @@ namespace Conqueror::VkGL
             if (type == GL_VERTEX_SHADER)
             {
                 std::regex mainRe(R"(\bvoid\s+main\s*\(\s*(void)?\s*\))");
-                if (std::regex_search(s, mainRe))
+                // (a program with CQ_ClipBlock writes the depth from 0 to 1 itself: Renderer/SceneDepth.h)
+                if (s.find("CQ_ClipBlock") == std::string::npos && std::regex_search(s, mainRe))
                 {
                     s = std::regex_replace(s, mainRe, "void cq_vk_main()", std::regex_constants::format_first_only);
                     s += "\nvoid main()\n{\n    cq_vk_main();\n    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";

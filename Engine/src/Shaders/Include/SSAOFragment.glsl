@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 #include "Include/Common.glsl"
 
 layout(location = 0) out float FragAO;
@@ -64,7 +65,7 @@ void main()
     // depth textures cannot be filtered linearly on OpenGL ES (NEAREST), with an unaligned read the neighbour and the
     // centre fell on the same texel and the normal broke.
     vec2 uv = (floor(v_UV / u_DepthTexel) + 0.5) * u_DepthTexel;
-    float depth = texture(u_Depth, uv).r;
+    float depth = CQ_SCENE_DEPTH(texture(u_Depth, uv).r);
     if (depth >= 0.99999)
     {
         FragAO = 1.0;

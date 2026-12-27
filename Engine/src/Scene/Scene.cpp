@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "Core/Audio/AudioRandomContainer.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
@@ -5053,6 +5054,7 @@ namespace Conqueror
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
+                            mouseDepth = SceneDepth::FromBoundTarget(mouseDepth);
                             
                             const float epsilon = 0.0000001f; // Maximum precision
                             if (mouseDepth < buttonDepth - epsilon)
@@ -5207,6 +5209,7 @@ namespace Conqueror
                             int screenX = (int)mousePos.x;
                             int screenY = (int)(m_ViewportHeight - mousePos.y);
                             glReadPixels(screenX, screenY, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &mouseDepth);
+                            mouseDepth = SceneDepth::FromBoundTarget(mouseDepth);
                             
                             if (mouseClicked)
                             {

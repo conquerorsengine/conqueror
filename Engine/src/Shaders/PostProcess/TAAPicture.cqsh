@@ -9,6 +9,7 @@
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 #include "Include/GatherCompat.glsl"
 #include "Include/TAARegionBits.glsl"
 layout(location = 0) out vec4 FragColor;
@@ -35,9 +36,9 @@ float Most(vec4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }
 bool OnlyPicture(vec2 texel)
 {
     vec2 at = gl_FragCoord.xy;
-#define CQ_MIN4(s, comp) min(min(Least(textureGather(s, (at - 0.5) * texel, comp)), Least(textureGather(s, (at + vec2(0.5, -0.5)) * texel, comp))), \
-                             min(Least(textureGather(s, (at + vec2(-0.5, 0.5)) * texel, comp)), Least(textureGather(s, (at + 0.5) * texel, comp))))
-    if (CQ_MIN4(u_Depth, 0) < 1.0 || CQ_MIN4(u_Scene, 3) < 0.999)
+#define CQ_MIN4(s, comp, as) min(min(Least(as(textureGather(s, (at - 0.5) * texel, comp))), Least(as(textureGather(s, (at + vec2(0.5, -0.5)) * texel, comp)))), \
+                                 min(Least(as(textureGather(s, (at + vec2(-0.5, 0.5)) * texel, comp))), Least(as(textureGather(s, (at + 0.5) * texel, comp)))))
+    if (CQ_MIN4(u_Depth, 0, CQ_SCENE_DEPTH) < 1.0 || CQ_MIN4(u_Scene, 3, vec4) < 0.999)
         return false;
     vec4 world = u_InvViewProj * vec4(at * texel * 2.0 - 1.0, 1.0, 1.0);
     vec4 before = u_PrevViewProj * (world / world.w);

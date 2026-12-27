@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "NavAgents.h"
 #include "NavMesh.h"
 #include "Scene/Scene.h"
@@ -461,6 +462,7 @@ namespace Conqueror
             DrawBufferGuard colourOnly(0x1);   // the debug shader writes the colour only
             d.DebugShader->Bind();
             d.DebugShader->SetMat4("u_ViewProjection", viewProjection);
+            const SceneDepth::Matrix depth(viewProjection);
             glBindVertexArray(d.Vao);
             glDrawArrays(GL_TRIANGLES, 0, d.Count);
             glBindVertexArray(0);

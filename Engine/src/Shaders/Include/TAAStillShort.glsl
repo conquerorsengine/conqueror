@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // Included by TAAFragment.glsl (CQ_TAA_STILL_SHORT: TAAStillPlain.cqsh). What ResolveTAA comes to where the camera stands still, no light changes and nothing
 // of a moving object is in reach (the regions TAARegions.cqsh leaves unmarked): the history lies at the pixel itself, nothing slid, opened up or came
 // closer. The same decisions with the same limits, edges against the sky included: whoever changes the one changes the other (test taa_regions_same_image).
@@ -23,9 +24,9 @@ void ResolveStill()
     vec4 stateBefore = texelFetch(u_State, hn, 0);
     // The 3x3 depths and the four two pixels away, turned like a pinwheel: each gather holds two of a side, one of a corner and the one farther out
     // (x, y, z, w are the upper left, upper right, lower right, lower left texel)
-    float centerDepth = texelFetch(u_Depth, pix, 0).r;
-    vec4 a = textureGather(u_Depth, vec2(pix + ivec2(-1, 1)) * u_Texel, 0), b = textureGather(u_Depth, vec2(pix + ivec2(1, 2)) * u_Texel, 0);
-    vec4 c = textureGather(u_Depth, vec2(pix + ivec2(2, 0)) * u_Texel, 0), d = textureGather(u_Depth, vec2(pix + ivec2(0, -1)) * u_Texel, 0);
+    float centerDepth = CQ_SCENE_DEPTH(texelFetch(u_Depth, pix, 0).r);
+    vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(-1, 1)) * u_Texel, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(1, 2)) * u_Texel, 0));
+    vec4 c = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(2, 0)) * u_Texel, 0)), d = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(0, -1)) * u_Texel, 0));
     vec4 near1 = vec4(d.xy, c.wx), near2 = vec4(a.yz, b.zw), plus = vec4(c.y, a.w, b.x, d.z);
     vec4 least = min(near1, near2), most = max(near1, near2);
     float closestDepth = min(min(min(least.x, least.y), min(least.z, least.w)), min(centerDepth, 1.0));
@@ -36,7 +37,7 @@ void ResolveStill()
     coverageNow /= max(u_FilterWSum.y, 1e-4);
     bool surface = closestDepth < 1.0;
     bool skyNear = farDepth >= 1.0 || max(max(plus.x, plus.y), max(plus.z, plus.w)) >= 1.0;
-    float place = ViewWPlace(v_UV), closestW = ViewWAt(place, closestDepth), farW = ViewWAt(place, farDepth);
+    float closestW = ViewW(closestDepth), farW = ViewW(farDepth);
     float shadowNow = 1.0;
     CQ_BRANCH if (u_HasShadowMask == 1)
         shadowNow = ShadowMean();

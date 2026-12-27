@@ -13,6 +13,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/SceneDepth.glsl"
 
 #include "Include/Common.glsl"
 
@@ -69,7 +70,7 @@ void main()
         {
             vec2 o = (vec2(i & 1, i >> 1) - 0.5) * u_Texel;
             c += texture(u_Source, v_UV + o).rgb;
-            float k = CircleOfConfusion(texture(u_Depth, v_UV + o).r);
+            float k = CircleOfConfusion(CQ_SCENE_DEPTH(texture(u_Depth, v_UV + o).r));
             if (abs(k) > abs(coc)) coc = k;
         }
         FragColor = vec4(c * 0.25, coc);
@@ -99,7 +100,7 @@ void main()
     }
     vec3 sharp = texture(u_Source, v_UV).rgb;
     vec4 blurred = texture(u_Blurred, v_UV);
-    float coc = CircleOfConfusion(texture(u_Depth, v_UV).r);
+    float coc = CircleOfConfusion(CQ_SCENE_DEPTH(texture(u_Depth, v_UV).r));
     float t = smoothstep(0.5, 2.0, max(abs(coc), blurred.a < 0.0 ? abs(blurred.a) : 0.0));
     FragColor = vec4(mix(sharp, blurred.rgb, t), 1.0);
 }

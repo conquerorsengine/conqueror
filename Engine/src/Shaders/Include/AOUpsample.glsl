@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // 326: depth-aware upsampling of half-resolution ambient occlusion (SSAO / ray-traced AO) (like Unreal's GTAO and HDRP's AO). The AO
 // texture used to be upsampled bilinearly: at an object's edge the occlusion spilled 1-2 pixels onto the background (the sky, the
 // distant floor), and grey halos showed around distant objects in the AO view. Each inner AO texel was computed at the (2i + 1) texel of
@@ -20,7 +21,7 @@ float SampleAOUpsampled(sampler2D ao, sampler2D depth, vec2 uv, vec2 nearFar)
 {
     ivec2 fsz = textureSize(depth, 0);
     ivec2 hsz = textureSize(ao, 0);
-    float dc = texelFetch(depth, clamp(ivec2(uv * vec2(fsz)), ivec2(0), fsz - 1), 0).r;
+    float dc = CQ_SCENE_DEPTH(texelFetch(depth, clamp(ivec2(uv * vec2(fsz)), ivec2(0), fsz - 1), 0).r);
     if (dc >= 1.0)
         return 1.0;   // the sky is not occluded (the occlusion of an object at the edge used to spill onto the sky)
     float zc = AOViewDepth(dc, nearFar);
@@ -34,7 +35,7 @@ float SampleAOUpsampled(sampler2D ao, sampler2D depth, vec2 uv, vec2 nearFar)
         ivec2 o = ivec2(k & 1, k >> 1);
         ivec2 t = clamp(b + o, ivec2(0), hsz - 1);
         float bw = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
-        float dt = texelFetch(depth, AOSourceTexel(t, hsz, fsz), 0).r;
+        float dt = CQ_SCENE_DEPTH(texelFetch(depth, AOSourceTexel(t, hsz, fsz), 0).r);
         float diff = dt >= 1.0 ? 1e9 : abs(AOViewDepth(dt, nearFar) - zc) / (0.02 * zc + 0.02);
         float a = texelFetch(ao, t, 0).r;
         float w = (bw + 1e-3) * exp(-diff * diff);

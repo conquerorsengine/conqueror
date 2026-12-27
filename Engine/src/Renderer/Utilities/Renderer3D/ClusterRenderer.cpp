@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "ClusterRenderer.h"
 #include "Renderer/PassSplit.h"
 #include "ClusterMesh.h"
@@ -193,15 +194,16 @@ uniform sampler2D u_Source;       // Level 0: the depth texture, the following o
 uniform int u_SourceLevel;
 uniform ivec2 u_SourceSize;
 uniform ivec2 u_DestSize;
-uniform int u_First;
+uniform int u_First;            // 1: level 0; 2: level 0 from a depth stored the other way round (Renderer/SceneDepth.h)
 layout(r32f, binding = 0) uniform writeonly image2D u_Dest;
 void main()
 {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (p.x >= u_DestSize.x || p.y >= u_DestSize.y) return;
-    if (u_First == 1)
+    if (u_First > 0)
     {
-        imageStore(u_Dest, p, vec4(texelFetch(u_Source, p, 0).r));
+        float stored = texelFetch(u_Source, p, 0).r;
+        imageStore(u_Dest, p, vec4(u_First == 2 ? 1.0 - stored : stored));
         return;
     }
     ivec2 s = p * 2;
@@ -471,7 +473,7 @@ void main()
             for (int level = 0; level < s.HZBMips; ++level)
             {
                 const int dw = std::max(1, s.DepthW >> level), dh = std::max(1, s.DepthH >> level);
-                glUniform1i(U("u_First"), level == 0 ? 1 : 0);
+                glUniform1i(U("u_First"), level > 0 ? 0 : SceneDepth::IsMarked((uint32_t)drawFbo) ? 2 : 1);
                 glUniform1i(U("u_SourceLevel"), level == 0 ? 0 : level - 1);
                 glUniform2i(U("u_SourceSize"), w, h);
                 glUniform2i(U("u_DestSize"), dw, dh);

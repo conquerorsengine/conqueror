@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "DebugSolidDraw.h"
 #include "DebugSettings.h"
 #include "Renderer/RHI/Shader.h"
@@ -128,7 +129,7 @@ namespace Conqueror
         s_SolidData->VA->SetIndexBuffer(s_SolidData->IB);
 
         const std::string vertexSrc = R"(
-            #version 330 core
+            #version 450 core
             layout(location = 0) in vec3 a_Position;
             layout(location = 1) in vec4 a_Color;
             uniform mat4 u_ViewProjection;
@@ -141,7 +142,7 @@ namespace Conqueror
         )";
 
         const std::string fragmentSrc = R"(
-            #version 330 core
+            #version 450 core
             layout(location = 0) out vec4 color;
             in vec4 v_Color;
             void main()
@@ -262,6 +263,7 @@ namespace Conqueror
 
         s_SolidData->SolidShader->Bind();
         s_SolidData->SolidShader->SetMat4("u_ViewProjection", viewProjection);
+        const SceneDepth::Matrix depth(viewProjection);
 
         GLboolean depthWasEnabled = glIsEnabled(GL_DEPTH_TEST);
         GLboolean blendWasEnabled = glIsEnabled(GL_BLEND);

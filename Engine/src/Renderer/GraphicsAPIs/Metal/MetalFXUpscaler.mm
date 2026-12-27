@@ -126,7 +126,7 @@ namespace Conqueror
             // Motion uv (previous - current) -> internal resolution pixels
             s.Scaler.motionVectorScaleX = (float)p.RenderWidth;
             s.Scaler.motionVectorScaleY = -(float)p.RenderHeight;
-            s.Scaler.depthReversed = NO;
+            s.Scaler.depthReversed = SceneDepth::Reversed() ? YES : NO;
             s.Scaler.reset = p.Reset ? YES : NO;
             [s.Scaler encodeToCommandBuffer:cb];
             id<MTLBlitCommandEncoder> blit = MTL::Core::Get().Blit();

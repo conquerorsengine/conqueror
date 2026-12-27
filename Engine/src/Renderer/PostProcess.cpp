@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
@@ -647,16 +648,16 @@ namespace Conqueror
         // metallic and the albedo
         if (m_HasIndirect)
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::R8,
-                                 FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::Depth };
+                                 FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::SceneDepth };
         else if (m_HasShadowMask)
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::R8,
-                                 FramebufferTextureFormat::Depth };
+                                 FramebufferTextureFormat::SceneDepth };
         else if (m_HasAlbedo)
-            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::Depth };
+            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::SceneDepth };
         else if (m_HasNormals)
-            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::Depth };
+            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::SceneDepth };
         else
-            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::Depth };
+            spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::SceneDepth };
         spec.Samples = samples;
         // 347 / 350 / 346: when targets were deleted and new ones allocated, AMD Polaris (radeonsi, Mesa 25.3) did not draw some of the
         // scene's objects (the pyramid, the walls, the stairs; their shadows stayed) or screen tiles in some frames in the first second.
@@ -779,7 +780,7 @@ namespace Conqueror
             const bool depth = i == formats.size();
             GLuint rb = 0;
             glCreateRenderbuffers(1, &rb);
-            const GLenum fmt = depth ? GL_DEPTH24_STENCIL8 : formats[i];
+            const GLenum fmt = depth ? SceneDepth::Format() : formats[i];
             if (m_CoverageNV)
             {
                 glBindRenderbuffer(GL_RENDERBUFFER, rb);
@@ -798,6 +799,7 @@ namespace Conqueror
             m_CoverageRenderbuffers.push_back(rb);
         }
         glNamedFramebufferDrawBuffers(m_CoverageFramebuffer, (GLsizei)drawBuffers.size(), drawBuffers.data());
+        SceneDepth::Mark(m_CoverageFramebuffer);
         const GLenum status = glCheckNamedFramebufferStatus(m_CoverageFramebuffer, GL_FRAMEBUFFER);
         if (status != GL_FRAMEBUFFER_COMPLETE)
         {
@@ -1700,7 +1702,10 @@ namespace Conqueror
                 return;
             EnsureTarget(m_GBAAEdges, m_Width, m_Height, GL_RG16F);
             if (!m_GeometryFramebuffer)
+            {
                 glCreateFramebuffers(1, &m_GeometryFramebuffer);
+                SceneDepth::Mark(m_GeometryFramebuffer);
+            }
             glNamedFramebufferTexture(m_GeometryFramebuffer, GL_COLOR_ATTACHMENT0, m_GBAAEdges.Texture, 0);
             glNamedFramebufferTexture(m_GeometryFramebuffer, GL_DEPTH_STENCIL_ATTACHMENT, depth, 0);
             if (glCheckNamedFramebufferStatus(m_GeometryFramebuffer, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -1722,6 +1727,7 @@ namespace Conqueror
                 glCreateTextures(GL_TEXTURE_2D_MULTISAMPLE, 1, &m_SRAADepthMS);
                 glTextureStorage2DMultisample(m_SRAADepthMS, 4, GL_DEPTH_COMPONENT32F, (GLsizei)m_Width, (GLsizei)m_Height, GL_TRUE);
                 glCreateFramebuffers(1, &m_SRAAFramebuffer);
+                SceneDepth::Mark(m_SRAAFramebuffer);
                 glNamedFramebufferTexture(m_SRAAFramebuffer, GL_COLOR_ATTACHMENT0, m_SRAANormalMS, 0);
                 glNamedFramebufferTexture(m_SRAAFramebuffer, GL_DEPTH_ATTACHMENT, m_SRAADepthMS, 0);
                 m_SRAAWidth = m_Width;
@@ -1768,7 +1774,10 @@ namespace Conqueror
         const bool multisampled = st->m_Samples > 1 || st->m_CoverageSamples > 0;
         st->EnsureTarget(st->m_Reactive, st->m_Width, st->m_Height, GL_R8);
         if (!st->m_ReactiveFramebuffer)
+        {
             glCreateFramebuffers(1, &st->m_ReactiveFramebuffer);
+            SceneDepth::Mark(st->m_ReactiveFramebuffer);
+        }
         // The attachments every time: when the size changes the textures are recreated (the late draw uses the depth + stencil
         // attachment: both are detached first)
         glNamedFramebufferTexture(st->m_ReactiveFramebuffer, GL_COLOR_ATTACHMENT0, st->m_Reactive.Texture, 0);
@@ -1857,7 +1866,10 @@ namespace Conqueror
         if ((uint32_t)drawFBO != st->m_SceneFramebuffer->GetRendererID())
             return 0;
         if (!st->m_TransmittanceFramebuffer)
+        {
             glCreateFramebuffers(1, &st->m_TransmittanceFramebuffer);
+            SceneDepth::Mark(st->m_TransmittanceFramebuffer);
+        }
         glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_COLOR_ATTACHMENT0, st->m_ParticleTransmittance.Texture, 0);
         glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_DEPTH_STENCIL_ATTACHMENT, 0, 0);
         glNamedFramebufferTexture(st->m_TransmittanceFramebuffer, GL_DEPTH_ATTACHMENT, st->m_SceneFramebuffer->GetDepthAttachmentRendererID(), 0);
@@ -1919,7 +1931,7 @@ namespace Conqueror
                 FramebufferSpecification spec;
                 spec.Width = st.m_Width;
                 spec.Height = st.m_Height;
-                spec.Attachments = { FramebufferTextureFormat::Depth };   // the scene target's format: a depth blit needs the same one
+                spec.Attachments = { FramebufferTextureFormat::SceneDepth };   // the scene target's format: a depth blit needs the same one
                 st.m_SceneDepthCopy = Framebuffer::Create(spec);
                 glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
             }
@@ -2486,9 +2498,10 @@ namespace Conqueror
                               : (m_SceneFramebuffer ? m_SceneFramebuffer->GetRendererID() : 0u);
         if (!source || !framebuffer || !m_Width || !m_Height || !width || !height)
             return;
+        // The target keeps the usual depth, the scene's is stored the other way round (Renderer/SceneDepth.h): a program has to turn it.
         // SSAA and upscaling: the scene has another size than the target. Only OpenGL promises to scale depth in a blit; elsewhere the target kept its cleared depth, and what
         // is drawn over the image afterwards (Screen UI in Scene, debug drawing) covered the objects in front of it
-        if (auto shader = PostProcess::GetShader("DepthCopy"); (width != m_Width || height != m_Height) && Valid(shader))
+        if (auto shader = PostProcess::GetShader("DepthCopy"); (width != m_Width || height != m_Height || SceneDepth::Reversed()) && Valid(shader))
         {
             GLint viewport[4], depthFunc = GL_LESS, drawTarget = 0, readTarget = 0;
             GLboolean colorMask[4], depthMask = GL_TRUE;
@@ -3730,7 +3743,7 @@ namespace Conqueror
             prm.Color = cur;
             prm.ColorFormat = GL_RGBA8;
             prm.Depth = GetSceneDepthTexture();
-            prm.DepthFormat = GL_DEPTH24_STENCIL8;
+            prm.DepthFormat = SceneDepth::Format();
             prm.Motion = m_MotionVectors.Texture;
             // 397 / 362: separate translucency: when FSR 2's output is shown directly (FSR AA at native resolution or magnifying to the output)
             // the particles are taken out of its input and laid over its output (RenderLDRSplit, ResolveLDRParticleLayer, TransientLight mode 6 /
@@ -5608,7 +5621,7 @@ namespace Conqueror
     namespace
     {
         // Image Effect Shader programs (recompiled when the file changes)
-        struct FullScreenProgram { GLuint Program = 0; std::filesystem::file_time_type Time{}; std::string Error; };
+        struct FullScreenProgram { GLuint Program = 0; std::filesystem::file_time_type Time{}; std::string Error; bool UsualDepth = false; };
         std::unordered_map<std::string, FullScreenProgram>& FullScreenPrograms()
         {
             static auto* m = new std::unordered_map<std::string, FullScreenProgram>();
@@ -5652,6 +5665,11 @@ namespace Conqueror
             std::ifstream f(file);
             std::stringstream ss;
             ss << f.rdbuf();
+            // u_Depth is the usual depth for the effect: every read of it is converted, or the effect gets a texture of its own
+            std::string effect = ss.str();
+            p.UsualDepth = !SceneDepth::WrapReads(effect, "u_Depth");
+            if (p.UsualDepth)
+                effect = ss.str();
             const char* vs =
                 "#version 450 core\n"
                 "layout(location = 0) in vec2 a_Position;\nlayout(location = 1) in vec2 a_TexCoord;\nout vec2 v_UV;\n"
@@ -5659,7 +5677,7 @@ namespace Conqueror
             const std::string fs =
                 "#version 450 core\nin vec2 v_UV;\nlayout(location = 0) out vec4 o_Color;\n"
                 "uniform sampler2D u_Source;\nuniform sampler2D u_Depth;\nuniform float u_Time;\nuniform vec2 u_Resolution;\nuniform float u_Intensity;\n"
-                "#line 1\n" + ss.str() +
+                "#line 1\n" + effect +
                 "\nvoid main() { vec4 src = texture(u_Source, v_UV); vec4 fx = Effect(v_UV); o_Color = mix(src, fx, u_Intensity); }\n";
             GLuint v = CompileStage(GL_VERTEX_SHADER, vs, p.Error);
             GLuint fr = v ? CompileStage(GL_FRAGMENT_SHADER, fs, p.Error) : 0;
@@ -5694,12 +5712,25 @@ namespace Conqueror
         GLuint program = FullScreenProgramFor(pass.Shader);
         if (!program || !source || !target.Framebuffer)
             return false;
+        const bool usualDepth = FullScreenPrograms()[SceneSerializer::ResolveAssetPath(pass.Shader)].UsualDepth && GetSceneDepthTexture();
+        if (usualDepth)
+        {
+            auto turn = PostProcess::GetShader("DepthTiles");
+            EnsureTarget(m_UsualDepth, m_Width, m_Height, GL_R32F);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_UsualDepth.Framebuffer);
+            glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+            turn->Bind();
+            turn->SetInt("u_Source", 0);
+            turn->SetInt("u_Border", 2);   // a copy
+            BindTexture(0, GetSceneDepthTexture());
+            PostProcess::DrawFullscreenQuad();
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, target.Framebuffer);
         glViewport(0, 0, (GLsizei)target.Width, (GLsizei)target.Height);
         glUseProgram(program);
         glBindTextureUnit(0, source);
         glUniform1i(glGetUniformLocation(program, "u_Source"), 0);
-        glBindTextureUnit(1, GetSceneDepthTexture());
+        glBindTextureUnit(1, usualDepth ? m_UsualDepth.Texture : GetSceneDepthTexture());
         glUniform1i(glGetUniformLocation(program, "u_Depth"), 1);
         glUniform1f(glGetUniformLocation(program, "u_Time"), time);
         glUniform2f(glGetUniformLocation(program, "u_Resolution"), (float)target.Width, (float)target.Height);

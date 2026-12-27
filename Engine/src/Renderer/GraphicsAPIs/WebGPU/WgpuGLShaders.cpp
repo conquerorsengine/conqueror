@@ -127,8 +127,9 @@ bvec4 cq_isinf(vec4 x) { return equal(floatBitsToUint(x) & uvec4(0x7fffffffu), u
             if (!std::regex_search(s, mainRe))
                 return s;
             s = std::regex_replace(s, mainRe, "void cq_wgpu_main()", std::regex_constants::format_first_only);
-            s += "\nvoid main()\n{\n    cq_wgpu_main();\n    gl_Position.y = -gl_Position.y;\n"
-                 "    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n";
+            // (a program with CQ_ClipBlock writes the depth from 0 to 1 itself: Renderer/SceneDepth.h)
+            s += std::string("\nvoid main()\n{\n    cq_wgpu_main();\n    gl_Position.y = -gl_Position.y;\n")
+               + (s.find("CQ_ClipBlock") == std::string::npos ? "    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;\n}\n" : "}\n");
             return s;
         }
 

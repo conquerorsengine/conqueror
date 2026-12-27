@@ -62,7 +62,7 @@ layout (set = 1, binding = 62) uniform texture2D r_cq_sky_depth;
 
 FfxBoolean CqIsSky(FfxInt32x2 iRenderPos)
 {
-    return texelFetch(r_cq_sky_depth, clamp(iRenderPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r >= 1.0f;
+    return CQ_SCENE_DEPTH(texelFetch(r_cq_sky_depth, clamp(iRenderPos, FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1)), 0).r) >= 1.0f;
 }
 #endif
 

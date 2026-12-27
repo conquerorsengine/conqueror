@@ -1,3 +1,4 @@
+#include "Renderer/SceneDepth.h"
 #include "FSR2GL.h"
 
 #include "Core/Logging/Log.h"
@@ -300,6 +301,8 @@ namespace Conqueror::FSR2GL
                 << "#define FFX_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS " << ((contextFlags & FFX_FSR2_ENABLE_DISPLAY_RESOLUTION_MOTION_VECTORS) ? 0 : 1) << "\n"
                 << "#define FFX_FSR2_OPTION_JITTERED_MOTION_VECTORS " << ((contextFlags & FFX_FSR2_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION) ? 1 : 0) << "\n"
                 << "#define FFX_FSR2_OPTION_INVERTED_DEPTH " << ((contextFlags & FFX_FSR2_ENABLE_DEPTH_INVERTED) ? 1 : 0) << "\n"
+                // The engine's own depth textures (Renderer/SceneDepth.h): FSR 2 sees the usual depth
+                << "#define CQ_SCENE_DEPTH(stored) " << (SceneDepth::Reversed() ? "(1.0 - (stored))" : "(stored)") << "\n"
                 << "#define FFX_FSR2_OPTION_APPLY_SHARPENING " << (pass == FFX_FSR2_PASS_ACCUMULATE_SHARPEN ? 1 : 0) << "\n";
             const std::string preamble = pre.str();
 

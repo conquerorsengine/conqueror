@@ -482,6 +482,8 @@
         }
 
         // ── Clearing ──
+        void APIENTRY ClearDepth(GLdouble depth) { Ctx().S.ClearDepth = std::clamp((float)depth, 0.0f, 1.0f); }
+        void APIENTRY ClearDepthf(GLfloat depth) { Ctx().S.ClearDepth = std::clamp(depth, 0.0f, 1.0f); }
         void APIENTRY ClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a)
         {
             auto& cc = Ctx().S.ClearColor;
@@ -2810,7 +2812,7 @@
             CQ_VKGL_FN(BindVertexArray, BindVertexArray), CQ_VKGL_FN(BlendEquation, BlendEquation), CQ_VKGL_FN(BlendEquationSeparate, BlendEquationSeparate),
             CQ_VKGL_FN(BlendFunc, BlendFunc), CQ_VKGL_FN(BlendFuncSeparate, BlendFuncSeparate), CQ_VKGL_FN(BlitFramebuffer, BlitFramebufferEntry),
             CQ_VKGL_FN(BufferData, BufferData), CQ_VKGL_FN(BufferSubData, BufferSubData), CQ_VKGL_FN(CheckFramebufferStatus, CheckFramebufferStatus),
-            CQ_VKGL_FN(Clear, Clear), CQ_VKGL_FN(ClearColor, ClearColor), CQ_VKGL_FN(ClearTexImage, ClearTexImage), CQ_VKGL_FN(ClipControl, ClipControl),
+            CQ_VKGL_FN(Clear, Clear), CQ_VKGL_FN(ClearColor, ClearColor), CQ_VKGL_FN(ClearDepth, ClearDepth), CQ_VKGL_FN(ClearDepthf, ClearDepthf), CQ_VKGL_FN(ClearTexImage, ClearTexImage), CQ_VKGL_FN(ClipControl, ClipControl),
             CQ_VKGL_FN(ColorMask, ColorMask), CQ_VKGL_FN(CompileShader, CompileShader), CQ_VKGL_FN(CreateBuffers, CreateBuffers),
             CQ_VKGL_FN(CreateFramebuffers, CreateFramebuffers), CQ_VKGL_FN(CreateProgram, CreateProgram), CQ_VKGL_FN(CreateShader, CreateShader),
             CQ_VKGL_FN(CreateTextures, CreateTextures), CQ_VKGL_FN(CreateVertexArrays, CreateVertexArrays), CQ_VKGL_FN(CullFace, CullFace), CQ_VKGL_FN(FrontFace, FrontFace),

@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // Native TAA (and FXAA / SMAA / SSAA with Temporal Stability): the fragment stage of TAA.cqsh, TAAStill.cqsh and TAAMove.cqsh
 
 // Liste 4 (the Intel HD 620 laptop): the HLSL compiler (FXC) of the Direct3D path flattened most of this file's branches (276 in the HLSL, 50 left
@@ -383,21 +384,19 @@ vec3 SampleYCoCg(int k)
     vec3 raw = Compress(SampleLin(k));
     return RGBToYCoCg(any(isnan(raw)) ? vec3(0.0) : raw);
 }
-float SampleDepth(int k) { return texture(u_Depth, SampleUV(k)).r; }
+float SampleDepth(int k) { return CQ_SCENE_DEPTH(texture(u_Depth, SampleUV(k)).r); }
 float AxisDepth(int k)
 {
     // left, right, up, down 1; right, left, down, up 2 pixels away
     float len = k < 4 ? 1.0 : 2.0;
     float side = (k == 0 || k == 2 || k == 5 || k == 7) ? -len : len;
-    return texture(u_Depth, v_UV + ((k & 2) == 0 ? vec2(side, 0.0) : vec2(0.0, side)) * u_Texel).r;
+    return CQ_SCENE_DEPTH(texture(u_Depth, v_UV + ((k & 2) == 0 ? vec2(side, 0.0) : vec2(0.0, side)) * u_Texel).r);
 }
 
-// The view distance from a depth buffer value (clip space w): 1 / (u_InvViewProj * vec4(uv * 2 - 1, depth * 2 - 1, 1)).w, put together from the far plane on. The
-// product subtracts two almost equal numbers there: with another order of the same sums a far surface was up to a thousandth nearer or farther (on Vulkan
-// in two programs that should give the same). Here nothing is lost. place: ViewWPlace(uv), nothing but the rounding of the inverted matrix
-float ViewWPlace(vec2 uv) { return dot(uv * 2.0 - 1.0, vec2(u_InvViewProj[0][3], u_InvViewProj[1][3])) + (u_InvViewProj[2][3] + u_InvViewProj[3][3]); }
-float ViewWAt(float place, float depth) { return 1.0 / max(abs(place - 2.0 * u_InvViewProj[2][3] * (1.0 - depth)), 1e-8); }
-float ViewW(vec2 uv, float depth) { return ViewWAt(ViewWPlace(uv), depth); }
+// The view distance of a depth buffer value (clip space w), put together from the far plane on. It depends on the depth alone: what the place on screen adds
+// to the product with the inverted matrix is that matrix's rounding, and the product subtracts two almost equal numbers. In two programs that should give the
+// same, a far surface was up to a thousandth nearer or farther
+float ViewW(float depth) { return 1.0 / max(abs((u_InvViewProj[2][3] + u_InvViewProj[3][3]) - 2.0 * u_InvViewProj[2][3] * (1.0 - depth)), 1e-8); }
 
 // The depth's change per step on the surface of the sample at uv (depth d), 0 when it is not a plane there (the depth buffer is linear in
 // screen space on a plane). Both neighbours with the same change are that plane; otherwise the neighbour towards the pixel (side), then the
@@ -406,14 +405,14 @@ float ViewW(vec2 uv, float depth) { return ViewWAt(ViewWPlace(uv), depth); }
 float DepthSlope(vec2 uv, float d, vec2 stepUV, float side)
 {
     vec2 s = side < 0.0 ? -stepUV : stepUV;
-    float da = texture(u_Depth, uv + s).r, db = texture(u_Depth, uv - s).r;
+    float da = CQ_SCENE_DEPTH(texture(u_Depth, uv + s).r), db = CQ_SCENE_DEPTH(texture(u_Depth, uv - s).r);
     float a = da - d, b = d - db;
     float g = 0.0;
     CQ_BRANCH if (abs(a - b) <= 0.25 * min(abs(a), abs(b)) + 2e-7)
         g = a;
     else
     {
-        float a2 = texture(u_Depth, uv + 2.0 * s).r - da, b2 = db - texture(u_Depth, uv - 2.0 * s).r;
+        float a2 = CQ_SCENE_DEPTH(texture(u_Depth, uv + 2.0 * s).r) - da, b2 = db - CQ_SCENE_DEPTH(texture(u_Depth, uv - 2.0 * s).r);
         g = abs(a2 - a) <= 0.25 * abs(a) + 2e-7 ? a : abs(b2 - b) <= 0.25 * abs(b) + 2e-7 ? b : 0.0;
     }
     return side < 0.0 ? -g : g;
@@ -435,12 +434,12 @@ float RevealShift(vec2 uv, vec2 prevUV, float prevW, out float occW)
     ivec2 psz = textureSize(u_PrevDepth, 0);
     vec2 pp = prevUV * vec2(psz) - 0.5;
     ivec2 p0 = ivec2(floor(pp));
-    vec4 before = textureGather(u_PrevDepth, vec2(p0 + 1) / vec2(psz), 0);
+    vec4 before = CQ_SCENE_DEPTH(textureGather(u_PrevDepth, vec2(p0 + 1) / vec2(psz), 0));
     float dmax = max(max(before.x, before.y), max(before.z, before.w));
-    occW = ViewW(prevUV, dmax);
+    occW = ViewW(dmax);
     CQ_BRANCH if (dmax >= 1.0 || occW >= prevW * 0.85 - 0.05)
         return -1.0;
-    float dq = texelFetch(u_PrevDepth, clamp(ivec2(prevUV * vec2(psz)), ivec2(0), psz - 1), 0).r;
+    float dq = CQ_SCENE_DEPTH(texelFetch(u_PrevDepth, clamp(ivec2(prevUV * vec2(psz)), ivec2(0), psz - 1), 0).r);
     vec4 q = u_PrevInvViewProj * vec4(prevUV * 2.0 - 1.0, dq * 2.0 - 1.0, 1.0);
     q /= q.w;
     vec4 qn = u_ViewProjNow * q;
@@ -478,7 +477,7 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, float farthest, vec3 history, ino
     CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
     {
         vec2 uv = v_UV + o * u_Texel;
-        CQ_BRANCH if (abs(toInverse.x * texture(u_Depth, uv).r + toInverse.y) > 1.0)
+        CQ_BRANCH if (abs(toInverse.x * CQ_SCENE_DEPTH(texture(u_Depth, uv).r) + toInverse.y) > 1.0)
         {
             near |= 1 << k;
             share += u_FilterW[k].x;
@@ -494,7 +493,7 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, float farthest, vec3 history, ino
         return vec3(0.0);
     vec2 beside = 2.0 * away * u_Texel, along = away.yx * u_Texel;
     // The background's motion there: of its nearest sample, as everywhere else at an edge (the wall's top edge moves with the wall)
-    vec3 d = vec3(texture(u_Depth, v_UV + beside - along).r, texture(u_Depth, v_UV + beside).r, texture(u_Depth, v_UV + beside + along).r);
+    vec3 d = vec3(CQ_SCENE_DEPTH(texture(u_Depth, v_UV + beside - along).r), CQ_SCENE_DEPTH(texture(u_Depth, v_UV + beside).r), CQ_SCENE_DEPTH(texture(u_Depth, v_UV + beside + along).r));
     bvec3 onNear = greaterThan(abs(toInverse.x * d + toInverse.y), vec3(1.0));
     d = mix(d, vec3(2.0), onNear);
     float backDepth = min(d.x, min(d.y, d.z));
@@ -517,7 +516,7 @@ vec3 BackgroundShift(vec2 prevUV, float nearW, float farthest, vec3 history, ino
         {
             backUV = v_UV + beside + along;
             along = -along;
-            CQ_BRANCH if (abs(toInverse.x * texture(u_Depth, backUV).r + toInverse.y) <= 1.0)
+            CQ_BRANCH if (abs(toInverse.x * CQ_SCENE_DEPTH(texture(u_Depth, backUV).r) + toInverse.y) <= 1.0)
             {
                 float there = texture(u_Current, backUV).g;
                 contrast = max(contrast, abs(there - here) / ((1.0 + there) * (1.0 + here)));
@@ -763,7 +762,7 @@ void ResolveTAA()
         nmin = min(nmin, c);
         nmax = max(nmax, c);
         maxCurL = max(maxCurL, Luminance(raw));
-        float dep = texture(u_Depth, uv).r;
+        float dep = CQ_SCENE_DEPTH(texture(u_Depth, uv).r);
         narrowCoverage += dep < 0.99999 ? w.y : 0.0;
         CQ_BRANCH if (dep < closestDepth) { closestDepth = dep; closestUV = uv; }
         CQ_BRANCH if (dep > farDepth) { farDepth = dep; farUV = uv; }
@@ -785,8 +784,8 @@ void ResolveTAA()
     const float coverageNow = narrowCoverage / max(narrowWeight, 1e-4);
     CoverageOut = vec4(coverageNow, 0.0, 0.0, 0.0);
     // A ±2-pixel plus: the footprint of the sky edge (the colours of these four are read where they are needed: WidenBox)
-    vec4 plus = vec4(texture(u_Depth, v_UV + vec2(2.0, 0.0) * u_Texel).r, texture(u_Depth, v_UV - vec2(2.0, 0.0) * u_Texel).r,
-                     texture(u_Depth, v_UV + vec2(0.0, 2.0) * u_Texel).r, texture(u_Depth, v_UV - vec2(0.0, 2.0) * u_Texel).r);
+    vec4 plus = vec4(CQ_SCENE_DEPTH(texture(u_Depth, v_UV + vec2(2.0, 0.0) * u_Texel).r), CQ_SCENE_DEPTH(texture(u_Depth, v_UV - vec2(2.0, 0.0) * u_Texel).r),
+                     CQ_SCENE_DEPTH(texture(u_Depth, v_UV + vec2(0.0, 2.0) * u_Texel).r), CQ_SCENE_DEPTH(texture(u_Depth, v_UV - vec2(0.0, 2.0) * u_Texel).r));
     float plusDepth = min(min(plus.x, plus.y), min(plus.z, plus.w));   // the nearest depth of the four
     vec4 plusSky = step(vec4(1.0), plus);
     bool skyNear = farDepth >= 1.0 || max(max(plus.x, plus.y), max(plus.z, plus.w)) >= 1.0;
@@ -861,7 +860,7 @@ void ResolveTAA()
     // The history's alpha channel: the nearest view distance in the 3x3 (does not change with the jitter; the
     // same-surface test on the next frame), its sign is the motion flag (negative: a moving object was here this frame
     // -> where it left is tight on the next frame too)
-    float closestW = ViewW(closestUV, closestDepth);
+    float closestW = ViewW(closestDepth);
     float outAlpha = (movingNow || reactiveNow > 0.003) ? -closestW : closestW;
     // 379: the sun shadow with the 3x3 mean: the thin shadow of a moving target's post on the ground came and went in a single sample with
     // the jitter; a single sample's change counted as "the shadow changed", the history was dropped every frame, and the line blinked. The
@@ -890,7 +889,7 @@ void ResolveTAA()
     vec3 boxMean = m1 / 9.0;
     vec3 boxSigma = sqrt(max(m2 / 9.0 - boxMean * boxMean, vec3(0.0)));
     boxMean += CQ_TAA_MIDDLE;
-    float centerDepth = texture(u_Depth, v_UV).r;
+    float centerDepth = CQ_SCENE_DEPTH(texture(u_Depth, v_UV).r);
     vec2 velocity;
     vec4 prevClip;
     // The view direction rotation (radians / frame): the angle the direction from the surface point to the camera turned this
@@ -907,6 +906,10 @@ void ResolveTAA()
         // compared with the previous frame's unjittered position (otherwise the history slides by a subpixel every
         // frame even while the camera is still)
         velocity = (closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+        // A camera that stands still sees the point at the same distance as before. Through the two matrices it came back up to a ten-thousandth nearer or
+        // farther: a history whose distance lies on the limit of the decisions below was taken in one program and not in the other (Include/TAAStillShort.glsl)
+        if (u_CameraStill == 1)
+            prevClip.w = closestW;
         // 374 / 399: the motion of the point at THIS pixel (its unjittered centre, at the nearest depth), not of the nearest sample's point a
         // pixel away. Walking toward a wall the image expands: the wall top's edge pixel took the motion of the wall point a row below it, a
         // little slower, and the edge's history was carried a little short every frame; accumulated, the edge lagged ~0.14 pixels behind the
@@ -952,8 +955,8 @@ void ResolveTAA()
         ivec2 vsz = textureSize(u_Velocity, 0);
         vec4 sv = texelFetch(u_Velocity, clamp(ivec2(closestUV * vec2(vsz)), ivec2(0), vsz - 1), 0);
         vec4 mv = texelFetch(u_Velocity, clamp(ivec2(movUV * vec2(vsz)), ivec2(0), vsz - 1), 0);
-        float wS = ViewW(closestUV, closestDepth);
-        CQ_BRANCH if (sv.x >= 5000.0 && mv.x < 5000.0 && mv.z > 0.75 && ViewW(movUV, movDepth) - wS < 0.03 * wS + 0.05)
+        float wS = ViewW(closestDepth);
+        CQ_BRANCH if (sv.x >= 5000.0 && mv.x < 5000.0 && mv.z > 0.75 && ViewW(movDepth) - wS < 0.03 * wS + 0.05)
         {
             closestUV = movUV;
             closestDepth = movDepth;
@@ -973,7 +976,7 @@ void ResolveTAA()
     CQ_BRANCH if (hasObjectVelocity)
     {
         velocity = objectVelocity.xy;
-        prevClip = vec4(0.0, 0.0, 0.0, ViewW(closestUV, closestDepth));   // the previous distance is approximately the current one
+        prevClip = vec4(0.0, 0.0, 0.0, ViewW(closestDepth));   // the previous distance is approximately the current one
         viewTurn = 0.0;   // an object tracked with its own motion (a camera-attached weapon: turns with the camera)
     }
     CQ_BRANCH if (centerDepth >= 1.0)
@@ -1008,7 +1011,7 @@ void ResolveTAA()
         wp /= wp.w;
         vec2 shift;
         nearMovingShadow = InMovingShadow(wp.xyz, shift);
-        CQ_BRANCH if (nearMovingShadow && length(shift) < u_SlideLimit * ViewW(v_UV, centerDepth) && u_HasMotionFlag == 1 && !hasObjectVelocity && !movingNow && !vacated)
+        CQ_BRANCH if (nearMovingShadow && length(shift) < u_SlideLimit * ViewW(centerDepth) && u_HasMotionFlag == 1 && !hasObjectVelocity && !movingNow && !vacated)
         {
             vec3 n = OctDecode(texture(u_GNormal, v_UV).xy);
             vec3 slid = vec3(shift.x, 0.0, shift.y);
@@ -1194,7 +1197,7 @@ void ResolveTAA()
         // upper cubes. While walking (large parallax) the old behaviour: the opened background is not frozen with the old edge colour
         CQ_BRANCH if (!freezeHistory && farDepth >= 1.0)
         {
-            bool skyHistory = storedW > 0.5 * ViewW(v_UV, 1.0);
+            bool skyHistory = storedW > 0.5 * ViewW(1.0);
             float parallaxEdge = 0.0;
             CQ_BRANCH if (closestDepth < 1.0)
             {
@@ -1217,7 +1220,7 @@ void ResolveTAA()
         // edge, around the weapon) is not repaired: when the flat colour of the inner surface was copied to the edge the anti-aliasing went
         // away and the cube's edge looked stair-stepped for a few frames. Without a suitable texel the old behaviour
         CQ_BRANCH if (!freezeHistory && reactiveNow > 0.003 && closestDepth < 1.0 && farDepth < 1.0
-            && ViewW(farUV, farDepth) < closestW * 1.05 + 0.05)
+            && ViewW(farDepth) < closestW * 1.05 + 0.05)
         {
             float tol = 0.03 * prevClip.w + 0.02;
             vec2 hpos = prevUV * vec2(histSize);
@@ -1260,7 +1263,7 @@ void ResolveTAA()
     // motion vector pass (movingNow), the history is still dropped there
     bool disoccluded = (u_CameraStill == 0 || hasObjectVelocity || movingNow || movedBefore)
                        && closestDepth < 1.0 && farDepth < 1.0 && abs(storedW - prevClip.w) > 0.06 * prevClip.w + 0.04
-                       && ViewW(farUV, farDepth) < ViewW(closestUV, closestDepth) * 1.05 + 0.05;
+                       && ViewW(farDepth) < ViewW(closestDepth) * 1.05 + 0.05;
     // The sky opened: the whole 3x3 is now sky, and there was a surface here in the history (the object in front was deleted /
     // hidden / lifted). Sky pixels were outside the disocclusion check: in an empty scene when a cube was deleted its old image
     // faded like a ghost for seconds
@@ -1359,7 +1362,7 @@ void ResolveTAA()
         vec4 fw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         float wPrev = (u_PrevViewProj * (fw / fw.w)).w;
         float fadeStart = u_ShadowFade.x - u_ShadowFade.y;
-        float fadeNow = clamp((ViewW(v_UV, centerDepth) - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
+        float fadeNow = clamp((ViewW(centerDepth) - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
         float fadePrev = clamp((wPrev - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
         shadowShift = abs(fadeNow - fadePrev) > 0.01;
     }
@@ -1387,7 +1390,7 @@ void ResolveTAA()
         // not change. Only the distance used to be checked: while aiming the image counted as still, the history magnified every
         // frame was kept at 98 % weight, the pyramid's edges were blurry / jagged, and the gaps between the cubes stayed thick and
         // white
-        float distRatio = prevClip.w / max(ViewW(closestUV, closestDepth), 1e-4) * u_ProjScale;
+        float distRatio = prevClip.w / max(ViewW(closestDepth), 1e-4) * u_ProjScale;
         zoomRate = abs(distRatio - 1.0);
         magnify = max(distRatio - 1.0, 0.0);
     }
@@ -1507,13 +1510,13 @@ void ResolveTAA()
     // gaps on the right the depth of what is behind showed, the gap was not held, and it blinked while walking sideways)
     CQ_BRANCH if (parallaxPx >= 0.06)
     {
-        float cw = ViewW(closestUV, closestDepth);
+        float cw = ViewW(closestDepth);
         // One bit per axis sample that lies on the nearest surface (bits, not an array a loop indexes: see LanczosWeights)
         int near = 0;
         CQ_LOOP for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             float ad = AxisDepth(k);
-            near |= ad < 1.0 && abs(ViewW(v_UV, ad) - cw) < 0.02 * cw + 0.02 ? 1 << k : 0;
+            near |= ad < 1.0 && abs(ViewW(ad) - cw) < 0.02 * cw + 0.02 ? 1 << k : 0;
         }
         // Bits: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2. Both sides of an axis
         bool enclosed = ((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0);
@@ -1686,7 +1689,7 @@ void ResolveTAA()
     // jittered sample of these frames had no thin line, the line faded (27 % over three flash frames) and stayed broken on the ground
     // On a silhouette (two surfaces in the 3x3) the newly scaled history is not trusted: in the flash frames the edge's previous place
     // showed as a thin line
-    bool relit = historyValid && lightChanged && !restart && ViewW(farUV, farDepth) < closestW * 1.02 + 0.02;
+    bool relit = historyValid && lightChanged && !restart && ViewW(farDepth) < closestW * 1.02 + 0.02;
     CQ_BRANCH if (hold || relit || offsetMissed)
         history = rawHistory;
     // A slowly sliding sky edge (while walking, when the camera tilts the wall top / sky edge slides perpendicular by less than
@@ -1714,7 +1717,7 @@ void ResolveTAA()
     // came back slowly; walking, only a third of its contrast was left. It sticks to the surface, so the history from the same surface is
     // right: such a frame does not lighten it. The kept shadow value is a running mean, so a shadow that really left ends this in a few frames
     bool shadowStanding = u_HasShadowMask == 1 && !nearMovingShadow && !shadowShift && centerDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore
-                          && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02 && ViewW(farUV, farDepth) < closestW * 1.2 + 0.05;
+                          && abs(storedW - prevClip.w) < 0.03 * prevClip.w + 0.02 && ViewW(farDepth) < closestW * 1.2 + 0.05;
     CQ_BRANCH if (shadowStanding && !lightChanged && shadowBefore < 0.95 && shadowNow > shadowBefore + 0.06 && rawHistory.x < history.x)
         history = rawHistory;
     float meanOut = (stillAge > 0.0 || trust > 0.5) ? mix(meanBefore, meanY, 0.25) : meanY;
@@ -1769,9 +1772,9 @@ void ResolveTAA()
     // head bob shifted the edge by 1 pixel, the sky pixel 2 pixels above the edge (its 3x3 fully sky, the compared distance the
     // far plane) counted as a disocclusion, its history was dropped and a single jittered frame was shown: a single-frame dark /
     // light flicker on the line where the sky meets the wall (most while walking sideways)
-    float nearW = closestDepth < 1.0 ? ViewW(closestUV, closestDepth) : 1e9;
+    float nearW = closestDepth < 1.0 ? ViewW(closestDepth) : 1e9;
     CQ_BRANCH if (plusDepth < 1.0)
-        nearW = min(nearW, ViewW(v_UV, plusDepth));   // (the view distance grows with the depth: the nearest sample's)
+        nearW = min(nearW, ViewW(plusDepth));   // (the view distance grows with the depth: the nearest sample's)
     bool edgeDisoccluded = !disoccluded && u_CameraStill == 0 && !hasObjectVelocity && prevClip.w > 0.0
                            && fpMaxW < prevClip.w * 0.85 - 0.05 && !((movingNow || movedBefore) && !centerExact)
                            && (centerDepth < 1.0 || fpMaxW < nearW * 0.85 - 0.05);
@@ -1797,7 +1800,7 @@ void ResolveTAA()
             CQ_BRANCH if (ov.x < 5000.0)
             {
                 cPrevUV = cNow - ov.xy;
-                cPrevW = ViewW(v_UV, centerDepth);
+                cPrevW = ViewW(centerDepth);
             }
         }
         // In a sky pixel, if the occluder is still beside it (as far as the nearest surface within ±2 pixels: the far wall itself)
@@ -1810,12 +1813,12 @@ void ResolveTAA()
     }
     CQ_BRANCH if (revealedPD)
     {
-        float cwv = ViewW(v_UV, centerDepth);
+        float cwv = ViewW(centerDepth);
         vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
         CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
         {
             float sd = SampleDepth(k);
-            bool same = centerDepth >= 1.0 ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(v_UV, sd) - cwv) < 0.05 * cwv + 0.02);
+            bool same = centerDepth >= 1.0 ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(sd) - cwv) < 0.05 * cwv + 0.02);
             CQ_BRANCH if (same)
             {
                 sMin = min(sMin, SampleYCoCg(k));
@@ -1866,7 +1869,7 @@ void ResolveTAA()
             CQ_LOOP for (int i = -1; i <= 1 * cqLoopOne; ++i)
             {
                 ivec2 t = clamp(pc + ivec2(i, j), ivec2(0), psz - 1);
-                float d = texelFetch(u_PrevDepth, t, 0).r;
+                float d = CQ_SCENE_DEPTH(texelFetch(u_PrevDepth, t, 0).r);
                 CQ_BRANCH if (d >= 0.99999)
                     continue;
                 float dPrev = length(vec2(t) + 0.5 - hpx);
@@ -2057,7 +2060,7 @@ void ResolveTAA()
                 // surface (marked history texels carry the colour of the weapon / the other surface; if they entered the mean the
                 // pixel would become a light or dark patch)
                 base = RGBToYCoCg(Compress(healColor));
-                float tol = 0.03 * prevClip.w + 0.02, cw = ViewW(v_UV, centerDepth);
+                float tol = 0.03 * prevClip.w + 0.02, cw = ViewW(centerDepth);
                 vec3 hs = vec3(0.0), cs = vec3(0.0);
                 float hc = 0.0, cc = 0.0;
                 CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
@@ -2068,7 +2071,7 @@ void ResolveTAA()
                         hs += RGBToYCoCg(Compress(max(tv.rgb, vec3(0.0))));
                         hc += 1.0;
                     }
-                    CQ_BRANCH if (SampleDepth(k) < 1.0 && abs(ViewW(v_UV, SampleDepth(k)) - cw) < 0.03 * cw + 0.02)
+                    CQ_BRANCH if (SampleDepth(k) < 1.0 && abs(ViewW(SampleDepth(k)) - cw) < 0.03 * cw + 0.02)
                     {
                         cs += SampleYCoCg(k);
                         cc += 1.0;
@@ -2086,7 +2089,7 @@ void ResolveTAA()
                 shown *= 0.995 / shownL;
             DisplayOut = vec4(Expand(shown), outAlpha);
         }
-        else CQ_BRANCH if (farDepth >= 1.0 || ViewW(farUV, farDepth) > closestW * 1.05 + 0.05)
+        else CQ_BRANCH if (farDepth >= 1.0 || ViewW(farDepth) > closestW * 1.05 + 0.05)
         {
             // 358: a silhouette pixel (sky or a much farther surface in its 3x3: the beam's edge against the sky) whose history is kept
             // during the muzzle flash shows its kept history + the light's low-frequency change (this frame's 3x3 mean - the history's 3x3
@@ -2155,7 +2158,7 @@ bool LeftOver()
     vec2 closestUV = v_UV;
     for (int k = 0; k < 9 * cqLoopOne; ++k)
     {
-        float dep = texture(u_Depth, SampleUV(k)).r;
+        float dep = CQ_SCENE_DEPTH(texture(u_Depth, SampleUV(k)).r);
         if (dep < closestDepth)
         {
             closestDepth = dep;
@@ -2176,7 +2179,7 @@ bool LeftOver()
         off = max(off, abs(w - prevClip.w));
         least = min(least, w);
     }
-    return sky ? least < 0.51 * ViewW(v_UV, 1.0) : off > 0.95 * (0.03 * prevClip.w + 0.02);
+    return sky ? least < 0.51 * ViewW(1.0) : off > 0.95 * (0.03 * prevClip.w + 0.02);
 }
 #endif
 #ifdef CQ_TAA_PLAIN
@@ -2198,8 +2201,8 @@ void ResolvePlain()
     float centerDepth;
     {
         // Four gathers hold the nine depths: x, y, z, w are the upper left, upper right, lower right, lower left texel
-        vec4 a = textureGather(u_Depth, vec2(pix) * u_Texel, 0), b = textureGather(u_Depth, vec2(pix + ivec2(1, 0)) * u_Texel, 0);
-        vec4 c = textureGather(u_Depth, vec2(pix + ivec2(0, 1)) * u_Texel, 0), d = textureGather(u_Depth, vec2(pix + 1) * u_Texel, 0);
+        vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix) * u_Texel, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(1, 0)) * u_Texel, 0));
+        vec4 c = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(0, 1)) * u_Texel, 0)), d = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + 1) * u_Texel, 0));
         centerDepth = a.y;
         int nearTap = 4, farTap = 4;
 #define CQ_TAP(k, dep) narrowCoverage += dep < 0.99999 ? u_FilterW[k].y : 0.0; if (dep < closestDepth) { closestDepth = dep; nearTap = k; } if (dep > farDepth) { farDepth = dep; farTap = k; }
@@ -2208,7 +2211,7 @@ void ResolvePlain()
         farUV = SampleUV(farTap);
     }
     bool sky = closestDepth >= 1.0;
-    float closestW = ViewW(closestUV, closestDepth);
+    float closestW = ViewW(closestDepth);
     // The motion on the screen and the view direction's turn
     vec2 velocity;
     vec4 prevClip;
@@ -2246,7 +2249,7 @@ void ResolvePlain()
     ivec2 hn = clamp(ivec2(floor(prevUV * vec2(histSize))), ivec2(0), histSize - 1);
     float storedW = hn.y == h0.y ? (hn.x == h0.x ? corners.w : corners.z) : (hn.x == h0.x ? corners.x : corners.y);
     float fpMaxW = max(max(corners.x, corners.y), max(corners.z, corners.w));
-    float farW = ViewW(farUV, farDepth);
+    float farW = ViewW(farDepth);
     float depthOff = abs(storedW - prevClip.w), tol = 0.03 * prevClip.w + 0.02;
     bool sameSurface = !sky && depthOff < tol;
     bool disoccluded = !sky && depthOff > 0.06 * prevClip.w + 0.04 && farW < closestW * 1.05 + 0.05;
@@ -2283,7 +2286,7 @@ void ResolvePlain()
         for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             float ad = AxisDepth(k);
-            near |= ad < 1.0 && abs(ViewW(v_UV, ad) - closestW) < 0.02 * closestW + 0.02 ? 1 << k : 0;
+            near |= ad < 1.0 && abs(ViewW(ad) - closestW) < 0.02 * closestW + 0.02 ? 1 << k : 0;
         }
         if (((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0))
             parallaxPx = 0.0;
@@ -2304,13 +2307,13 @@ void ResolvePlain()
 #ifdef CQ_TAA_LIGHT
     // A flash: the history is kept as it is (below), its shown copy follows the light
     const vec3 historyBeforeLight = historyLin;
-    bool freezeHistory = u_LightingFreeze == 1 && (sky ? storedW > 0.5 * ViewW(v_UV, 1.0) : sameSurface);
+    bool freezeHistory = u_LightingFreeze == 1 && (sky ? storedW > 0.5 * ViewW(1.0) : sameSurface);
     vec3 curLinSum = vec3(0.0);
 #endif
 #ifdef CQ_TAA_REACTIVE
     const vec3 historyBehind = historyLin;
     float reactiveNow = ReactiveNow();
-    bool keepBehind = reactiveNow > 0.003 && (sky ? storedW > 0.5 * ViewW(v_UV, 1.0) : sameSurface);
+    bool keepBehind = reactiveNow > 0.003 && (sky ? storedW > 0.5 * ViewW(1.0) : sameSurface);
     g_LeftOver = reactiveNow > 0.003 && !keepBehind;
 #endif
     vec3 rawHistory = RGBToYCoCg(Compress(historyLin));
@@ -2342,7 +2345,7 @@ void ResolvePlain()
         vec4 fw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
         float wPrev = (u_PrevViewProj * (fw / fw.w)).w;
         float fadeStart = u_ShadowFade.x - u_ShadowFade.y;
-        float fadeNow = clamp((ViewW(v_UV, centerDepth) - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
+        float fadeNow = clamp((ViewW(centerDepth) - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
         float fadePrev = clamp((wPrev - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
         shadowShift = abs(fadeNow - fadePrev) > 0.01;
     }
@@ -2499,12 +2502,12 @@ void ResolvePlain()
     }
     if (revealedPD)
     {
-        float cwv = ViewW(v_UV, centerDepth);
+        float cwv = ViewW(centerDepth);
         vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
         for (int k = 0; k < 9 * cqLoopOne; ++k)
         {
-            float sd = textureLod(u_Depth, SampleUV(k), 0.0).r;   // (another kind of read: the compiler keeps the nine depths of the start otherwise)
-            if (sky ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(v_UV, sd) - cwv) < 0.05 * cwv + 0.02))
+            float sd = CQ_SCENE_DEPTH(textureLod(u_Depth, SampleUV(k), 0.0).r);   // (another kind of read: the compiler keeps the nine depths of the start otherwise)
+            if (sky ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(sd) - cwv) < 0.05 * cwv + 0.02))
             {
                 sMin = min(sMin, SampleYCoCg(k));
                 sMax = max(sMax, SampleYCoCg(k));

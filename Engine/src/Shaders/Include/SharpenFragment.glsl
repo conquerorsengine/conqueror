@@ -1,3 +1,4 @@
+#include "Include/SceneDepth.glsl"
 // The final pass: a copy (+ an optional contrast-adaptive sharpening, like AMD CAS); included after "#version".
 // CQ_SHARPEN_PLAIN (SharpenPlain.cqsh): without the parts for an image that a temporal upscaler and a spatial sharpener made (u_HasUnsharpened,
 // u_HasMotionState 3). The same picture where they are off; the whole program is twice as long, and the final pass of an Intel HD 620 took 2.3 ms with it
@@ -105,6 +106,8 @@ float AccumulatedWeight(float alpha)
 #endif
 // Is this pixel only sky (u_SkyMode)
 bool IsSkyValue(float r) { return u_SkyMode == 1 ? r > 1e29 : r >= 1.0; }
+// What u_SkyRange holds: a distance (1) or the scene's depth (2)
+#define CQ_SKY_VALUE(read) (u_SkyMode == 1 ? (read) : CQ_SCENE_DEPTH(read))
 
 #ifndef CQ_SHARPEN_PLAIN
 // Is a sky pixel in the 3x3 or three pixels away (the wall tops' rows, see u_SharpenerShare). Almost nowhere: no sample of the four 5x5 areas around
@@ -126,7 +129,7 @@ bool SkyNear(ivec2 p, ivec2 size)
     for (int k = 0; k < 9; ++k)
     {
         ivec2 d = ivec2(k % 3 - 1, k / 3 - 1);
-        r = max(r, max(texelFetch(u_SkyRange, clamp(p + d, ivec2(0), hi), 0).r, texelFetch(u_SkyRange, clamp(p + 3 * d, ivec2(0), hi), 0).r));
+        r = max(r, max(CQ_SKY_VALUE(texelFetch(u_SkyRange, clamp(p + d, ivec2(0), hi), 0).r), CQ_SKY_VALUE(texelFetch(u_SkyRange, clamp(p + 3 * d, ivec2(0), hi), 0).r)));
     }
     return IsSkyValue(r);
 }
@@ -179,6 +182,7 @@ void main()
         skyPix = clamp(ivec2(v_UV * vec2(skySize)), ivec2(0), skySize - 1);
         // The 3x3 by four gathers side by side (a gather's corner is the point its four texels share)
         float distance0 = texelFetch(u_SkyRange, skyPix, 0).r;
+        distance0 = CQ_SKY_VALUE(distance0);
         bool skyOnly = IsSkyValue(distance0);
         if (!skyOnly)
         {
@@ -199,7 +203,8 @@ void main()
             vec2 texel = 1.0 / vec2(skySize), at = vec2(skyPix) * texel;
             vec4 a = textureGather(u_SkyRange, at, 0), b = textureGather(u_SkyRange, at + vec2(texel.x, 0.0), 0);
             vec4 d = textureGather(u_SkyRange, at + vec2(0.0, texel.y), 0), e = textureGather(u_SkyRange, at + texel, 0);
-            vec4 least = min(min(a, b), min(d, e));
+            // (the smallest converted value: with the depth turned round 1 - the largest stored one)
+            vec4 least = min(min(CQ_SKY_VALUE(a), CQ_SKY_VALUE(b)), min(CQ_SKY_VALUE(d), CQ_SKY_VALUE(e)));
             skyOnly = IsSkyValue(min(min(least.x, least.y), min(least.z, least.w)));
         }
         if (skyOnly)

@@ -88,7 +88,7 @@ FfxBoolean CqRcasEdge(FfxInt32x2 iPxPos)
     {
         const FfxInt32x2 iOut = iPxPos + FfxInt32x2(k % 5 - 2, k / 5 - 2);
         const FfxInt32x2 iRender = clamp(FfxInt32x2((FfxFloat32x2(iOut) + 0.5f) * fScale), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
-        const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iRender, 0).r;
+        const FfxFloat32 fDepth = CQ_SCENE_DEPTH(texelFetch(r_cq_sky_depth, iRender, 0).r);
         if (fDepth >= 1.0f)
             return true;
         const FfxFloat32 fDistance = cbCq.fCqProjScale.w / (fDepth * 2.0f - 1.0f + cbCq.fCqProjScale.z);
@@ -111,7 +111,7 @@ FfxBoolean CqGeometricEdge(FfxInt32x2 iPxPos)
     for (FfxInt32 k = 0; k < 9; ++k)
     {
         const FfxInt32x2 iSrc = clamp(iCenter + FfxInt32x2(k % 3 - 1, k / 3 - 1), FfxInt32x2(0, 0), RenderSize() - FfxInt32x2(1, 1));
-        const FfxFloat32 fDepth = texelFetch(r_cq_sky_depth, iSrc, 0).r;
+        const FfxFloat32 fDepth = CQ_SCENE_DEPTH(texelFetch(r_cq_sky_depth, iSrc, 0).r);
         const FfxFloat32 fView = fDepth >= 1.0f ? 1e30f : abs(GetViewSpaceDepth(fDepth));
         fNear = min(fNear, fView);
         fFar = max(fFar, fView);
