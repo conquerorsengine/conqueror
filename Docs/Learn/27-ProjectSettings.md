@@ -26,6 +26,30 @@
 
 Hover a setting in the editor to see its tooltip.
 
+## Default values
+
+A new project starts with these values for the settings that have their own page.
+
+| Page | Setting | Default |
+|------|---------|---------|
+| Audio | Global Volume, Doppler Factor, Volume Rolloff Scale | 1, 1, 1 |
+| Audio | Disable Audio | off |
+| Quality | Quality Level | High (the levels are Low, Medium, High, Ultra and Custom) |
+| Quality | Target Frame Rate | 0, which means unlimited (limited only by VSync) |
+| Quality | Texture Streaming | off |
+| Quality | Texture Streaming: Add All Cameras | on (when off, only cameras with a Streaming Controller and the Scene view stream) |
+| Quality | Texture Streaming: Memory Budget | 512 MB for all textures, including those that are not streamed |
+| Quality | Texture Streaming: Renderers Per Frame | 512 Mesh Renderers are examined per frame, the rest in the next frames |
+| Quality | Texture Streaming: Max Level Reduction | 2 mip levels at most; a texture also starts at this reduction when it loads |
+| Quality | Texture Streaming: Max IO Requests | 1024 pending decode requests at the same time |
+| Graphics | New Scene Defaults: Tonemapper | Neutral (the others are None, ACES, AgX and Reinhard) |
+| Graphics | New Scene Defaults: Background | Procedural sky (the other option is a solid colour) |
+| Navigation | Area cost | 1 per area (see the Navigation row above) |
+| Editor | Default Behavior Mode | 3D (the other option is 2D) |
+| Editor | New Scene: Camera + Light | on |
+| Editor | Auto Save | 0 minutes, which means off |
+| Script Execution Order | Order | 0 for every script that is not listed |
+
 ## Related
 
 - [Platforms](24-Platforms.md): building the game for each platform.

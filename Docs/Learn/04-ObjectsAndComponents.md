@@ -54,6 +54,31 @@ Scripts. Its public fields appear in the Inspector. See [Scripting](06-Scripting
 
 Every change in the Inspector, the Hierarchy and the Scene view can be undone with Ctrl+Z and redone with Ctrl+Y.
 
+## Fields and defaults
+
+Every field of these components with the value a new component starts with.
+
+### Transform
+
+| Field | Default |
+|-------|---------|
+| Position | 0 0 0 |
+| Rotation | 0 0 0 |
+| Scale | 1 1 1 |
+
+### Remote Transform
+
+Godot RemoteTransform: pushes this object's position / rotation / scale to another object every frame without parenting it (e.g. a camera that follows a moving platform but not its rotation).
+
+| Field | Default |
+|-------|---------|
+| Target | 0 |
+| Use Global Coordinates | true |
+| Update Position | true |
+| Update Rotation | true |
+| Update Scale | true |
+
+
 ## Related
 
 - [Prefabs & Scenes](05-PrefabsAndScenes.md): reusing objects and organising levels.

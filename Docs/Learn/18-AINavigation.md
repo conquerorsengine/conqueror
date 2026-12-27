@@ -60,6 +60,125 @@ the last result (green = best, red = filtered out).
 
 **Debug > Visible Navigation** and **Debug > Visible Paths** draw the NavMesh and the agents' paths in the Game view while playing.
 
+## Fields and defaults
+
+Every field of these components with the value a new component starts with.
+
+### NavMesh Surface
+
+Bakes the walkable NavMesh from the scene geometry (voxelized: slopes, steps, ceilings and agent radius). Bake from Window > Navigation or automatically on Play.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Collect Objects | All Game Objects | Options: All Game Objects, Children. |
+| Default Area | 0 | Options: Walkable, Not Walkable, Jump, User 3, User 4, User 5, User 6, User 7. |
+| Agent Radius | 0.5 |  |
+| Agent Height | 2 |  |
+| Max Slope | 45 |  |
+| Step Height | 0.4 |  |
+| Override Voxel Size | false |  |
+| Voxel Size | 0.166 |  |
+| Bake On Play | true |  |
+
+### NavMesh Agent
+
+Moves along the baked NavMesh to a destination: acceleration, braking, turning, links (jumps) and avoidance of other agents.
+
+| Field | Default |
+|-------|---------|
+| Speed | 3.5 |
+| Angular Speed | 120 |
+| Acceleration | 8 |
+| Stopping Distance | 0.5 |
+| Auto Braking | true |
+| Radius | 0.5 |
+| Height | 2 |
+| Base Offset | 0 |
+| Avoid Other Agents | true |
+| Priority | 50 |
+| Auto Traverse Links | true |
+| Area Mask | 4294967295 |
+| Is Stopped | false |
+| Remaining Distance | 0 |
+| Has Path | false |
+
+### NavMesh Obstacle
+
+A moving obstacle for agents. Carve cuts a hole in the NavMesh so agents path around it.
+
+| Field | Default |
+|-------|---------|
+| Carve | true |
+| Center | 0 0 0 |
+| Size | 1 1 1 |
+| Radius | 0.5 |
+
+### NavMesh Link
+
+Connects two points of the NavMesh (gaps, ledges, ladders); agents traverse it automatically, jumping on Jump links.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Start Point | 0 0 -2 |  |
+| End Point | 0 0 2 |  |
+| Width | 0 |  |
+| Bidirectional | true |  |
+| Cost Modifier | -1 | -1 = use the area cost. |
+| Area Type | 2 | Options: Walkable, Not Walkable, Jump, User 3, User 4, User 5, User 6, User 7. |
+
+### NavMesh Modifier
+
+Changes the area of this object's geometry (and its children) in the NavMesh, or leaves it out of the bake.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Ignore From Build | false |  |
+| Override Area | true |  |
+| Area Type | 1 | Options: Walkable, Not Walkable, Jump, User 3, User 4, User 5, User 6, User 7. |
+| Apply To Children | true |  |
+
+### NavMesh Modifier Volume
+
+Marks the NavMesh inside this box with an area: water and mud (expensive), forbidden zones (Not Walkable).
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Size | 4 4 4 |  |
+| Center | 0 0 0 |  |
+| Area Type | 1 | Options: Walkable, Not Walkable, Jump, User 3, User 4, User 5, User 6, User 7. |
+
+### Behavior Tree
+
+Runs a Behavior Tree (.cqbt) while the game plays. Move To tasks use this object's NavMesh Agent when it has one.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Tree | none |  |
+| Enabled | true |  |
+| Tick Interval | 0 | Seconds between updates; 0 runs every frame. |
+| Running Task | none |  |
+
+### All Navigation functions
+
+| Function | Description |
+|---|---|
+| `NavAgentSetDestination(target, x, y, z) -> bool` | Sends a NavMesh Agent to a point (partial path to the closest reachable point if blocked). |
+| `NavBake() -> int` | Builds the scene's NavMesh; returns the number of cells. |
+| `NavFindPath(x0, y0, z0, x1, y1, z1) -> [{x, y, z}]` | Corner points of the shortest path (empty if none). |
+| `NavGetSpeed() -> float` | Speed of this entity's NavMesh Agent. |
+| `NavHasPath() -> bool` | True if this entity's NavMesh Agent has a path. |
+| `NavIsOnNavMesh([target]) -> bool` | True if the entity stands on the baked NavMesh. |
+| `NavIsStopped() -> bool` | True if this entity's NavMesh Agent is stopped (or there is none). |
+| `NavRaycast(x0, y0, z0, x1, y1, z1) -> {clear, x, y, z}` | Walks a straight line on the NavMesh; clear = false stops at the first edge / obstacle. |
+| `NavRemainingDistance([target]) -> float` | Distance left along the agent's path. |
+| `NavResume([target])` | Resumes a stopped NavMesh Agent. |
+| `NavSamplePosition(x, y, z, maxDistance = 2) -> {x, y, z} \| null` | Closest point on the NavMesh. |
+| `NavSetDestination(x, y, z) -> bool` | Sends this entity's NavMesh Agent to a point; false if it cannot get there. |
+| `NavSetSpeed(speed)` | Sets the speed of this entity's NavMesh Agent. |
+| `NavStop()` | Stops this entity's NavMesh Agent. |
+| `NavWarp([target,] x, y, z) -> bool` | Teleports an agent onto the NavMesh and clears its path. |
+
+
 ## Related
 
 - [Scripting API](../Reference/ScriptingAPI.md#navigation) (Navigation, Navigation 2D, AI)

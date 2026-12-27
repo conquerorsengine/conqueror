@@ -63,6 +63,43 @@ under Assets. It returns false if the scene cannot be loaded; `GetSceneLoadError
 - `DontDestroyOnLoad(entity)` keeps any root object alive across `LoadScene` at run time (it is refused for objects that have a
   parent, as in Unity). During Play the Hierarchy shows these objects under a separate **DontDestroyOnLoad** header.
 
+## Fields and defaults
+
+Every field of these components with the value a new component starts with.
+
+### Prefab Instance
+
+Root of a prefab instance. Apply writes changes back to the prefab asset; Revert restores it.
+
+| Field | Default |
+|-------|---------|
+| Prefab Asset | none |
+
+### All Scenes functions
+
+| Function | Description |
+|---|---|
+| `LevelGetLoaded() -> [string]` | Names of the additively loaded levels. |
+| `LevelIsLoaded(nameOrPath) -> bool` | True while the level is loaded. |
+| `LevelLoadAdditive("Assets/Scenes/Dungeon.cqscene", x = 0, y = 0, z = 0) -> entity \| null` | Loads another scene's objects into the current one (under a "[Level] Name" root). |
+| `LevelUnload(nameOrPath) -> bool` | Unloads an additively loaded level. |
+
+### All Scene functions
+
+| Function | Description |
+|---|---|
+| `DontDestroyOnLoad(entity = self) -> bool` | Keeps a root object (with its children, script state and playing sounds) when LoadScene switches scenes (Unity DontDestroyOnLoad). |
+| `GetAutoload(name) -> entity` | Object created from Project Settings > Autoload with this name (null if none). Read or change its script with GetScriptField / SetScriptField / SendMessage. |
+| `GetSceneCount() -> int` | Number of scenes enabled in Build Settings. |
+| `GetSceneIndex() -> int` | Build Settings index of the running scene (-1 if not listed). |
+| `GetSceneLoadError() -> string` | Why the last LoadScene call failed. |
+| `GetSceneName() -> string` | Name of the running scene (file name without extension). |
+| `IsPersistent(entity = self) -> bool` | Whether the object survives scene changes (DontDestroyOnLoad or Autoload). |
+| `LoadScene(nameOrIndex) -> bool` | Loads a scene at the end of the frame: a Build Settings index, a scene name ("Level2") or a path under Assets. |
+| `QuitGame()` | Closes the game (stops Play mode in the editor). |
+| `ReloadScene() -> bool` | Restarts the current scene (end of frame). |
+
+
 ## Related
 
 - [Objects & Components](04-ObjectsAndComponents.md)
