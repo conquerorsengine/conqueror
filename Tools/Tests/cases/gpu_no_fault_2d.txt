@@ -1,0 +1,71 @@
+# template: basic2d
+# matrix: SAMPLES=4 8 16
+# EQAA in a 2D scene: its depth buffer was only cleared, nothing drew into it, and copying it made the graphics card read address 0 in every frame (RX 580,
+# radeonsi: "GPU fault detected" in the kernel's log, 10 of them in 2 seconds; more are not written there). Every anti-aliasing method in turn; the kernel must
+# not report anything for the editor
+# check: python3 -I {dir}/checks/gpu_faults.py {work}/start.png
+timeout 300
+wait_until 60000 layout_settled
+wait 30
+focus Game
+screenshot {work}/start.png
+play
+wait 30
+render_setting Post.EQAASamples {matrix}
+render_setting Post.MSAASamples 8
+cvar r.AntiAliasing 9
+wait 30
+cvar r.AntiAliasing 0
+wait 30
+cvar r.AntiAliasing 1
+wait 30
+cvar r.AntiAliasing 2
+wait 30
+cvar r.AntiAliasing 3
+wait 30
+cvar r.AntiAliasing 4
+wait 30
+cvar r.AntiAliasing 5
+wait 30
+cvar r.AntiAliasing 6
+wait 30
+cvar r.AntiAliasing 7
+wait 30
+cvar r.AntiAliasing 8
+wait 30
+cvar r.AntiAliasing 9
+wait 30
+cvar r.AntiAliasing 10
+wait 30
+cvar r.AntiAliasing 11
+wait 30
+cvar r.AntiAliasing 12
+wait 30
+cvar r.AntiAliasing 13
+wait 30
+cvar r.AntiAliasing 15
+wait 30
+cvar r.AntiAliasing 16
+wait 30
+cvar r.AntiAliasing 26
+wait 30
+cvar r.AntiAliasing 28
+wait 30
+cvar r.AntiAliasing 29
+wait 30
+cvar r.AntiAliasing 30
+wait 30
+cvar r.AntiAliasing 31
+wait 30
+cvar r.AntiAliasing 32
+wait 30
+cvar r.AntiAliasing 33
+wait 30
+cvar r.AntiAliasing 34
+wait 30
+cvar r.AntiAliasing 9
+wait 30
+script_errors expect 0
+stop
+wait 10
+quit

@@ -1,5 +1,6 @@
 #include "FrameProfiler.h"
 #include "Renderer/RHI/RendererAPI.h"
+#include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 
 #include <glad/glad.h>
 
@@ -86,7 +87,8 @@ namespace Conqueror::Profiling
                 s.GPUChecked = true;
                 // GL_TIMESTAMP queries are GL 3.3+ core; to be implemented separately on the Vulkan
                 // path
-                s.GPUSupported = RendererAPI::GetAPI() == RendererAPI::API::OpenGL && glQueryCounter != nullptr && glGenQueries != nullptr;
+                // (OpenGL ES: only with EXT_disjoint_timer_query; without it every question for a result was a GL error)
+                s.GPUSupported = RendererAPI::GetAPI() == RendererAPI::API::OpenGL && glQueryCounter != nullptr && glGenQueries != nullptr && GLProfile::Current().TimerQueries;
             }
             return s.GPUSupported;
         }

@@ -1046,6 +1046,14 @@ namespace Conqueror
         {
             glBindFramebuffer(GL_FRAMEBUFFER, m_CoverageFramebuffer);
             glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+            // A depth buffer that is only cleared and never drawn into (a 2D scene) made the graphics card read address 0 in every frame when the resolve
+            // copies it (radeonsi, RX 580: "GPU fault detected" in the kernel's log). One pixel that is really written is enough; the scene's own clear follows
+            const float farthest = 1.0f;
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(0, 0, 1, 1);
+            glDepthMask(GL_TRUE);
+            glClearBufferfv(GL_DEPTH, 0, &farthest);
+            glDisable(GL_SCISSOR_TEST);
         }
         else
             m_SceneFramebuffer->Bind();
