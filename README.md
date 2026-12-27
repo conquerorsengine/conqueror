@@ -17,6 +17,7 @@
   <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://img.shields.io/github/actions/workflow/status/conquerorsengine/conqueror/ci.yml?branch=main&label=tests&labelColor=11143a"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-4a63e0?labelColor=11143a"></a>
   <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://img.shields.io/github/contributors/conquerorsengine/conqueror?labelColor=11143a&color=4a63e0"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/commits/main"><img alt="last commit" src="https://img.shields.io/github/last-commit/conquerorsengine/conqueror?labelColor=11143a&color=4a63e0"></a>
 </p>
 
 <p align="center">
