@@ -6,6 +6,7 @@
 #include "MtlGL.h"
 #include "Core/Logging/Log.h"
 #include "Renderer/RHI/RendererAPI.h"
+#include "Renderer/SceneDepth.h"
 
 #include <TargetConditionals.h>
 

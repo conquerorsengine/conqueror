@@ -3,12 +3,14 @@
 # look thick / doubled / stepped in the flame frame. A short light change (the muzzle flame's light) was split from FSR 2's input only in
 # native FSR AA (354); now it is split when upscaling too, and the lit / unlit difference is upscaled bilinearly and added. Edge pixels off
 # SSAA by 12+ levels: 804 before the shot, in the flame frames 7414 before (18632 in the flame frame), now 2144 (3540)
+# The start text (SHOOT THE TARGETS) ends at once: it stands for 3 seconds in the measured part of the picture, and a fast editor had recorded SSAA by then
 timeout 500
 wait 60
 focus Game
 play
 wait 30
 render_setting Post.CloudWindSpeed 0
+script set Game@ShooterGame messageTimer float 0.01
 script set Pistol@Weapon recoilPitch float 0
 script set Pistol@Weapon recoilYaw float 0
 script set Pistol@Weapon hipSpread float 0

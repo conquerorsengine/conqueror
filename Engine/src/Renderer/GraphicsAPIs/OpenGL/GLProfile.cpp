@@ -16,6 +16,20 @@
 #include <unordered_map>
 #include <vector>
 
+#if defined(__EMSCRIPTEN__)
+// Emscripten's WebGL 2 functions under their own names (glad's macros take the usual ones)
+extern "C"
+{
+    void emscripten_glGenQueries(GLsizei n, GLuint* ids);
+    void emscripten_glDeleteQueries(GLsizei n, const GLuint* ids);
+    GLboolean emscripten_glIsQuery(GLuint id);
+    void emscripten_glBeginQuery(GLenum target, GLuint id);
+    void emscripten_glEndQuery(GLenum target);
+    void emscripten_glGetQueryiv(GLenum target, GLenum pname, GLint* params);
+    void emscripten_glGetQueryObjectuiv(GLuint id, GLenum pname, GLuint* params);
+}
+#endif
+
 namespace Conqueror::GLProfile
 {
     namespace
@@ -2033,6 +2047,15 @@ namespace Conqueror::GLProfile
             Load(glad_glClipControl, getProc, "glClipControl");   // before 4.5
         s_Info.ClipControl = glad_glClipControl != nullptr;   // (before the stubs of the missing functions)
 #if defined(__EMSCRIPTEN__)
+        // Emscripten finds these names in WebGL 1's EXT_disjoint_timer_query first: in a browser without that extension the first query ended the
+        // player ("Cannot read properties of null (reading 'createQueryEXT')"). WebGL 2 has queries of its own
+        glad_glGenQueries = &emscripten_glGenQueries;
+        glad_glDeleteQueries = &emscripten_glDeleteQueries;
+        glad_glIsQuery = &emscripten_glIsQuery;
+        glad_glBeginQuery = &emscripten_glBeginQuery;
+        glad_glEndQuery = &emscripten_glEndQuery;
+        glad_glGetQueryiv = &emscripten_glGetQueryiv;
+        glad_glGetQueryObjectuiv = &emscripten_glGetQueryObjectuiv;
         InstallWebGLGuards();
         if (const int stubs = InstallMissingStubs(); stubs > 0)
             CQ_CORE_INFO("WebGL 2: {0} desktop OpenGL functions are unavailable (calls are ignored with a warning)", stubs);
