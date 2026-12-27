@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the README badges (release, tests, license, contributors) as SVG files.
+"""Writes the README badges (release, tests, license, stars, contributors) as SVG files.
 
 The badges are made here, from GitHub's own API, instead of coming from a badge website, so a badge
 service being down can never leave broken pictures in the README. The .github/workflows/badges.yml
@@ -8,6 +8,7 @@ workflow runs this script and keeps the files on the `badges` branch.
 Usage: make_badges.py <output-dir>      (REPO and GITHUB_TOKEN are read from the environment)
 """
 import json
+import math
 import os
 import re
 import sys
@@ -32,11 +33,23 @@ def text_width(text):
     return max(int(w + 0.5), 9)
 
 
-def badge(label, value, color):
-    lw = text_width(label) + 12
+def star_points(cx, cy, r_out=6.0, r_in=2.5):
+    pts = []
+    for i in range(10):
+        a = math.pi / 2 + i * math.pi / 5
+        r = r_out if i % 2 == 0 else r_in
+        pts.append(f"{cx + r * math.cos(a):.2f},{cy - r * math.sin(a):.2f}")
+    return " ".join(pts)
+
+
+def badge(label, value, color, star=False):
+    icon = 16 if star else 0          # room for the star in front of the label
+    lw = text_width(label) + 12 + icon
     vw = text_width(value) + 12
     w = lw + vw
     lt, vt = escape(label), escape(value)
+    star_svg = f'<polygon points="{star_points(11, 10.4)}" fill="#e3b341"/>' if star else ""
+    lx = lw / 2 + icon / 2
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{lt}: {vt}">
   <title>{lt}: {vt}</title>
   <clipPath id="r"><rect width="{w}" height="20" rx="3" fill="#fff"/></clipPath>
@@ -44,8 +57,9 @@ def badge(label, value, color):
     <rect width="{lw}" height="20" fill="{LABEL_BG}"/>
     <rect x="{lw}" width="{vw}" height="20" fill="{color}"/>
   </g>
+  {star_svg}
   <g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
-    <text x="{lw / 2:.1f}" y="14" textLength="{lw - 12}" lengthAdjust="spacingAndGlyphs">{lt}</text>
+    <text x="{lx:.1f}" y="14" textLength="{lw - 12 - icon}" lengthAdjust="spacingAndGlyphs">{lt}</text>
     <text x="{lw + vw / 2:.1f}" y="14" textLength="{vw - 12}" lengthAdjust="spacingAndGlyphs">{vt}</text>
   </g>
 </svg>
@@ -74,6 +88,11 @@ def contributors():
     return int(m.group(1)) if m else len(data)
 
 
+def stars():
+    data, _ = api("")
+    return str(data["stargazers_count"])
+
+
 def tests():
     data, _ = api("/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=20")
     for run in data.get("workflow_runs", []):
@@ -91,6 +110,7 @@ def main():
         "release": lambda: ("release", release(), VALUE_BG),
         "tests": lambda: ("tests",) + tests(),
         "license": lambda: ("license", "MPL-2.0", VALUE_BG),
+        "stars": lambda: ("stars", stars(), VALUE_BG),
         "contributors": lambda: ("contributors", str(contributors()), VALUE_BG),
     }
     for name, make in jobs.items():
@@ -101,7 +121,7 @@ def main():
             print(name + ": kept the old file (" + str(e) + ")")
             continue
         with open(path, "w", encoding="utf-8") as f:
-            f.write(badge(label, value, color))
+            f.write(badge(label, value, color, star=(name == "stars")))
         print(name + ": " + label + " " + value)
 
 

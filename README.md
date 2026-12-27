@@ -16,6 +16,7 @@
   <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://raw.githubusercontent.com/conquerorsengine/conqueror/badges/release.svg"></a>
   <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://raw.githubusercontent.com/conquerorsengine/conqueror/badges/tests.svg"></a>
   <a href="LICENSE"><img alt="license" src="https://raw.githubusercontent.com/conquerorsengine/conqueror/badges/license.svg"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/stargazers"><img alt="stars" src="https://raw.githubusercontent.com/conquerorsengine/conqueror/badges/stars.svg"></a>
   <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://raw.githubusercontent.com/conquerorsengine/conqueror/badges/contributors.svg"></a>
 </p>
 

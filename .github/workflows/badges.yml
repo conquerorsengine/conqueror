@@ -1,6 +1,6 @@
 name: Badges
 
-# Writes the README badges (release, tests, license, contributors) as SVG files and keeps them on the
+# Writes the README badges (release, tests, license, stars, contributors) as SVG files and keeps them on the
 # `badges` branch, so the README does not depend on a badge website. See Tools/Badges/make_badges.py.
 on:
   release:
