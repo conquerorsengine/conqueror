@@ -329,6 +329,15 @@ vec3 MixLight(vec3 a, vec3 b, float t)
 // Such a line leaves the range and comes back within a few frames, which the flicker counter knows (+ 6 for every change, - 1 a frame): two changes in short order keep it. What has
 // left the range once and stays outside is no line but old: another picture on a screen, a shadow that went. The sun, a lamp or the sky light changed (u_KeepLines 0): clipped too
 uniform int u_KeepLines = 1;
+const float kStillRing = 0.7;    // the still camera's sample weight: exp(-2.7 d^2) (1 - 0.7 d^2), d in output pixels
+// Not where two surfaces meet at an angle: there the ring brings out the internal resolution's steps (a ramp's edge deviated 0.137 pixels from a straight line; without it 0.116, SSAA 0.118).
+// The inverse distance is linear on the screen on a flat surface; at such a crease it bends within the 3x3 by the slope over the focal length (against its size, x to y: the ring goes). A step
+// in the distance is larger (z to w: it is there again): the gaps between the cubes need it (their error 5.0 without, 4.5 with it), a silhouette has the exact depth's samples (ExactFill.cqsh)
+const vec4 kStillBend = vec4(5e-4, 2e-3, 6e-3, 1.2e-2);
+// A frame whose samples show a gap between distant cubes counts at least this much (the filter's weights add up to 0.38 on average): the gap is narrower than an internal pixel, only some frames
+// catch it, often with a sample in the ring. From 45 m the gaps were 20.6 levels deep without it, 22.0 with it (SSAA 22.8, 20.9 with the filter before the ring)
+const float kStillGap = 0.65;
+const float kStillSame = 0.08;   // a sample this near to the history's colour at its place saw the same picture
 vec3 ClampButLines(vec3 h, vec3 lo, vec3 hi, float flicker)
 {
     vec3 inside = clamp(h, lo, hi);
@@ -499,12 +508,8 @@ void ResolveTAAU()
     vec3 sumSky = vec3(0.0);    // 336: the same wide Gauss, sky samples only
     float wsumSky = 0.0;
     bool inBoxSurface = false;  // an internal sample falling in the pixel's own area hit a surface (a thin post the exact depth missed)
-    vec3 sumN = vec3(0.0);      // a narrow filter (while the camera is still: the accumulated detail is sharp)
+    vec3 sumN = vec3(0.0);      // the still camera's filter, with a negative ring
     float wsumN = 0.0;
-    float wmaxN = 0.0;
-    vec3 sumG = vec3(0.0);      // a narrower filter in a thin gap (as narrow as native TAA's narrow filter, 286)
-    float wsumG = 0.0;
-    float wmaxG = 0.0;
     float wz[9];                // the 3x3's view distances (sky 1e9): the thin gap pattern
     float wNearest = 1e9, wFarthest = 0.0;   // the 3x3's nearest / farthest view distance (without the sky)
     bool skyNear = false;       // sky in the 3x3: a silhouette edge (wall top / sky)
@@ -547,6 +552,17 @@ void ResolveTAAU()
     // instance) the exact depth is not used (the pixel's colour as before)
     bool exactOk = exactActive;
     vec2 exactWide = exactActive ? texelFetch(u_ExactWide, outPix, 0).rg : vec2(0.0);
+    float ring = 0.0;
+    if (u_CameraStill == 1)
+    {
+        // Two gathers: the 2x2 up to the middle sample and the 2x2 from it on (x: upper left, y: upper right, z: lower right, w: lower left)
+        vec4 a = textureGather(u_Depth, vec2(base) * u_InTexel, 0), b = textureGather(u_Depth, vec2(base + 1) * u_InTexel, 0);
+        vec3 bend = abs(vec3(a.x + b.z, a.z + b.x, a.w + b.y) - 2.0 * a.y);
+        float nearest = min(min(min(a.x, a.y), min(a.z, a.w)), min(b.x, min(b.y, b.z)));
+        // (the depth is linear in the inverse distance, see u_ProjZ)
+        float most = 2.0 * max(bend.x, max(bend.y, bend.z)) / max(abs(2.0 * nearest - 1.0 + u_ProjZ.x), 1e-6);
+        ring = kStillRing * (1.0 - smoothstep(kStillBend.x, kStillBend.y, most) * (1.0 - smoothstep(kStillBend.z, kStillBend.w, most)));
+    }
     for (int y = -1; y <= 1 * cqLoopOne; ++y)
     for (int x = -1; x <= 1 * cqLoopOne; ++x)
     {
@@ -573,19 +589,11 @@ void ResolveTAAU()
         else if (max(abs(d.x), abs(d.y)) < 0.5)
             inBoxSurface = true;
 #endif
-        float wn = exp(-3.2 * dot(d, d));
+        // While still every sample is added with its sign over the jitter cycle: a Gauss alone spreads a line of one pixel over its neighbours (the gaps between the aimed pyramid's cubes had
+        // 0.91 of SSAA's depth with exp(-3.2 d^2) and the sharpener's help, and the error at the seams was twice as large), the ring takes that share back, as the filter SSAA is scaled down with does
+        float wn = w * (1.0 - ring * dot(d, d));
         sumN += c * wn;
         wsumN += wn;
-        wmaxN = max(wmaxN, wn);
-        // Where there is no silhouette (inside a surface, a normal crease, a thin gap) native TAA's narrow filter (exp(-4.5 d²)): with 3.2
-        // a one-pixel line like the gap between distant cubes accumulated paler than in native TAA (286). On a depth silhouette (wall top
-        // / sky, a ramp edge) it stays 3.2: a narrower filter showed the steps of the internal resolution (330 / 314)
-#ifndef CQ_TAAU_NO_OBJECT
-        float wg = exp(-4.5 * dot(d, d));
-        sumG += c * wg;
-        wsumG += wg;
-        wmaxG = max(wmaxG, wg);
-#endif
         vec3 yc = RGBToYCoCg(c);
         mn = min(mn, yc);
         mx = max(mx, yc);
@@ -1385,7 +1393,21 @@ void ResolveTAAU()
         if (verifiedDark || verifiedSkyEdge)
             clo.x = min(clo.x, historyY.x);
         vec3 chi = mix(hi + pad, mean + 2.5 * sigma, slowTrust);
-        history = YCoCgToRGB(sameSurface ? ClampButLines(historyY, clo, chi, flicker) : clamp(historyY, clo, chi));
+        // While still a line thinner than an internal pixel lies between this frame's samples in some of the jitter's positions, and the range of the 3x3 took a share of its darkness each
+        // time (a line of the floor 65 levels deep came out 45 deep). Where every one of the nine samples is what the history shows at its place, nothing changed: no limit
+        bool same = false;
+        if (settle && accBefore > 3.99 && (historyY.x < clo.x || historyY.x > chi.x))
+        {
+            same = true;
+            for (int k = 0; k < 9 * cqLoopOne && same; ++k)
+            {
+                ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
+                vec3 off = abs(max(texelFetch(u_Current, t, 0).rgb, vec3(0.0)) - textureLod(u_History, (vec2(t) + 0.5) * u_InTexel - u_JitterUV, 0.0).rgb);
+                same = max(off.r, max(off.g, off.b)) < kStillSame;
+            }
+        }
+        if (!same)
+            history = YCoCgToRGB(sameSurface ? ClampButLines(historyY, clo, chi, flicker) : clamp(historyY, clo, chi));
     }
     // Less trust in the history in fast motion and on a moving object; a small update if there is no sample near the
     // output pixel
@@ -1405,6 +1427,7 @@ void ResolveTAAU()
     // sample each, and the gaps between the cubes (thinner than an internal pixel) blinked for ~0.3 s after releasing the aim
     float acc = u_MinifyHold == 1 ? clamp(accBefore, 4.0, u_AccCap) : 4.0;
     float alphaSettle = -1.0;
+    bool noSample = false;
     // 292: while the camera was still, a pixel whose history was just reset (where an object left / a disocclusion) accumulated with the
     // narrow filter and the weight of the nearest internal sample too: in the first frames every output pixel showed only its nearest
     // low-resolution sample, and the region looked dotted / hatched with stepped edges (the edge of the wall top when the preview cube was
@@ -1415,27 +1438,22 @@ void ResolveTAAU()
     // of young pixels accumulated with a different sharpness column by column, a vertical comb pattern stayed in the sky the pyramid
     // uncovered while running sideways (the user's 32 and 34)
 #ifdef CQ_TAAU_NO_OBJECT
-    // Nearly every pixel here takes the narrow filter: of the others the one it needs, in a young pixel or a thin gap. All of them in every pixel took a sixth of this program
-    if (accBefore < 3.99 || thinGap)
+    // Nearly every pixel here takes the still camera's filter: this one only in a young pixel. Both in every pixel took a sixth of this program
+    if (accBefore < 3.99)
     {
-        float k = accBefore < 3.99 ? -2.7 : -4.5;
         vec3 sumK = vec3(0.0);
-        float wsumK = 0.0, wmaxK = 0.0;
+        float wsumK = 0.0;
         for (int y = -1; y <= 1 * cqLoopOne; ++y)
         for (int x = -1; x <= 1 * cqLoopOne; ++x)
         {
             ivec2 t = clamp(base + ivec2(x, y), ivec2(0), inMax);
             vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
             vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
-            float w = exp(k * dot(d, d));
+            float w = exp(-2.7 * dot(d, d));
             sumK += c * w;
             wsumK += w;
-            wmaxK = max(wmaxK, w);
         }
         current = sumK / max(wsumK, 1e-4);
-        sumG = sumK;
-        wsumG = wsumK;
-        wmaxG = wmaxK;
     }
 #endif
     vec3 currentWide = sumS / max(wsumS, 1e-4);
@@ -1454,13 +1472,14 @@ void ResolveTAAU()
         // 314 / 330: near the silhouette the sample from the exact depth's surfaces (ExactFill.cqsh, u_Still): the narrow filter also
         // gathered the neighbouring surface's sample, and the wall top accumulated stepped
         vec4 exS = u_HasExactStill == 1 ? texelFetch(u_ExactFar, outPix, 0) : vec4(0.0);
-        bool narrow = thinGap && exS.a <= 0.0;
-        current = exS.a > 0.0 ? exS.rgb : (narrow ? sumG / max(wsumG, 1e-4) : sumN / max(wsumN, 1e-4));
-        float wNear = exS.a > 0.0 ? exS.a : (narrow ? wmaxG : wmaxN);
+        float wNear = exS.a > 0.0 ? exS.a : (thinGap ? max(wsumN, kStillGap) : wsumN);
+        noSample = wNear < 0.02;   // only samples in the ring this frame: the history stays as it is
+        wNear = noSample ? 0.0 : wNear;
+        current = exS.a > 0.0 ? exS.rgb : (noSample ? current : max(sumN / wsumN, vec3(0.0)));
         alphaSettle = wNear / (min(accBefore, u_AccCap) + wNear);
         acc = min(accBefore + wNear, u_AccCap);
         if (u_SettleReset == 1)
-            alphaSettle = max(alphaSettle, 0.5);
+            alphaSettle = max(alphaSettle, min(wNear, 0.5));
     }
     else if (settleYoung)
     {
@@ -1478,7 +1497,7 @@ void ResolveTAAU()
     float magnify = (u_CameraStill == 0 && closest < 1.0 && !objectVelocity) ? max(prevClip.w / curW * u_ProjScale - 1.0, 0.0) : 0.0;
     if (magnify > 0.0)
         feedback = min(feedback, HistoryKept(magnify, kGrowthTAAU));
-    float alpha = alphaSettle >= 0.0 ? max(alphaSettle, 0.02) : max((1.0 - feedback) * wmax, 0.02);
+    float alpha = alphaSettle >= 0.0 ? (noSample ? 0.0 : max(alphaSettle, 0.002)) : max((1.0 - feedback) * wmax, 0.02);
     // Liste 1 item 1: no sample of the 3x3 hit the thin object this frame: its history stays (each miss used to take a share of its darkness)
     if (missedTrack && u_CameraStill == 0)
         alpha = 0.0;

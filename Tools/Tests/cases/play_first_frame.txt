@@ -10,6 +10,7 @@
 # changing by more than 8 levels). Old: TAA 4.4 %, SSAA 4.0 %, no AA 4.5 %, FSR AA 6.1 %; new 0.01-0.05 %. (3) When a view has not been drawn for a while, its
 # first frame is drawn with the configuration the previous frame asked for (even with AA off, with the old TAA jitter, shifted by a frame); if the configuration
 # changed on that frame, the view redraws the frame at once
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
@@ -19,7 +20,7 @@ wait 90
 play
 screenshot_frames {work}/play345_{matrix}/p 4
 wait 10
-image_diff {work}/play345_{matrix}/p_0.png {work}/play345_{matrix}/p_3.png 0.211 0.171 0.748 0.72 max% 1.5 diff 8
+image_diff {work}/play345_{matrix}/p_0.png {work}/play345_{matrix}/p_3.png 0.226 0.171 0.793 0.72 max% 1.5 diff 8
 stop
 wait 5
 quit

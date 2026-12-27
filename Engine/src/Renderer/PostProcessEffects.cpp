@@ -1,5 +1,6 @@
 #include "PostProcess.h"
 #include "BoxMerge.h"
+#include "ShadowBoxes.h"
 #include "Scene/FogVolume.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Profiling/FrameProfiler.h"
@@ -1295,49 +1296,13 @@ namespace Conqueror
                 s_Rects.resize(kMax);
             }
         }
-        // The world boxes of moving objects (the shadow volume test; the extra ones merge into the
-        // last box)
+        // The world boxes of moving objects (the shadow volume test)
         static std::vector<glm::vec4> s_ShadowBoxes, s_Groups;
         glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
         {
             if (!Renderer3D::GetMovingShadowBoxes(this, s_ShadowBoxes, towardSun))
                 s_ShadowBoxes.clear();
-            constexpr size_t kMaxBoxes = 32;
-            if (s_ShadowBoxes.size() > kMaxBoxes * 2)
-            {
-                // Extra boxes are reduced by merging those closest to each other: at every step the pair whose union adds
-                // the least volume (parts of the same object, its place in this and the previous frame). The extras used to
-                // always merge into the last box: the whole arena between distant moving targets and the player's weapon
-                // became a single box, the ground and the cubes counted as "inside a moving shadow" and the history was not
-                // trusted, and the gaps between the cubes blinked while walking in the game (it did not happen in the
-                // Viewport since there were no moving objects there)
-                static BoxMerge s_Boxes;
-                static std::vector<glm::vec2> s_Shifts;   // the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
-                s_Boxes.Clear();
-                s_Shifts.clear();
-                for (size_t i = 0; i + 1 < s_ShadowBoxes.size(); i += 2)
-                {
-                    s_Boxes.Add(glm::vec3(s_ShadowBoxes[i]), glm::vec3(s_ShadowBoxes[i + 1]));
-                    s_Shifts.push_back(glm::vec2(s_ShadowBoxes[i].w, s_ShadowBoxes[i + 1].w));
-                }
-                while (s_Boxes.Count() > kMaxBoxes)
-                {
-                    const auto [a, b] = s_Boxes.Cheapest();
-                    // One object's boxes of this and the previous frame are the usual pair: its speed changed a little in between
-                    const glm::vec2 shiftA = s_Shifts[a], shiftB = s_Shifts[b];
-                    const bool sameShift = glm::length(shiftA - shiftB) <= 0.1f * std::max(glm::length(shiftA), glm::length(shiftB)) + 0.0005f;
-                    s_Shifts[a] = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
-                    s_Boxes.Join(a, b, false);
-                    s_Shifts[b] = s_Shifts.back();
-                    s_Shifts.pop_back();
-                }
-                s_ShadowBoxes.clear();
-                for (size_t i = 0; i < s_Boxes.Count(); ++i)
-                {
-                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Lo(i), s_Shifts[i].x));
-                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Hi(i), s_Shifts[i].y));
-                }
-            }
+            MergeShadowBoxes(s_ShadowBoxes, 32);
             GroupBoxes(s_ShadowBoxes, s_Groups);
         }
         const auto setMovingObjects = [&](const std::shared_ptr<Shader>& program)

@@ -9,7 +9,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "PostProcess.h"
 #include "ExactDepth.h"
-#include "BoxMerge.h"
+#include "ShadowBoxes.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Logging/Log.h"
@@ -78,8 +78,6 @@ namespace Conqueror
 
         // The stack whose scene is being drawn right now (for the Temporal AA jitter)
         PostProcessStack* s_Current = nullptr;
-
-        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes);   // below (merges the shadow boxes)
 
         // The SMAA T2x jitter and the SMAA subsample indices. SMAA.hlsl: jitters { (0.25, -0.25), (-0.25, 0.25) } with
         // subsampleIndices { (1, 1, 1, 0), (2, 2, 2, 0) } in D3D texture space (y down); since y is up in OpenGL texture space
@@ -2127,31 +2125,6 @@ namespace Conqueror
 
     namespace
     {
-        // Reduces the world boxes of moving shadow casters (min, max pairs) to at most maxBoxes boxes: at every step the pair whose
-        // union adds the least volume merges (parts of the same object, its place in this and the previous frame). Merging all of
-        // them into a single box would make the whole arena between distant targets and the weapon a "shadow volume" (the same as the
-        // merging in TAA)
-        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes)
-        {
-            if (minMax.size() <= maxBoxes * 2)
-                return;
-            static BoxMerge s_Boxes;
-            s_Boxes.Clear();
-            for (size_t i = 0; i + 1 < minMax.size(); i += 2)
-                s_Boxes.Add(glm::vec3(minMax[i]), glm::vec3(minMax[i + 1]));
-            while (s_Boxes.Count() > maxBoxes)
-            {
-                const auto [a, b] = s_Boxes.Cheapest();
-                s_Boxes.Join(a, b, false);
-            }
-            minMax.clear();
-            for (size_t i = 0; i < s_Boxes.Count(); ++i)
-            {
-                minMax.push_back(glm::vec4(s_Boxes.Lo(i), 0.0f));
-                minMax.push_back(glm::vec4(s_Boxes.Hi(i), 0.0f));
-            }
-        }
-
         // The methods using temporal accumulation (the TAA pass)
         bool UsesTemporalAA(AntiAliasingMode aa)
         {
@@ -2273,18 +2246,41 @@ namespace Conqueror
     // How much of the sharpener's change of weak detail stays after TAAU (Sharpen.cqsh; x the camera still, y walking). NIS draws it too softly, CAS
     // sharpens it more than SSAA shows it. Mean error against SSAA in the FPS template, still / walking (levels):
     // FSR 1 with NIS's shares 0.700 / 1.399, with its own 0.699 / 1.330; CAS 0.798 / 1.564 -> 0.720 / 1.405; TSR 0.674 / 1.397 -> 0.675 / 1.328
-    // z: how much of the whole change stays on a pixel made of raw samples (ExactHist.cqsh), which has lost nothing to make up for. With all of it the walking picture was sharper than
-    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10; now 1.08, 1.05, 1.02) and its lines too dark: error walking sideways NIS 2.77 -> 2.51 levels, CAS 2.83 -> 2.03, FSR 1 1.96 -> 1.83.
-    // NIS with half of it came nearer still (1.07, 2.37), but thin lines were paler than before the raw samples (taau_walk_forward, taau_walk_lines).
     // CAS standing: 0.5 was right for the coarser textures surfaces had before (1.08 of SSAA's sharpness with it, now 1.01)
-    // w: how much of the whole change stays on the other pixels: standing, CAS on the finer textures was 0.780 levels off SSAA (0.760 on the coarser ones), with 0.85 of it 0.753
-    static glm::vec4 SharpenerShare(UpscalerMode sharpener)
+    // z: how much of the whole change stays on a pixel that has not settled and is not made of raw samples: standing, CAS on the finer textures was 0.780 levels off SSAA (0.760 on the
+    // coarser ones), with 0.85 of it 0.753
+    static glm::vec3 SharpenerShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 1.15f, 1.85f, 0.65f, 1.0f };
-            case UpscalerMode::CAS: return { 0.2f, 0.7f, 0.15f, 0.85f };
-            default:                return { 1.0f, 1.0f, 0.1f, 1.0f };
+            case UpscalerMode::NIS: return { 1.15f, 1.85f, 1.0f };
+            case UpscalerMode::CAS: return { 0.2f, 0.7f, 0.85f };
+            default:                return { 1.0f, 1.0f, 1.0f };
+        }
+    }
+
+    // How much of the whole change stays on a pixel made of raw samples (Include/RawFrames.glsl), which has lost nothing to make up for: with all of it the walking picture was sharper than
+    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: the surface keeps its size on the screen (walking sideways), y: it grows by 4 % a frame or more (running up a ramp),
+    // there the older samples were taken from farther away and are coarser than this frame's
+    static glm::vec2 RawShare(UpscalerMode sharpener)
+    {
+        switch (sharpener)
+        {
+            case UpscalerMode::NIS: return { 0.17f, 0.85f };
+            case UpscalerMode::CAS: return { 0.2f, 0.8f };
+            default:                return { 0.05f, 0.8f };
+        }
+    }
+
+    // The same share on a pixel that has settled while the camera stands (TAAUFragment.glsl, kStillRing), also of TAAU's and TSR's own amount. With the whole change the standing picture was
+    // sharper than SSAA's (CAS 1.08, FSR 1 1.09, TSR 1.09), with none of it softer than before the ring (0.93)
+    static float SettledShare(UpscalerMode sharpener)
+    {
+        switch (sharpener)
+        {
+            case UpscalerMode::NIS: return 0.37f;
+            case UpscalerMode::CAS: return 0.55f;
+            default:                return 0.5f;
         }
     }
 
@@ -2687,27 +2683,27 @@ namespace Conqueror
         if (!Valid(bloom))
             return;
 
-        // The chain (at most seven halvings) starts at half the OUTPUT size when the scene is drawn smaller than the output (an upscaler), as without
-        // one. It started at half the render size: every level covered 1.5 times as many output pixels at 67 %, the glow became wider and weaker, and a
-        // thin lit strip lost light (Liste 1 item 11: the Parkour menu's strip with TAA + NIS had 0.86 of SSAA's light, now 0.88). Drawn at the
-        // output size or larger (SSAA) nothing changes
-        const uint32_t sourceW = std::max(m_OutputWidth, m_Width), sourceH = std::max(m_OutputHeight, m_Height);
-        uint32_t bw = std::max(sourceW / 2, 1u), bh = std::max(sourceH / 2, 1u);
+        // The chain's first level has the OUTPUT's pixels (or the scene's, when it is drawn smaller), as SSAA's has, which starts at half its own size, twice the output's;
+        // the others halve the output's size. It started at half the output's size without supersampling: every level covered twice as many output pixels as with SSAA, the
+        // glow was wider and weaker, and a thin lit strip lost light (Liste 1 item 11)
+        const uint32_t outW = std::max(m_OutputWidth, 1u), outH = std::max(m_OutputHeight, 1u);
+        const bool super = m_Width >= outW * 2;
+        const uint32_t fullW = super ? m_Width / 2 : outW, fullH = super ? m_Height / 2 : outH;
+        const uint32_t bw = super ? fullW : std::min(m_Width, outW), bh = super ? fullH : std::min(m_Height, outH);
         if (m_BloomMips.empty() || m_BloomMips[0].Width != bw || m_BloomMips[0].Height != bh)
         {
             for (auto& rt : m_BloomMips) DestroyTarget(rt);
             for (auto& rt : m_BloomUp) DestroyTarget(rt);
             m_BloomMips.clear();
             m_BloomUp.clear();
-            for (int i = 0; i < 7 && bw >= 4 && bh >= 4; ++i)
+            for (int i = 0; i < 7 && (fullW >> i) >= 4 && (fullH >> i) >= 4; ++i)
             {
+                const uint32_t w = i == 0 ? bw : fullW >> i, h = i == 0 ? bh : fullH >> i;
                 RenderTarget down, up;
-                CreateTarget(down, bw, bh, GL_R11F_G11F_B10F);
+                CreateTarget(down, w, h, GL_R11F_G11F_B10F);
                 m_BloomMips.push_back(down);
-                CreateTarget(up, bw, bh, GL_R11F_G11F_B10F);
+                CreateTarget(up, w, h, GL_R11F_G11F_B10F);
                 m_BloomUp.push_back(up);
-                bw /= 2;
-                bh /= 2;
             }
         }
         if (m_BloomMips.empty())
@@ -2720,10 +2716,10 @@ namespace Conqueror
         // Prefilter: scene -> mip0
         float knee = std::max(settings.BloomThreshold * settings.BloomKnee, 1e-4f);
         bloom->SetFloat4("u_Threshold", glm::vec4(settings.BloomThreshold, settings.BloomThreshold - knee, 2.0f * knee, 0.25f / knee));
-        bloom->SetInt("u_Mode", 0);
+        bloom->SetInt("u_Mode", m_BloomMips[0].Width == m_Width && m_BloomMips[0].Height == m_Height ? 3 : 0);   // (3: its pixels are the scene's)
         glBindFramebuffer(GL_FRAMEBUFFER, m_BloomMips[0].Framebuffer);
         glViewport(0, 0, m_BloomMips[0].Width, m_BloomMips[0].Height);
-        bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / sourceW, 1.0f / sourceH));
+        bloom->SetFloat2("u_TexelSize", glm::vec2(0.5f / fullW, 0.5f / fullH));
         BindTexture(0, m_Source ? m_Source : GetSceneColorTexture());
         PostProcess::DrawFullscreenQuad();
 
@@ -2735,7 +2731,8 @@ namespace Conqueror
             const auto& dst = m_BloomMips[i];
             glBindFramebuffer(GL_FRAMEBUFFER, dst.Framebuffer);
             glViewport(0, 0, dst.Width, dst.Height);
-            bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / src.Width, 1.0f / src.Height));
+            // (in the first level's case the pixels of the output, also when it has the scene's)
+            bloom->SetFloat2("u_TexelSize", i == 1 ? glm::vec2(1.0f / fullW, 1.0f / fullH) : glm::vec2(1.0f / src.Width, 1.0f / src.Height));
             BindTexture(0, src.Texture);
             PostProcess::DrawFullscreenQuad();
         }
@@ -4349,6 +4346,8 @@ namespace Conqueror
                     maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
                     maskShader->SetFloat3("u_TowardSun", towardSun);
                     maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
+                    // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
+                    maskShader->SetFloat("u_ShadowPixels", 0.5f * (float)outH * std::abs(m_FinalProjection[1][1]));
                     BindTexture(0, GetSceneDepthTexture());
                     BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
                     BindTexture(2, normals);
@@ -4452,7 +4451,7 @@ namespace Conqueror
                     const auto placeOf = [&](int i) { return glm::vec2((float)((i & 1) * m_Width), (float)((i >> 1) * m_Height)); };
                     CQ_PROFILE_GPU("Raw Frame");
                     const glm::vec2 first = placeOf(m_RawNext);
-                    const bool objects = m_FinalHasVelocity && motionTiles;
+                    const bool objects = (m_FinalHasVelocity || shadowMask) && motionTiles;   // (m_RawVelocity also says how long a moving shadow's samples hold)
                     const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
                     if (objects)
                     {
@@ -4477,14 +4476,14 @@ namespace Conqueror
                     rawShader->SetInt("u_MotionTiles", 2);
                     rawShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
                     rawShader->SetInt("u_Velocity", 3);
-                    rawShader->SetInt("u_HasVelocity", objects ? 1 : 0);
+                    rawShader->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
                     rawShader->SetInt("u_Mask", 4);
                     rawShader->SetInt("u_HasMask", internalMask ? 1 : 0);
                     rawShader->SetInt("u_HasReactive", taauReactive ? 1 : 0);
                     BindTexture(0, taauInput);
                     BindTexture(1, GetSceneDepthTexture());
                     BindTexture(2, motionTiles);
-                    BindTexture(3, objects ? m_Velocity.Texture : 0);
+                    BindTexture(3, m_FinalHasVelocity ? m_Velocity.Texture : 0);
                     BindTexture(4, internalMask ? m_TAAUMask.Texture : 0);
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
@@ -4572,10 +4571,11 @@ namespace Conqueror
                 exactHist = true;
                 // The pixels near an object that moves by itself, over the ones above
                 auto movesShader = PostProcess::GetShader("ExactHistMoves");
-                if (rawReady(rawCount) && (m_FinalHasVelocity || taauReactive) && motionTiles && Valid(movesShader))
+                if (rawReady(rawCount) && (m_FinalHasVelocity || shadowMask || taauReactive) && motionTiles && Valid(movesShader))
                 {
                     CQ_PROFILE_GPU("Exact History Objects");
                     movesShader->Bind();
+                    movesShader->SetInt("u_History", 0);
                     movesShader->SetInt("u_Depth", 1);
                     movesShader->SetInt("u_ExactRange", 2);
                     movesShader->SetInt("u_ExactWide", 4);
@@ -4900,6 +4900,9 @@ namespace Conqueror
             sharpen->SetInt("u_ScreenTexture", 0);
             sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
             sharpen->SetFloat("u_Amount", std::min((spatialSharpen ? 0.0f : 0.5f * upSharp) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f), 1.0f));
+            sharpen->SetFloat("u_UpscalerAmount", spatialSharpen ? 0.0f : 0.5f * upSharp);   // the part of it that is not the user's own Sharpen
+            sharpen->SetFloat2("u_RawShare", RawShare(m_SpatialSharpener));
+            sharpen->SetFloat("u_SettledShare", SettledShare(m_SpatialSharpener));
             // While moving the history is resampled every frame and softens (as in TAA): if the camera moved the sharpness increases. 341: when
             // stopping, the increase fades with the motion's blurry history's share in the accumulation (8 / (8 + n); shifted so it reaches zero
             // continuously in 90 frames, no jump at the end of the fade). It used to be removed at once on the settling frame: after a fast turn
@@ -4925,7 +4928,7 @@ namespace Conqueror
                 // Liste 1 item 7: walking / sliding (not a fast turn) the resampled history gets more of the sharpener's change (Sharpen.cqsh)
                 const float turnPx = m_CameraStill ? 0.0f : GetCurrentCameraMotion(m_FinalViewProj).w;
                 sharpen->SetFloat("u_SlowMove", m_CameraStill ? 0.0f : 1.0f - std::clamp((turnPx - 2.0f) / 4.0f, 0.0f, 1.0f));
-                sharpen->SetFloat4("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
+                sharpen->SetFloat3("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
                 // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
@@ -4955,6 +4958,7 @@ namespace Conqueror
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);
             sharpen->SetInt("u_StateInAlpha", 0);
+            sharpen->SetFloat("u_UpscalerAmount", 0.0f);
             sharpen->SetFloat("u_WeightScale", 1.0f);
             Renderer::GetStats().PostProcessPasses += 2;
             return;

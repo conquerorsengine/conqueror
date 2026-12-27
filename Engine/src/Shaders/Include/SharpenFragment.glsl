@@ -41,7 +41,10 @@ const float kDarkerLimit = 0.07;
 // while the camera moves slowly (u_SlowMove 1; a fast turn 0: there most of the picture is new and already as sharp as SSAA): NIS 1.85, walking,
 // the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall tops' single dark pixels against it grew
 // (strafe_edge_sky_dots_nis)
-uniform vec4 u_SharpenerShare = vec4(1.0);   // z: the share of the whole change on a pixel made of raw samples, w: on the others
+uniform vec3 u_SharpenerShare = vec3(1.0);   // z: the share of the whole change on a pixel not made of raw samples
+uniform vec2 u_RawShare = vec2(1.0);         // the same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more
+uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its filter has a negative ring and leaves little to make up for
+uniform float u_UpscalerAmount = 0.0;        // the part of u_Amount that makes up for TAAU's softness (TAAU and TSR, no spatial sharpener): the same shares of it stay
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
 // levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
 // across it goes deeper by this share of its depth against the pixels two to the side, at most by kSharpenerLimit (0.2 made the gaps darker than SSAA's from
@@ -144,6 +147,12 @@ float GapDeepening(sampler2D tex, float l)
 }
 
 #endif
+// The kernel's weight for a sharpness of 0..1
+float Strength(float amount)
+{
+    return amount > 0.0 ? mix(0.125, 0.2, min(amount, 1.0)) : 0.0;
+}
+
 void main()
 {
     g_Last = textureSize(u_ScreenTexture, 0) - 1;
@@ -156,6 +165,7 @@ void main()
     vec4 own = u_HasUnsharpened == 1 ? texelFetch(u_Unsharpened, g_Pixel, 0) : shown;   // TAAU's output without the spatial sharpener
     float edge = 0.0;
     bool raw = false;   // made of the raw samples of the last frames (ExactHist.cqsh)
+    float rawShare = 0.0;   // the share of the sharpeners' change on such a pixel
 #endif
     float kept = 1.0;   // where the picture grows little of the resampled history is kept, and what makes up for its softness is needed as little
     // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
@@ -173,12 +183,14 @@ void main()
         if (!skyOnly)
         {
             float away = max(u_SkyMode == 1 ? distance0 : u_ProjZ.y / (distance0 * 2.0 - 1.0 + u_ProjZ.x), 1e-3);
-            kept = HistoryKept((away + u_Growth.x) / away * u_Growth.y - 1.0, u_SkyMode == 1 ? kGrowthTAAU : kGrowthTAA);
+            float growth = (away + u_Growth.x) / away * u_Growth.y - 1.0;
+            kept = HistoryKept(growth, u_SkyMode == 1 ? kGrowthTAAU : kGrowthTAA);
 #ifndef CQ_SHARPEN_PLAIN
             if (u_SkyMode == 1 && u_RawFrames == 1 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
             {
                 raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25;
                 kept = raw ? kRawKept : kept;
+                rawShare = mix(u_RawShare.x, u_RawShare.y, smoothstep(0.0, 0.04, growth));
             }
 #endif
         }
@@ -199,16 +211,15 @@ void main()
 #ifndef CQ_SHARPEN_PLAIN
     if (u_HasUnsharpened == 1)
     {
-        // The history's accumulated weight (its alpha, see mode 3 below): 4 on a pixel resampled this frame. Read only while the camera moves slowly
-        float weight = 0.0;
+        // The history's accumulated weight (its alpha, see mode 3 below): 4 on a pixel resampled this frame, up to 17.5 while the camera stands
+        float weight = AccumulatedWeight(own.a);
         vec3 plain = own.rgb;
-        if (u_SlowMove > 0.0)
-            weight = AccumulatedWeight(own.a);
-        vec3 change = (c - plain) * (raw ? u_SharpenerShare.z : u_SharpenerShare.w);
+        vec2 em = texelFetch(u_EdgeMask, g_Pixel, 0).rg;
+        // (a thin gap, em.g, keeps the whole change: between distant cubes it is narrower than a pixel and stays paler than SSAA's even so)
+        vec3 change = (c - plain) * (raw ? rawShare : mix(u_SharpenerShare.z, u_SettledShare, smoothstep(5.0, 16.0, weight) * (1.0 - em.g)));
         float weak = 1.0 - smoothstep(0.008, 0.02, max(abs(change.r), max(abs(change.g), abs(change.b))));
         // 1: the history was resampled this frame while the camera moves slowly, away from the sky (see the constants)
-        bool slow = raw || (weight > 3.75 && weight < 4.25);
-        vec2 em = texelFetch(u_EdgeMask, g_Pixel, 0).rg;
+        bool slow = u_SlowMove > 0.0 && (raw || (weight > 3.75 && weight < 4.25));
         bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
         float soft = slow && !skyNear ? u_SlowMove * kept : 0.0;
         float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft), weak);
@@ -248,7 +259,12 @@ void main()
         amount += u_MotionAmount * smoothstep(1.5, 4.0, acc) * kept;
     }
 #endif
-    if (amount <= 0.0 || u_WeightScale <= 0.0)
+    float strength = Strength(amount);
+#ifndef CQ_SHARPEN_PLAIN
+    if (u_UpscalerAmount > 0.0)
+        strength = mix(Strength(amount - u_UpscalerAmount), strength, raw ? rawShare : mix(1.0, u_SettledShare, smoothstep(5.0, 16.0, AccumulatedWeight(own.a))));
+#endif
+    if (strength <= 0.0 || u_WeightScale <= 0.0)
     {
         FragColor = vec4(c, 1.0);
         return;
@@ -266,7 +282,7 @@ void main()
     // between the cubes: 0.1-0.25) is sharpened; it used to be cut from 0.06 on, so distant detail stayed soft
     float lumRange = dot(mx - mn, vec3(0.2126, 0.7152, 0.0722));
     float edgeFade = 1.0 - smoothstep(0.15, 0.35, lumRange);
-    vec3 wgt = -amp * mix(0.125, 0.2, clamp(amount, 0.0, 1.0)) * edgeFade * u_WeightScale;
+    vec3 wgt = -amp * strength * edgeFade * u_WeightScale;
     vec3 result = (c + (n + s + e + w) * wgt) / (1.0 + 4.0 * wgt);
     // No halo: the result stays within the neighbourhood's range. On a sharp edge (wall top / sky) the negative weights
     // produced a dark line on one side of the edge and a bright line on the other; while the camera moved this line made the

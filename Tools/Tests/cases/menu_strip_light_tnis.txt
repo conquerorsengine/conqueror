@@ -3,6 +3,9 @@
 # pixel only in part of the jittered frames, and TAAU averaged those frames as display values while SSAA averages in linear light; a clearly lighter
 # pixel than its 3x3 now accumulates in linear light too (0.85). The same orbit with SSAA and with TAA + NIS (Play restarts the menu camera), the
 # strip's edge pixels more than 32 levels off SSAA per frame: before 39.4 on average, now 21.9
+# Then the pixels came from the raw samples (RawFrames.glsl) and the glow's chain starts at the output's size, as SSAA's does (it started at half of it: every level covered twice as many
+# output pixels, the glow was wider and weaker): 3.7 -> 3.3 pixels, the strip's light with its glow 0.866 -> 0.916 of SSAA's
+# check: python3 -I {dir}/checks/strip_light.py {work} strip11_ssaa_tnis strip11_tnis 580 650 290 303 0.895 1.08
 timeout 600
 fixed_step 60
 random_seed 7

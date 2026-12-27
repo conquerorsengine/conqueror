@@ -4,7 +4,12 @@
 # border spread over three rows. Pixels of the pyramid more than 16 levels off SSAA: old 1.8 %, now 1.0-1.1 %
 # Then the finer texture at every angle while the surface is still or slow (the pyramid's sides are turned away from the camera): the depth of the vertical gaps
 # 0.856 -> 0.884 of SSAA's, their error 4.76 -> 4.59 levels; the horizontal seams 0.920 -> 0.957, 3.61 -> 3.47
-# check: python3 -I {dir}/checks/gap_depth.py {work} 0.870 4.68 0.940 3.54
+# Then the standing camera's samples count with a negative ring (TAAUFragment.glsl, kStillRing) and a line's history is not cut to the range of samples that missed it (kStillSame): the
+# gaps' error 4.51 -> 4.34 levels, the seams' 3.43 -> 3.00; a floor line below the pyramid had 0.82 of SSAA's depth, now 1.03 - 1.13. And the pistol's sight: with the bloom's first level
+# at the output's size a glint on it drew a red haze around it (13 % of its pixels more than 24 levels off SSAA; 8 % before and with the weights per pixel, Bloom.cqsh)
+# check: python3 -I {dir}/checks/gap_depth.py {work} 0.885 4.5 0.955 3.2
+# check: python3 -I {dir}/checks/line_darkness.py {work} aimgap_ssaa aimgap_tnis 690 730 713 722 0.93 1.16
+# check: python3 -I {dir}/checks/line_darkness.py {work} aimgap_ssaa aimgap_tnis 1230 1260 713 722 0.94 1.16
 timeout 600
 fixed_step 60
 wait 60
@@ -35,4 +40,5 @@ wait 8
 stop
 wait 5
 image_diff {work}/aimgap_ssaa_2.png {work}/aimgap_tnis_2.png 0.3724 0.3691 0.5078 0.5369 max% 1.4 diff 16
+image_diff {work}/aimgap_ssaa_2.png {work}/aimgap_tnis_2.png 0.5 0.466 0.5125 0.4832 max% 10.5 diff 24
 quit

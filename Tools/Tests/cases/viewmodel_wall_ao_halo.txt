@@ -6,6 +6,7 @@
 # nearer than 0.7 m that is more than 6 cm in front of the surface is now the viewmodel and does not occlude it (the hands' own occlusion
 # stays). Here the arms are kept up (avoidWalls off) 0.6 m from the cylinder: pixels beside the hand darkened by SSAO by more than 6
 # levels (AO on against AO off): old 11 %, now 0 %
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 timeout 400
 fixed_step 60
 random_seed 7
@@ -29,7 +30,7 @@ cvar r.SSAO 0
 wait 60
 screenshot {work}/vmao_off.png
 cvar r.SSAO 1
-image_diff {work}/vmao_on.png {work}/vmao_off.png 0.4583 0.6520 0.4896 0.7287 max% 3 diff 6
+image_diff {work}/vmao_on.png {work}/vmao_off.png 0.4882 0.6520 0.5195 0.7287 max% 3 diff 6
 stop
 wait 5
 quit

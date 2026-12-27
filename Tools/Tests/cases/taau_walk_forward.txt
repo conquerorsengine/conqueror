@@ -5,9 +5,12 @@
 # each in its own play session (the moving targets start equal): up the ramp, and diagonally across the yard
 # The lines' depth against SSAA's: ramp 0.55 -> 0.79, yard 0.76 -> 0.93; the mean error 1.29 -> 0.96 and 0.99 -> 0.65 levels (without the raw samples 0.68, 0.93, 1.10, 0.78). With
 # all of NIS's change on the raw samples the yard's lines had 0.96, but the whole picture was sharper than SSAA's and further from it (0.68; taau_sharpener_walk)
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 1.02 0.1 0.76
-# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 9.6 0.66
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} yard_ssaa yard_nis 12 52 0.7 0.1 0.915
+# With the plane and the direction of the samples: the lines 0.79 -> 0.93 (ramp), 0.93 -> 0.98 (yard), the mean error 0.96 -> 0.89 and 0.65 -> 0.61 levels
+# The flat foot of the target ahead is thinner than a sample: where only this frame's samples showed it, the pixels were left to the history, the light ground (holes in 2 of 24 frames)
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 0.92 0.1 0.88
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 9.2 0.69
+# check: python3 -I {dir}/checks/dark_part_whole.py {work} ramp_ssaa ramp_nis 530 300 570 345 24 47 60 0
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} yard_ssaa yard_nis 12 52 0.635 0.1 0.95
 # check: python3 -I {dir}/checks/picture_corners.py {work} ramp_ssaa ramp_nis 12 52 1.5
 timeout 600
 fixed_step 60

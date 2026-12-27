@@ -4,6 +4,7 @@
 # than 1 pixel hit the pixel centre in some places and not in others. The edge is now a single quad covering the cell, with the edge
 # band's share in a frame texture with a mip chain: uniform like SSAA from afar, sharp up close. Measure: the share of pixels in the tile
 # region more than 32 levels off the SSAA image (previous build 10.9 %, now 1.7 %)
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 timeout 300
 wait 60
 focus Viewport
@@ -17,4 +18,4 @@ cvar r.AntiAliasing 7
 wait 60
 screenshot {work}/tile376_ssaa.png
 wait 10
-image_diff {work}/tile376_default.png {work}/tile376_ssaa.png 0.3906 0.4794 0.6042 0.5225 max% 4 diff 32
+image_diff {work}/tile376_default.png {work}/tile376_ssaa.png 0.4205 0.4794 0.6341 0.5225 max% 4 diff 32

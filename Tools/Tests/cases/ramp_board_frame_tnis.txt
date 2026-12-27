@@ -5,6 +5,8 @@
 # moire. Our TAAU now samples strongly minified, face-on textures half a mip finer. The same climb (one position per frame, the jitter
 # cycle aligned) is drawn with SSAA and with TAA + NIS; in the board's region the share of pixels more than 24 levels off SSAA on the
 # 39th / 54th frame: before 13.1 / 28.0 %, now 7.2 / 20.3 %
+# The Inspector is narrower since 25 December, the Game view's middle lies 57.5 pixels further right at 1920: this test compared the sky beside the board (0.000 %) for two days. The part moved with
+# it, and the last line makes sure that the board is in it (the same place on the two frames: 76 % of its pixels differ by 24 levels, beside the board 45 %). With the raw samples (RawFrames.glsl) 5.4 / 5.1 %
 timeout 600
 fixed_step 60
 random_seed 7
@@ -275,8 +277,9 @@ entity move Player 10 3.563 -6.620
 wait 1
 entity move Player 10 3.618 -6.760
 wait 1
-image_diff {work}/ramp401_ssaa_39.png {work}/ramp401_tnis_39.png 0.4714 0.4276 0.4880 0.4573 max% 10 diff 24
-image_diff {work}/ramp401_ssaa_54.png {work}/ramp401_tnis_54.png 0.4719 0.4516 0.4880 0.4803 max% 24 diff 24
+image_diff {work}/ramp401_ssaa_39.png {work}/ramp401_tnis_39.png 0.5013 0.4276 0.5179 0.4573 max% 8 diff 24
+image_diff {work}/ramp401_ssaa_54.png {work}/ramp401_tnis_54.png 0.5018 0.4516 0.5179 0.4803 max% 8 diff 24
+image_diff {work}/ramp401_ssaa_39.png {work}/ramp401_ssaa_54.png 0.5018 0.4516 0.5179 0.4803 min% 60 diff 24
 wait 5
 stop
 wait 5

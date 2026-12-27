@@ -129,9 +129,9 @@ float CQ_MaterialLodBias(vec2 uvRef)
     // (now 0.88 and 0.96; test aim_gaps_dark_tnis)
     // (RenderParams.z: 1 with our TAAU, 0 with SGSR 2)
     // RenderParams.w 1: TAAU makes the pixels of the raw samples of the last frames, nothing is clipped, and the surfaces take it at every speed. Running up a ramp its lines kept 0.73 of
-    // SSAA's depth without it, 0.85 with it, and they flickered less. Down to 0 in a fast turn: surfaces that are in view for a few frames only have too few samples for it
+    // SSAA's depth without it, 0.85 with it, and they flickered less. Three quarters of a mip there: the plane through the samples (RawFrames.glsl) leaves less noise. Down to 0 in a fast turn: surfaces that are in view for a few frames only have too few samples for it
     float slow = CQ_Frame.RenderParams.z * max(1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)), CQ_Frame.RenderParams.w);
-    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * max(1.0 - smoothstep(1.5, 3.0, elong), slow) * max(smoothstep(4.0, 5.0, lod), slow);
+    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 + 0.5 * CQ_Frame.RenderParams.w) * max(1.0 - smoothstep(1.5, 3.0, elong), slow) * max(smoothstep(4.0, 5.0, lod), slow);
 }
 
 void main()
