@@ -65,8 +65,8 @@ Choices of the dropdown fields:
 (end of life). The default colour keys are `0:1,1,1,1; 1:1,1,1,1` (white all life) and the default size keys are `0:1; 1:1`.
 To fade out, end the colour with a zero alpha, for example `0:1,1,1,1; 1:1,1,1,0`.
 
-**Sub UV** takes a flipbook texture for animated particles such as flames or smoke. **Emissive Intensity** makes the particles
-glow when bloom is on, and Blend set to Additive suits fire, sparks and magic.
+**Sub UV** takes a flipbook texture for animated particles such as flames or smoke. **Emissive Intensity** (default 1) sets how
+bright the particles are drawn, and Blend set to Additive suits fire, sparks and magic.
 
 ### Three quick recipes
 
