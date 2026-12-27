@@ -140,7 +140,7 @@ redoes too), Ctrl+S to save and F to frame the graph. Space or Tab with the mous
 | F | Frame the whole sheet |
 | Delete | Delete the selected sprite |
 | Arrow keys | Move the selected sprite by 1 pixel (Shift: 10 pixels) |
-| Escape | Leave the current mode |
+| Escape | Cancel placing a bone or starting an edge (in the bone and edge modes) |
 
 ## UI Editor
 
@@ -148,7 +148,7 @@ redoes too), Ctrl+S to save and F to frame the graph. Space or Tab with the mous
 |----------|--------|
 | Arrow keys | Move the selected element by 1 unit (Shift: 10 units) |
 | Delete | Delete the selected element |
-| F | Frame the selected element |
+| F | Fit the view to the canvas |
 
 ## Timeline
 
@@ -156,7 +156,7 @@ redoes too), Ctrl+S to save and F to frame the graph. Space or Tab with the mous
 |----------|--------|
 | Space | Preview the timeline (when the game is not playing) |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
-| Delete | Delete the selected key or clip |
+| Delete | Delete the selected item |
 
 ## Input Actions editor
 
