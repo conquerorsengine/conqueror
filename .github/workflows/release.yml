@@ -267,7 +267,8 @@ jobs:
         run: |
           cp -R raw/arm64 mac
           find mac -type f | while IFS= read -r f; do
-            if file -b "$f" | grep -q '^Mach-O'; then lipo -create "$f" "raw/x86_64/${f#mac/}" -output both; mv both "$f"; fi
+            # (signed again: Apple's linker signs only the arm64 half by itself)
+            if file -b "$f" | grep -q '^Mach-O'; then lipo -create "$f" "raw/x86_64/${f#mac/}" -output both; mv both "$f"; codesign --force --sign - "$f"; fi
           done
           chmod +x mac/bin/conquerorsruntime
           for f in mac/bin/conquerorsruntime mac/lib/libpython3.*.dylib; do
