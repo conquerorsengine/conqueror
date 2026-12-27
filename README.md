@@ -3,6 +3,18 @@
 A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
 nine scripting languages plus visual scripting, and a built-in editor.
 
+<p align="center">
+  <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://img.shields.io/github/contributors/conquerorsengine/conqueror"></a>
+</p>
+
+<p align="center">
+  <a href="https://conquerorsengine.com">Website</a> ·
+  <a href="https://conquerorsengine.com/docs">Docs</a> ·
+  <a href="https://conquerorsengine.com/discord">Discord</a>
+</p>
+
 **Version:** 0.59.16
 
 **Developed & maintained by [TurcoLabs](https://github.com/TurcoLabs).**
@@ -473,4 +485,4 @@ Third-party libraries in the `External/` directory retain their original license
 ## Contact
 
 - LinkedIn: [Fazli Ozlemis](https://www.linkedin.com/in/fazl%C4%B1-%C3%B6zlemi%C5%9F-3929673b0/)
-- Email: fazli@ozlemis.com
+- Email: mail@conquerorsengine.com
