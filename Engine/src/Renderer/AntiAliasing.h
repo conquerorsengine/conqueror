@@ -55,6 +55,7 @@ namespace Conqueror::AntiAliasing
         int MaxSamples = 4;
         bool Compute = true;              // compute shaders (GL 4.3 / ES 3.1): NIS, CMAA 2, FSR 2; not on macOS GL 4.1 and WebGL 2
         bool ImageAtomics = true;         // image atomics (imageAtomic*, r32ui): CMAA 2, FSR 2; on Metal only with Metal 3.1 texture atomics
+        bool SmallImageFormats = true;    // compute shaders write images of one or two small channels (r16f, rg16f, rg8): FSR 2; not in OpenGL ES
         bool MultisampleTextures = true;  // sampler2DMS (GL 3.2 / ES 3.1): SRAA; not on WebGL 2
         bool NVIDIA = false;
         bool AMD = false;

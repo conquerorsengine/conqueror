@@ -202,6 +202,7 @@ namespace Conqueror::AntiAliasing
         }
         constexpr const char* kComputeReason = "Uses compute shaders (OpenGL 4.3 / OpenGL ES 3.1); not available on this system (macOS OpenGL 4.1, "
                                                "WebGL 2, WebGPU).";
+        constexpr const char* kFSR2ESReason = "FSR 2 writes images in formats OpenGL ES does not have; it runs with Vulkan (Build Settings, Graphics API).";
         constexpr const char* kPSSRReason = "Runs only on PlayStation 5 Pro (Sony's NDA SDK).";
         constexpr const char* kTSRReason = "Epic's TSR source is only available under the Unreal Engine EULA and cannot be shipped in another engine.";
 
@@ -260,6 +261,9 @@ namespace Conqueror::AntiAliasing
             // silently wrong)
             s_Caps.ImageAtomics = s_Caps.Compute &&
                                   (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL || HasExtension("GL_CQ_image_atomics"));
+            // OpenGL ES knows only r32f, rgba8, rgba16f, rgba32f and their integer kin as image formats. FSR 2 was tried there nevertheless: its programs did not
+            // compile, and Mesa's compiler crashed over them
+            s_Caps.SmallImageFormats = !prof.ES || RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL;
             s_Caps.MultisampleTextures = prof.MultisampleTextures;
             if (RendererAPI::GetBackend() == RendererAPI::Backend::WebGPU)
                 s_Caps.MultisampleTextures = false;   // The WebGPU layer does not translate sampler2DMS (yet)
@@ -420,6 +424,8 @@ namespace Conqueror::AntiAliasing
                     return { false, "FSR 2 uses compute shaders (OpenGL 4.3 / OpenGL ES 3.1); not available on this system (macOS OpenGL 4.1, WebGL 2, WebGPU)." };
                 if (!c.ImageAtomics)
                     return { false, "FSR 2 uses image atomics; on Metal they need texture atomics (Metal 3.1, Apple A14 / M1 or newer)." };
+                if (!c.SmallImageFormats)
+                    return { false, kFSR2ESReason };
                 return {};
             default:
                 if (IsLegacyUpscaler(mode))
@@ -500,6 +506,8 @@ namespace Conqueror::AntiAliasing
                     return { false, kComputeReason };
                 if (mode == U::FSR2 && !c.ImageAtomics)
                     return { false, "FSR 2 uses image atomics; on Metal they need texture atomics (Metal 3.1, Apple A14 / M1 or newer)." };
+                if (mode == U::FSR2 && !c.SmallImageFormats)
+                    return { false, kFSR2ESReason };
                 return {};
             default:         return {};
         }

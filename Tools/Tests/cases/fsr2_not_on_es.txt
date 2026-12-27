@@ -1,0 +1,20 @@
+# template: basic3d
+# matrix: CQ_GL_PROFILE=es3.2 es3.1
+# FSR AA and FSR 2 write images in formats OpenGL ES does not have (r16f, rg16f, rg8). Until 0.59.17 they were tried there nevertheless: the programs did not
+# compile, and with Mesa the application crashed inside the driver's compiler. They are not available now: TAA and FSR 1 run instead
+timeout 200
+random_seed 7
+wait 30
+focus Game
+cvar r.Upscaler 0
+cvar r.AntiAliasing 26
+wait 30
+screenshot {work}/fsraa.png
+game_region 0.05 0.05 0.95 0.95 lum mean >20
+cvar r.AntiAliasing 3
+cvar r.Upscaler 10
+wait 30
+screenshot {work}/fsr2.png
+game_region 0.05 0.05 0.95 0.95 lum mean >20
+log_expect "FSR 2: " absent
+quit

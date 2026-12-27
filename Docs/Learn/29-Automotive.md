@@ -30,6 +30,7 @@ What changes on OpenGL ES:
 - `glDrawBuffers` lists are remapped to the ES rule (entry *i* is attachment *i* or `GL_NONE`).
 - Occlusion queries count visible parts of a 4×4 grid (`GL_ANY_SAMPLES_PASSED`) instead of samples.
 - No wireframe (`glPolygonMode`), no timer queries unless `GL_EXT_disjoint_timer_query` exists.
+- FSR 2 and FSR AA are greyed out: they write images in formats OpenGL ES does not have. They run with Vulkan on the same device.
 
 What changes on OpenGL 4.1 / 3.3 core and OpenGL ES 3.0 (WebGL 2 level), also when the driver itself is newer:
 
