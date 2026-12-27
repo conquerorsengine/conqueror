@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="102" height="20" role="img" aria-label="release: v0.59.16">
-  <title>release: v0.59.16</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="20" role="img" aria-label="release: v0.59.17">
+  <title>release: v0.59.17</title>
   <clipPath id="r"><rect width="102" height="20" rx="3" fill="#fff"/></clipPath>
   <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
   <g clip-path="url(#r)">
@@ -11,11 +11,11 @@
   <g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
     <g fill="#010101" fill-opacity=".3">
       <text x="25.5" y="15" textLength="39" lengthAdjust="spacingAndGlyphs">release</text>
-      <text x="76.5" y="15" textLength="39" lengthAdjust="spacingAndGlyphs">v0.59.16</text>
+      <text x="76.5" y="15" textLength="39" lengthAdjust="spacingAndGlyphs">v0.59.17</text>
     </g>
     <g fill="#fff">
       <text x="25.5" y="14" textLength="39" lengthAdjust="spacingAndGlyphs">release</text>
-      <text x="76.5" y="14" textLength="39" lengthAdjust="spacingAndGlyphs">v0.59.16</text>
+      <text x="76.5" y="14" textLength="39" lengthAdjust="spacingAndGlyphs">v0.59.17</text>
     </g>
   </g>
 </svg>
