@@ -7,7 +7,10 @@
   </picture>
 </p>
 
-A 2D/3D game engine and editor written in C++23. You can make games with the scripting language of your choice.
+A 2D/3D game engine and editor written in C++23.<br>
+You can make games with the scripting language of your choice.
+
+<br>
 
 <p align="center">
   <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror"></a>
