@@ -2677,27 +2677,27 @@ namespace Conqueror
         if (!Valid(bloom))
             return;
 
-        // The chain (at most seven halvings) starts at half the OUTPUT size when the scene is drawn smaller than the output (an upscaler), as without
-        // one. It started at half the render size: every level covered 1.5 times as many output pixels at 67 %, the glow became wider and weaker, and a
-        // thin lit strip lost light (Liste 1 item 11: the Parkour menu's strip with TAA + NIS had 0.86 of SSAA's light, now 0.88). Drawn at the
-        // output size or larger (SSAA) nothing changes
-        const uint32_t sourceW = std::max(m_OutputWidth, m_Width), sourceH = std::max(m_OutputHeight, m_Height);
-        uint32_t bw = std::max(sourceW / 2, 1u), bh = std::max(sourceH / 2, 1u);
+        // The chain's first level has the OUTPUT's pixels (or the scene's, when it is drawn smaller), as SSAA's has, which starts at half its own size, twice the output's;
+        // the others halve the output's size. It started at half the output's size without supersampling: every level covered twice as many output pixels as with SSAA, the
+        // glow was wider and weaker, and a thin lit strip lost light (Liste 1 item 11)
+        const uint32_t outW = std::max(m_OutputWidth, 1u), outH = std::max(m_OutputHeight, 1u);
+        const bool super = m_Width >= outW * 2;
+        const uint32_t fullW = super ? m_Width / 2 : outW, fullH = super ? m_Height / 2 : outH;
+        const uint32_t bw = super ? fullW : std::min(m_Width, outW), bh = super ? fullH : std::min(m_Height, outH);
         if (m_BloomMips.empty() || m_BloomMips[0].Width != bw || m_BloomMips[0].Height != bh)
         {
             for (auto& rt : m_BloomMips) DestroyTarget(rt);
             for (auto& rt : m_BloomUp) DestroyTarget(rt);
             m_BloomMips.clear();
             m_BloomUp.clear();
-            for (int i = 0; i < 7 && bw >= 4 && bh >= 4; ++i)
+            for (int i = 0; i < 7 && (fullW >> i) >= 4 && (fullH >> i) >= 4; ++i)
             {
+                const uint32_t w = i == 0 ? bw : fullW >> i, h = i == 0 ? bh : fullH >> i;
                 RenderTarget down, up;
-                CreateTarget(down, bw, bh, GL_R11F_G11F_B10F);
+                CreateTarget(down, w, h, GL_R11F_G11F_B10F);
                 m_BloomMips.push_back(down);
-                CreateTarget(up, bw, bh, GL_R11F_G11F_B10F);
+                CreateTarget(up, w, h, GL_R11F_G11F_B10F);
                 m_BloomUp.push_back(up);
-                bw /= 2;
-                bh /= 2;
             }
         }
         if (m_BloomMips.empty())
@@ -2710,10 +2710,10 @@ namespace Conqueror
         // Prefilter: scene -> mip0
         float knee = std::max(settings.BloomThreshold * settings.BloomKnee, 1e-4f);
         bloom->SetFloat4("u_Threshold", glm::vec4(settings.BloomThreshold, settings.BloomThreshold - knee, 2.0f * knee, 0.25f / knee));
-        bloom->SetInt("u_Mode", 0);
+        bloom->SetInt("u_Mode", m_BloomMips[0].Width == m_Width && m_BloomMips[0].Height == m_Height ? 3 : 0);   // (3: its pixels are the scene's)
         glBindFramebuffer(GL_FRAMEBUFFER, m_BloomMips[0].Framebuffer);
         glViewport(0, 0, m_BloomMips[0].Width, m_BloomMips[0].Height);
-        bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / sourceW, 1.0f / sourceH));
+        bloom->SetFloat2("u_TexelSize", glm::vec2(0.5f / fullW, 0.5f / fullH));
         BindTexture(0, m_Source ? m_Source : GetSceneColorTexture());
         PostProcess::DrawFullscreenQuad();
 
@@ -2725,7 +2725,8 @@ namespace Conqueror
             const auto& dst = m_BloomMips[i];
             glBindFramebuffer(GL_FRAMEBUFFER, dst.Framebuffer);
             glViewport(0, 0, dst.Width, dst.Height);
-            bloom->SetFloat2("u_TexelSize", glm::vec2(1.0f / src.Width, 1.0f / src.Height));
+            // (in the first level's case the pixels of the output, also when it has the scene's)
+            bloom->SetFloat2("u_TexelSize", i == 1 ? glm::vec2(1.0f / fullW, 1.0f / fullH) : glm::vec2(1.0f / src.Width, 1.0f / src.Height));
             BindTexture(0, src.Texture);
             PostProcess::DrawFullscreenQuad();
         }
