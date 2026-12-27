@@ -8,6 +8,8 @@
 
 namespace Conqueror
 {
+    class GraphicsContext;
+
     struct WindowProps
     {
         std::string Title;
@@ -52,6 +54,7 @@ namespace Conqueror
         virtual void Hide() {}
 
         virtual void* GetNativeWindow() const = 0;
+        virtual GraphicsContext* GetGraphicsContext() const { return nullptr; }
 
         static Window* Create(const WindowProps& props = WindowProps());
     };

@@ -53,18 +53,25 @@ namespace Conqueror::WgpuGL
             uint64_t Submit = 0;                         // the last submission that used it
         };
 
+        struct WindowSurface
+        {
+            GLFWwindow* Window = nullptr;
+            WGPUSurface Surface = nullptr;
+            uint32_t Width = 0, Height = 0;
+            bool Configured = false;
+        };
+
         struct Core
         {
             WGPUInstance Instance = nullptr;
             WGPUAdapter Adapter = nullptr;
             WGPUDevice Device = nullptr;
             WGPUQueue Queue = nullptr;
-            WGPUSurface Surface = nullptr;
+            WindowSurface Main;
+            std::vector<WindowSurface> Windows;          // the further windows (AcquireWindow)
+            bool SurfaceReadable = false;                // the pictures of a surface can be copied from (the test's measurement)
             WGPUTextureFormat SurfaceFormat = WGPUTextureFormat_BGRA8Unorm;
             WGPUPresentMode PresentMode = WGPUPresentMode_Fifo;
-            uint32_t SurfaceWidth = 0, SurfaceHeight = 0;
-            bool SurfaceConfigured = false;
-            GLFWwindow* Window = nullptr;
             WGPUCommandEncoder Encoder = nullptr;
             WGPURenderPassEncoder Pass = nullptr;
             uint64_t Submit = 1;                         // recorded submission
@@ -158,22 +165,35 @@ namespace Conqueror::WgpuGL
         }
 #endif
 
-        void ConfigureSurface(uint32_t w, uint32_t h)
+        void ConfigureSurface(WindowSurface& s, uint32_t w, uint32_t h)
         {
-            if (!s_Core.Surface || w == 0 || h == 0)
+            if (!s.Surface || w == 0 || h == 0)
                 return;
+            const bool further = &s != &s_Core.Main;
             WGPUSurfaceConfiguration cfg{};
             cfg.device = s_Core.Device;
             cfg.format = s_Core.SurfaceFormat;
             cfg.usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopyDst;
+            if (further && s_Core.SurfaceReadable)
+                cfg.usage |= WGPUTextureUsage_CopySrc;
             cfg.width = w;
             cfg.height = h;
             cfg.alphaMode = WGPUCompositeAlphaMode_Auto;
-            cfg.presentMode = s_Core.VSync ? WGPUPresentMode_Fifo : s_Core.PresentMode;
-            W().SurfaceConfigure(s_Core.Surface, &cfg);
-            s_Core.SurfaceWidth = w;
-            s_Core.SurfaceHeight = h;
-            s_Core.SurfaceConfigured = true;
+            cfg.presentMode = s_Core.VSync && !further ? WGPUPresentMode_Fifo : s_Core.PresentMode;   // a further window does not hold the frames up
+            W().SurfaceConfigure(s.Surface, &cfg);
+            s.Width = w;
+            s.Height = h;
+            s.Configured = true;
+        }
+
+        void DestroySurface(WindowSurface& s)
+        {
+            if (!s.Surface)
+                return;
+            if (s.Configured)
+                W().SurfaceUnconfigure(s.Surface);
+            W().SurfaceRelease(s.Surface);
+            s = WindowSurface{};
         }
 
         void OnWorkDone(WGPUQueueWorkDoneStatus, WGPUStringView, void* userdata1, void*)
@@ -188,7 +208,7 @@ namespace Conqueror::WgpuGL
         if (!WGPU::Load(error))
             return false;
         s_Core = Core{};
-        s_Core.Window = window;
+        s_Core.Main.Window = window;
 #if defined(__EMSCRIPTEN__)
         // The page's loader requests the device beforehand (the request is asynchronous in the browser):
         // Module.preinitializedWebGPUDevice
@@ -205,11 +225,11 @@ namespace Conqueror::WgpuGL
         canvas.selector = Str("#canvas");
         WGPUSurfaceDescriptor sd{};
         sd.nextInChain = &canvas.chain;
-        s_Core.Surface = W().InstanceCreateSurface(s_Core.Instance, &sd);
+        s_Core.Main.Surface = W().InstanceCreateSurface(s_Core.Instance, &sd);
         s_Core.SurfaceFormat = WGPUTextureFormat_BGRA8Unorm;
         {
             WGPUSurfaceCapabilities caps{};
-            if (s_Core.Surface && W().SurfaceGetCapabilities(s_Core.Surface, nullptr, &caps) == WGPUStatus_Success && caps.formatCount > 0)
+            if (s_Core.Main.Surface && W().SurfaceGetCapabilities(s_Core.Main.Surface, nullptr, &caps) == WGPUStatus_Success && caps.formatCount > 0)
                 s_Core.SurfaceFormat = caps.formats[0];
             W().SurfaceCapabilitiesFreeMembers(caps);
         }
@@ -221,15 +241,15 @@ namespace Conqueror::WgpuGL
             error = "wgpuCreateInstance failed";
             return false;
         }
-        s_Core.Surface = CreateSurface(window);
-        if (!s_Core.Surface)
+        s_Core.Main.Surface = CreateSurface(window);
+        if (!s_Core.Main.Surface)
         {
             error = "cannot create a WebGPU surface for this window";
             return false;
         }
         struct AdapterResult { bool Done = false; WGPUAdapter Adapter = nullptr; std::string Message; } ar;
         WGPURequestAdapterOptions ao{};
-        ao.compatibleSurface = s_Core.Surface;
+        ao.compatibleSurface = s_Core.Main.Surface;
         ao.powerPreference = WGPUPowerPreference_HighPerformance;
         WGPURequestAdapterCallbackInfo acb{};
         acb.mode = WGPUCallbackMode_AllowProcessEvents;
@@ -295,7 +315,7 @@ namespace Conqueror::WgpuGL
         s_Core.Device = dr.Device;
         {
             WGPUSurfaceCapabilities caps{};
-            if (W().SurfaceGetCapabilities(s_Core.Surface, s_Core.Adapter, &caps) == WGPUStatus_Success)
+            if (W().SurfaceGetCapabilities(s_Core.Main.Surface, s_Core.Adapter, &caps) == WGPUStatus_Success)
             {
                 // The back buffer in its own format; a non-sRGB 8-bit one is preferred on the surface (the engine does the
                 // tone mapping itself)
@@ -308,6 +328,7 @@ namespace Conqueror::WgpuGL
                 for (size_t i = 0; i < caps.presentModeCount; ++i)
                     if (caps.presentModes[i] == WGPUPresentMode_Immediate || caps.presentModes[i] == WGPUPresentMode_Mailbox)
                         s_Core.PresentMode = caps.presentModes[i];
+                s_Core.SurfaceReadable = (caps.usages & WGPUTextureUsage_CopySrc) != 0;
             }
             W().SurfaceCapabilitiesFreeMembers(caps);
         }
@@ -320,7 +341,7 @@ namespace Conqueror::WgpuGL
                 s_Core.Features.push_back(f);
         int fbw = 0, fbh = 0;
         glfwGetFramebufferSize(window, &fbw, &fbh);
-        ConfigureSurface((uint32_t)std::max(1, fbw), (uint32_t)std::max(1, fbh));
+        ConfigureSurface(s_Core.Main, (uint32_t)std::max(1, fbw), (uint32_t)std::max(1, fbh));
         return true;
     }
 
@@ -341,12 +362,9 @@ namespace Conqueror::WgpuGL
                 W().BufferRelease(r.Buffer);
             }
         s_Core.Ring.clear();
-        if (s_Core.Surface)
-        {
-            if (s_Core.SurfaceConfigured)
-                W().SurfaceUnconfigure(s_Core.Surface);
-            W().SurfaceRelease(s_Core.Surface);
-        }
+        for (WindowSurface& w : s_Core.Windows)
+            DestroySurface(w);
+        DestroySurface(s_Core.Main);
         if (s_Core.Queue) W().QueueRelease(s_Core.Queue);
         W().DeviceRelease(s_Core.Device);
         if (s_Core.Adapter) W().AdapterRelease(s_Core.Adapter);
@@ -359,8 +377,8 @@ namespace Conqueror::WgpuGL
         if (s_Core.VSync == enabled)
             return;
         s_Core.VSync = enabled;
-        if (s_Core.SurfaceConfigured)
-            ConfigureSurface(s_Core.SurfaceWidth, s_Core.SurfaceHeight);
+        if (s_Core.Main.Configured)
+            ConfigureSurface(s_Core.Main, s_Core.Main.Width, s_Core.Main.Height);
     }
 
     const std::string& DeviceName() { return s_Core.Name; }
@@ -526,35 +544,88 @@ namespace Conqueror::WgpuGL
 #endif
     }
 
-    bool AcquireSurface(WGPUTexture& texture, uint32_t& width, uint32_t& height)
+    namespace
     {
-        int fbw = 0, fbh = 0;
-        glfwGetFramebufferSize(s_Core.Window, &fbw, &fbh);
-        if (fbw <= 0 || fbh <= 0)
-            return false;
-        if (!s_Core.SurfaceConfigured || (uint32_t)fbw != s_Core.SurfaceWidth || (uint32_t)fbh != s_Core.SurfaceHeight)
-            ConfigureSurface((uint32_t)fbw, (uint32_t)fbh);
-        WGPUSurfaceTexture st{};
-        W().SurfaceGetCurrentTexture(s_Core.Surface, &st);
-        if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
-            st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)
+        bool Acquire(WindowSurface& s, WGPUTexture& texture, uint32_t& width, uint32_t& height)
         {
-            if (st.texture)
-                W().TextureRelease(st.texture);
-            ConfigureSurface((uint32_t)fbw, (uint32_t)fbh);
-            return false;
+            int fbw = 0, fbh = 0;
+            glfwGetFramebufferSize(s.Window, &fbw, &fbh);
+            if (!s.Surface || fbw <= 0 || fbh <= 0)
+                return false;
+            if (!s.Configured || (uint32_t)fbw != s.Width || (uint32_t)fbh != s.Height)
+                ConfigureSurface(s, (uint32_t)fbw, (uint32_t)fbh);
+            WGPUSurfaceTexture st{};
+            W().SurfaceGetCurrentTexture(s.Surface, &st);
+            if (st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessOptimal &&
+                st.status != WGPUSurfaceGetCurrentTextureStatus_SuccessSuboptimal)
+            {
+                if (st.texture)
+                    W().TextureRelease(st.texture);
+                ConfigureSurface(s, (uint32_t)fbw, (uint32_t)fbh);
+                return false;
+            }
+            texture = st.texture;
+            width = s.Width;
+            height = s.Height;
+            return true;
         }
-        texture = st.texture;
-        width = s_Core.SurfaceWidth;
-        height = s_Core.SurfaceHeight;
-        return true;
+
+#if !defined(__EMSCRIPTEN__)
+        WindowSurface* FindWindow(GLFWwindow* window)
+        {
+            for (WindowSurface& w : s_Core.Windows)
+                if (w.Window == window)
+                    return &w;
+            return nullptr;
+        }
+#endif
     }
+
+    bool WindowReadable() { return s_Core.SurfaceReadable; }
+    bool AcquireSurface(WGPUTexture& texture, uint32_t& width, uint32_t& height) { return Acquire(s_Core.Main, texture, width, height); }
+
+#if defined(__EMSCRIPTEN__)   // the page is the only window
+    bool AcquireWindow(GLFWwindow*, WGPUTexture&, uint32_t&, uint32_t&) { return false; }
+    void PresentWindow(GLFWwindow*) {}
+    void ReleaseSurface(GLFWwindow*) {}
+#else
+    bool AcquireWindow(GLFWwindow* window, WGPUTexture& texture, uint32_t& width, uint32_t& height)
+    {
+        WindowSurface* s = FindWindow(window);
+        if (!s)
+        {
+            s = &s_Core.Windows.emplace_back();
+            s->Window = window;
+            s->Surface = CreateSurface(window);
+            if (!s->Surface)
+                CQ_CORE_ERROR("[WebGPU] No surface for the window");   // (kept without one: said once)
+        }
+        return Acquire(*s, texture, width, height);
+    }
+
+    void PresentWindow(GLFWwindow* window)
+    {
+        Submit();
+        if (WindowSurface* s = FindWindow(window); s && s->Surface)
+            W().SurfacePresent(s->Surface);
+    }
+
+    void ReleaseSurface(GLFWwindow* window)
+    {
+        WindowSurface* s = FindWindow(window);
+        if (!s)
+            return;
+        WaitIdle();
+        DestroySurface(*s);
+        s_Core.Windows.erase(s_Core.Windows.begin() + (s - s_Core.Windows.data()));
+    }
+#endif
 
     bool SurfaceSize(uint32_t& width, uint32_t& height)
     {
         int fbw = 0, fbh = 0;
-        if (s_Core.Window)
-            glfwGetFramebufferSize(s_Core.Window, &fbw, &fbh);
+        if (s_Core.Main.Window)
+            glfwGetFramebufferSize(s_Core.Main.Window, &fbw, &fbh);
         width = (uint32_t)std::max(0, fbw);
         height = (uint32_t)std::max(0, fbh);
         return width > 0 && height > 0;
@@ -564,7 +635,7 @@ namespace Conqueror::WgpuGL
     {
         Submit();
 #if !defined(__EMSCRIPTEN__)
-        W().SurfacePresent(s_Core.Surface);   // Web: the browser presents by itself at the end of the frame
+        W().SurfacePresent(s_Core.Main.Surface);   // Web: the browser presents by itself at the end of the frame
         W().InstanceProcessEvents(s_Core.Instance);
 #endif
         ++s_Core.Frame;

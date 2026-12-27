@@ -1517,6 +1517,51 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         }
     }
 
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        auto& c = Ctx();
+        auto& core = Core::Get();
+        Texture* t = texture ? GetTexture(texture) : nullptr;
+        if (t && (!t->Image || t->Samples > 1 || t->Depth))
+            t = nullptr;
+        HelperTargets ht;
+        ht.Color[0] = MTLPixelFormatBGRA8Unorm;
+        ht.ColorCount = 1;
+        id<MTLRenderPipelineState> pso = EnsureHelpers() ? HelperPipeline(HelperPS::Present, ht) : nil;
+        if (!pso)
+            return false;
+        EndRendering();
+        id<CAMetalDrawable> drawable = core.BeginWindow(window);
+        if (!drawable)
+            return false;
+        MTLRenderPassDescriptor* pass = [MTLRenderPassDescriptor renderPassDescriptor];
+        pass.colorAttachments[0].texture = drawable.texture;
+        pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
+        pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        id<MTLRenderCommandEncoder> enc = core.BeginRender(pass);
+        if (t)
+        {
+            MTLViewport vp{ 0.0, 0.0, (double)drawable.texture.width, (double)drawable.texture.height, 0.0, 1.0 };
+            [enc setViewport:vp];
+            // GL orientation (row 0 = bottom) -> screen (row 0 = top): UV flipped vertically
+            HelperParams params{};
+            params.UV[1] = params.UV[2] = 1.0f;
+            HelperTriangle(enc, pso, params, SampleView(*t), true);
+        }
+        core.EndEncoding();
+        core.EndWindow(window, probe);
+        c.Rendering = false;
+        return true;
+    }
+
+    void ReleaseWindow(GLFWwindow* window)
+    {
+        EndRendering();
+        Core::Get().ReleaseWindow(window);
+        Ctx().Rendering = false;
+    }
+
     void SwapBuffers()
     {
         auto& c = Ctx();

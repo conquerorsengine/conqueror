@@ -3,6 +3,7 @@
 #include "D3D11Core.h"
 #include "DxShaderPrewarm.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/GraphicsContext.h"
 #include "../Common/DxShared.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
@@ -46,6 +47,14 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             return out;
         }
 
+        void FramebufferSize(GLFWwindow* window, uint32_t& width, uint32_t& height)
+        {
+            int w = 0, h = 0;
+            glfwGetFramebufferSize(window, &w, &h);
+            width = (uint32_t)std::max(w, 1);
+            height = (uint32_t)std::max(h, 1);
+        }
+
         template <typename T>
         void Release(T*& p)
         {
@@ -71,8 +80,9 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
     bool Core::Init(GLFWwindow* window, std::string& error)
     {
         m_Window = window;
-        m_Hwnd = glfwGetWin32Window(window);
-        if (!m_Hwnd)
+        m_Main.Window = window;
+        m_Main.Hwnd = glfwGetWin32Window(window);
+        if (!m_Main.Hwnd)
         {
             error = "No Win32 window handle";
             return false;
@@ -118,7 +128,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             error = "DXGI 1.2 factory unavailable";
             return false;
         }
-        if (!CreateSwapchain(error) || !CreatePresentResources(error))
+        if (!CreateSwapchain(m_Main, error) || !CreatePresentResources(error))
             return false;
 
         D3D11_QUERY_DESC qd{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
@@ -132,44 +142,43 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         return true;
     }
 
-    bool Core::CreateSwapchain(std::string& error)
+    bool Core::CreateSwapchain(WindowTarget& t, std::string& error)
     {
         DXGI_SWAP_CHAIN_DESC1 sd{};
-        sd.Width = FramebufferWidth();
-        sd.Height = FramebufferHeight();
+        FramebufferSize(t.Window, sd.Width, sd.Height);
         sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // the engine's output is already sRGB-encoded
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-        sd.BufferCount = 2;
-        sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        sd.BufferCount = m_FlipModel ? 2 : 1;
+        sd.SwapEffect = m_FlipModel ? DXGI_SWAP_EFFECT_FLIP_DISCARD : DXGI_SWAP_EFFECT_DISCARD;
         sd.Scaling = DXGI_SCALING_STRETCH;
-        HRESULT hr = m_Factory->CreateSwapChainForHwnd(m_Device, m_Hwnd, &sd, nullptr, nullptr, &m_Swapchain);
-        if (FAILED(hr))
+        HRESULT hr = m_Factory->CreateSwapChainForHwnd(m_Device, t.Hwnd, &sd, nullptr, nullptr, &t.Swapchain);
+        if (FAILED(hr) && m_FlipModel && &t == &m_Main)
         {
             // Windows 7/8 or an environment without the flip model
             m_FlipModel = false;
             sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
             sd.BufferCount = 1;
-            hr = m_Factory->CreateSwapChainForHwnd(m_Device, m_Hwnd, &sd, nullptr, nullptr, &m_Swapchain);
+            hr = m_Factory->CreateSwapChainForHwnd(m_Device, t.Hwnd, &sd, nullptr, nullptr, &t.Swapchain);
         }
-        if (FAILED(hr) || !m_Swapchain)
+        if (FAILED(hr) || !t.Swapchain)
         {
             error = "CreateSwapChainForHwnd failed";
             return false;
         }
-        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
-        m_SwapWidth = sd.Width;
-        m_SwapHeight = sd.Height;
-        return CreateBackbufferView();
+        m_Factory->MakeWindowAssociation(t.Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
+        t.Width = sd.Width;
+        t.Height = sd.Height;
+        return CreateBackbufferView(t);
     }
 
-    bool Core::CreateBackbufferView()
+    bool Core::CreateBackbufferView(WindowTarget& t)
     {
-        Release(m_BackbufferRTV);
+        Release(t.View);
         ID3D11Texture2D* back = nullptr;
-        if (FAILED(m_Swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) || !back)
+        if (FAILED(t.Swapchain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&back)) || !back)
             return false;
-        const HRESULT hr = m_Device->CreateRenderTargetView(back, nullptr, &m_BackbufferRTV);
+        const HRESULT hr = m_Device->CreateRenderTargetView(back, nullptr, &t.View);
         back->Release();
         return SUCCEEDED(hr);
     }
@@ -208,16 +217,16 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
 
     uint32_t Core::FramebufferWidth() const
     {
-        int w = 0, h = 0;
-        glfwGetFramebufferSize(m_Window, &w, &h);
-        return (uint32_t)std::max(w, 1);
+        uint32_t w = 0, h = 0;
+        FramebufferSize(m_Window, w, h);
+        return w;
     }
 
     uint32_t Core::FramebufferHeight() const
     {
-        int w = 0, h = 0;
-        glfwGetFramebufferSize(m_Window, &w, &h);
-        return (uint32_t)std::max(h, 1);
+        uint32_t w = 0, h = 0;
+        FramebufferSize(m_Window, w, h);
+        return h;
     }
 
     void Core::BeginTiming()
@@ -265,50 +274,128 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         return true;
     }
 
+    void Core::DrawTo(WindowTarget& t, ID3D11ShaderResourceView* source)
+    {
+        uint32_t fw = 0, fh = 0;
+        FramebufferSize(t.Window, fw, fh);
+        if (fw != t.Width || fh != t.Height)
+        {
+            m_Context->OMSetRenderTargets(0, nullptr, nullptr);
+            Release(t.View);
+            m_Context->Flush();
+            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, 0)))
+            {
+                t.Width = fw;
+                t.Height = fh;
+            }
+            CreateBackbufferView(t);
+        }
+        if (!t.View || !source)
+            return;
+        m_Context->OMSetRenderTargets(1, &t.View, nullptr);
+        D3D11_VIEWPORT vp{ 0.0f, 0.0f, (float)t.Width, (float)t.Height, 0.0f, 1.0f };
+        m_Context->RSSetViewports(1, &vp);
+        m_Context->RSSetState(m_BlitRaster);
+        m_Context->OMSetDepthStencilState(m_BlitDepth, 0);
+        m_Context->OMSetBlendState(m_BlitBlend, nullptr, 0xFFFFFFFF);
+        m_Context->IASetInputLayout(nullptr);
+        m_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        m_Context->VSSetShader(m_BlitVS, nullptr, 0);
+        m_Context->PSSetShader(m_BlitPS, nullptr, 0);
+        m_Context->PSSetShaderResources(0, 1, &source);
+        m_Context->PSSetSamplers(0, 1, &m_BlitSampler);
+        m_Context->Draw(3, 0);
+        ID3D11ShaderResourceView* none = nullptr;
+        m_Context->PSSetShaderResources(0, 1, &none);
+    }
+
     void Core::Present(ID3D11ShaderResourceView* source, uint32_t width, uint32_t height)
     {
         (void)width;
         (void)height;
-        if (!m_Swapchain)
+        if (!m_Main.Swapchain)
             return;
         EndTiming();
-        const uint32_t fw = FramebufferWidth(), fh = FramebufferHeight();
-        if (fw != m_SwapWidth || fh != m_SwapHeight)
-        {
-            m_Context->OMSetRenderTargets(0, nullptr, nullptr);
-            Release(m_BackbufferRTV);
-            m_Context->Flush();
-            if (SUCCEEDED(m_Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, 0)))
-            {
-                m_SwapWidth = fw;
-                m_SwapHeight = fh;
-            }
-            CreateBackbufferView();
-        }
-        if (m_BackbufferRTV && source)
-        {
-            m_Context->OMSetRenderTargets(1, &m_BackbufferRTV, nullptr);
-            D3D11_VIEWPORT vp{ 0.0f, 0.0f, (float)m_SwapWidth, (float)m_SwapHeight, 0.0f, 1.0f };
-            m_Context->RSSetViewports(1, &vp);
-            m_Context->RSSetState(m_BlitRaster);
-            m_Context->OMSetDepthStencilState(m_BlitDepth, 0);
-            m_Context->OMSetBlendState(m_BlitBlend, nullptr, 0xFFFFFFFF);
-            m_Context->IASetInputLayout(nullptr);
-            m_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            m_Context->VSSetShader(m_BlitVS, nullptr, 0);
-            m_Context->PSSetShader(m_BlitPS, nullptr, 0);
-            m_Context->PSSetShaderResources(0, 1, &source);
-            m_Context->PSSetSamplers(0, 1, &m_BlitSampler);
-            m_Context->Draw(3, 0);
-            ID3D11ShaderResourceView* none = nullptr;
-            m_Context->PSSetShaderResources(0, 1, &none);
-        }
-        const HRESULT hr = m_Swapchain->Present(m_VSync ? 1 : 0, 0);
+        DrawTo(m_Main, source);
+        const HRESULT hr = m_Main.Swapchain->Present(m_VSync ? 1 : 0, 0);
         if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
             CQ_CORE_ERROR("[D3D11] Device lost (0x{0:x})", (unsigned)m_Device->GetDeviceRemovedReason());
         ++m_FrameSerial;
         m_TimingIndex = (m_TimingIndex + 1) % kTimingFrames;
         BeginTiming();
+    }
+
+    bool Core::ShowInWindow(GLFWwindow* window, ID3D11ShaderResourceView* source, WindowProbe* probe)
+    {
+        auto it = std::find_if(m_Windows.begin(), m_Windows.end(), [window](const WindowTarget& w) { return w.Window == window; });
+        if (it == m_Windows.end())
+        {
+            WindowTarget t;
+            t.Window = window;
+            t.Hwnd = glfwGetWin32Window(window);
+            std::string error;
+            if (!t.Hwnd || !CreateSwapchain(t, error))
+            {
+                CQ_CORE_ERROR("[D3D11] No swap chain for the window: {0}", error);   // (kept without one: said once)
+                Destroy(t);
+            }
+            it = m_Windows.insert(m_Windows.end(), t);
+        }
+        WindowTarget& t = *it;
+        if (!t.Swapchain)
+            return false;
+        DrawTo(t, source);
+        if (!t.View)
+            return false;
+        if (!source)
+        {
+            const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            m_Context->ClearRenderTargetView(t.View, black);
+        }
+        if (probe)
+        {
+            ID3D11Resource* back = nullptr;
+            t.View->GetResource(&back);
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = t.Width;
+            desc.Height = t.Height;
+            desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+            desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* copy = nullptr;
+            D3D11_MAPPED_SUBRESOURCE mapped{};
+            if (SUCCEEDED(m_Device->CreateTexture2D(&desc, nullptr, &copy)))
+            {
+                m_Context->CopyResource(copy, back);
+                if (SUCCEEDED(m_Context->Map(copy, 0, D3D11_MAP_READ, 0, &mapped)))
+                {
+                    probe->Measure((const uint8_t*)mapped.pData, t.Width, t.Height, mapped.RowPitch, false, false);
+                    m_Context->Unmap(copy, 0);
+                }
+            }
+            Release(copy);
+            Release(back);
+        }
+        m_Context->OMSetRenderTargets(0, nullptr, nullptr);
+        return SUCCEEDED(t.Swapchain->Present(0, DXGI_PRESENT_DO_NOT_WAIT));
+    }
+
+    void Core::Destroy(WindowTarget& t)
+    {
+        Release(t.View);
+        Release(t.Swapchain);
+    }
+
+    void Core::ReleaseWindow(GLFWwindow* window)
+    {
+        auto it = std::find_if(m_Windows.begin(), m_Windows.end(), [window](const WindowTarget& w) { return w.Window == window; });
+        if (it == m_Windows.end())
+            return;
+        m_Context->OMSetRenderTargets(0, nullptr, nullptr);
+        Destroy(*it);
+        m_Context->Flush();   // a swap chain goes away only when the context has let go of it
+        m_Windows.erase(it);
     }
 
     void Core::Shutdown()
@@ -330,8 +417,10 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         Release(m_BlitRaster);
         Release(m_BlitDepth);
         Release(m_BlitBlend);
-        Release(m_BackbufferRTV);
-        Release(m_Swapchain);
+        for (WindowTarget& w : m_Windows)
+            Destroy(w);
+        m_Windows.clear();
+        Destroy(m_Main);
         Release(m_Factory);
         Release(m_Context1);
         Release(m_Context);

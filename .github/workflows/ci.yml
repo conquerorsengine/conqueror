@@ -248,6 +248,20 @@ jobs:
             grep -a -v "warning X" $BIN/Conqueror.log | grep -a -E "ERROR|error|CRITICAL|link error|Graphics" | tail -60
           fi
           exit $status
+      - name: Further game windows show their pictures and do not hold up the main one (Direct3D 11 and 12, software devices)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          set +e
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN"; status=0
+          for a in d3d11 d3d12; do
+            CQ_RENDERER=$a python Tools/Tests/regression.py game_window || status=1
+            grep -a "Graphics backend" "$BIN/Conqueror.log" | tail -1
+            grep -a -E "COMP Win|FAIL|DONE" "$HOME/.cache/cq-build/regression/_Reg_game_window.txt.result.txt"
+          done
+          exit $status
       - name: 2D images keep their filter, wrap mode and mipmaps; smoke and water read the scene depth (Direct3D 11 and 12, software devices)
         if: ${{ !cancelled() }}
         shell: bash
@@ -340,6 +354,13 @@ jobs:
           CQ_TEST_METAL=1 python3 Tools/Tests/regression.py metal_smoke && exit 0
           cat ~/.cache/cq-build/regression/_Reg_metal_smoke.txt.result.txt || true
           grep -E "Metal|ERROR|CRITICAL|Graphics" build/bin/Conqueror.log | tail -40 || true
+          exit 1
+      - name: Further game windows show their pictures and do not hold up the main one (Metal)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          CQ_TEST_METAL=1 python3 Tools/Tests/regression.py game_window game_window_two && exit 0
+          grep -E "COMP Win|FAIL|DONE" ~/.cache/cq-build/regression/_Reg_game_window*.result.txt || true
           exit 1
       - name: 2D images keep their filter, wrap mode and mipmaps; smoke and water read the scene depth (Metal)
         if: ${{ !cancelled() }}

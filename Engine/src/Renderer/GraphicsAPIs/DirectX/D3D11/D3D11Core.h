@@ -18,6 +18,11 @@
 
 struct GLFWwindow;
 
+namespace Conqueror
+{
+    struct WindowProbe;
+}
+
 namespace Conqueror::DX
 {
     // Direct3D 11 device + DXGI swap chain. The GL translation layer (DxGL) runs on top of it.
@@ -45,6 +50,9 @@ namespace Conqueror::DX
         // present
         void Present(ID3D11ShaderResourceView* source, uint32_t width, uint32_t height);
         void SetVSync(bool enabled) { m_VSync = enabled; }
+        // A further window of the program: source (nullptr: black) is shown in it at once. Its display is never waited for: false while it is not ready
+        bool ShowInWindow(GLFWwindow* window, ID3D11ShaderResourceView* source, WindowProbe* probe);
+        void ReleaseWindow(GLFWwindow* window);   // before the window is destroyed
         uint64_t FrameSerial() const { return m_FrameSerial; }
 
         // HLSL -> bytecode (d3dcompiler_47)
@@ -58,19 +66,29 @@ namespace Conqueror::DX
         void EndTiming();
 
     private:
-        bool CreateSwapchain(std::string& error);
-        bool CreateBackbufferView();
+        // A window's swap chain
+        struct WindowTarget
+        {
+            GLFWwindow* Window = nullptr;
+            HWND Hwnd = nullptr;
+            IDXGISwapChain1* Swapchain = nullptr;
+            ID3D11RenderTargetView* View = nullptr;   // of the back buffer
+            uint32_t Width = 0, Height = 0;
+        };
+        bool CreateSwapchain(WindowTarget& t, std::string& error);
+        bool CreateBackbufferView(WindowTarget& t);
+        // The back buffer fits the window (made again when not), source is copied into it flipped vertically
+        void DrawTo(WindowTarget& t, ID3D11ShaderResourceView* source);
+        void Destroy(WindowTarget& t);
         bool CreatePresentResources(std::string& error);
 
         GLFWwindow* m_Window = nullptr;
-        HWND m_Hwnd = nullptr;
         ID3D11Device* m_Device = nullptr;
         ID3D11DeviceContext* m_Context = nullptr;
         ID3D11DeviceContext1* m_Context1 = nullptr;
         IDXGIFactory2* m_Factory = nullptr;
-        IDXGISwapChain1* m_Swapchain = nullptr;
-        ID3D11RenderTargetView* m_BackbufferRTV = nullptr;
-        uint32_t m_SwapWidth = 0, m_SwapHeight = 0;
+        WindowTarget m_Main;
+        std::vector<WindowTarget> m_Windows;   // the further windows (ShowInWindow)
         bool m_FlipModel = true;
         bool m_VSync = true;
         D3D_FEATURE_LEVEL m_FeatureLevel = D3D_FEATURE_LEVEL_11_0;

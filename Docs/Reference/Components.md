@@ -3338,7 +3338,7 @@ Type `WaterBodyComponent`; script name `WaterBody`.
 
 ### Window
 
-Godot Window: a separate operating-system window while the game runs. The Camera renders into it (give it its own camera, not the main one); it can be moved and resized, and its close button emits close_requested and calls OnCloseRequested on this object's scripts. Scripts: GameWindowShow / Hide / SetTitle / SetSize / GetSize / GrabFocus / HasFocus. (Unity only has Display.Activate for a second monitor.)
+Godot Window: a separate operating-system window while the game runs. The Camera renders into it (give it its own camera, not the main one); it can be moved and resized, and its close button emits close_requested and calls OnCloseRequested on this object's scripts. Scripts: GameWindowShow / Hide / SetTitle / SetSize / GetSize / GrabFocus / HasFocus. Works with every graphics API of the desktop (OpenGL, Vulkan, Direct3D 11 / 12, Metal, WebGPU); phones and the web have a single window. (Unity only has Display.Activate for a second monitor.)
 
 Type `GameWindowComponent`; script name `GameWindow`.
 

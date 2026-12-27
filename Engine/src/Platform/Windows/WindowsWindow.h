@@ -30,6 +30,7 @@ namespace Conqueror
         bool SetIcon(const std::string& pngPath) override;
 
         void* GetNativeWindow() const override { return m_Window; }
+        GraphicsContext* GetGraphicsContext() const override { return m_Context; }
 
     private:
         virtual void Init(const WindowProps& props);

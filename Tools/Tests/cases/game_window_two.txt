@@ -1,0 +1,40 @@
+# template: basic3d
+# Two further windows at the same time, each with its own camera: both show pictures all the time and neither holds up the main loop. A back end that waits
+# for a window the display does not take pictures from (covered, minimised) would stop every frame for up to a second
+wait 40
+entity create CamA 0 3 8
+comp add CamA CameraComponent
+comp set CamA CameraComponent Primary false
+entity create CamB 6 3 6
+comp add CamB CameraComponent
+comp set CamB CameraComponent Primary false
+entity create WinA 0 0 0
+comp add WinA GameWindowComponent
+comp set WinA GameWindowComponent Title A
+comp set WinA GameWindowComponent Size 400 300
+comp set WinA GameWindowComponent Camera @CamA
+entity create WinB 0 0 0
+comp add WinB GameWindowComponent
+comp set WinB GameWindowComponent Title B
+comp set WinB GameWindowComponent Size 320 480
+comp set WinB GameWindowComponent Camera @CamB
+play
+wait 30
+wait_until 5000 comp expect WinA GameWindowComponent Frames >10
+wait_until 5000 comp expect WinB GameWindowComponent Frames >10
+frame_time mark
+sleep 2000
+frame_time expect_mean 60
+comp set WinA GameWindowComponent ProbeRequest true
+comp set WinB GameWindowComponent ProbeRequest true
+wait_until 2000 comp expect WinA GameWindowComponent ProbeMean >30
+wait_until 2000 comp expect WinB GameWindowComponent ProbeMean >30
+stop
+wait 5
+comp expect WinA GameWindowComponent Open false
+comp expect WinB GameWindowComponent Open false
+play
+wait_until 5000 comp expect WinA GameWindowComponent Frames >10
+wait_until 5000 comp expect WinB GameWindowComponent Frames >10
+stop
+quit

@@ -7,12 +7,20 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 struct GLFWwindow;
+
+namespace Conqueror
+{
+    struct WindowProbe;
+}
 
 namespace Conqueror::MTL
 {
@@ -84,6 +92,11 @@ namespace Conqueror::MTL
         // Present: the current drawable (nil if none) and the end of the frame
         id<CAMetalDrawable> Drawable();
         void Present();
+        // A further window of the program: its drawable to draw into, shown when the commands are done. Its display is never waited for: nil while the
+        // layer has no free picture
+        id<CAMetalDrawable> BeginWindow(GLFWwindow* window);
+        void EndWindow(GLFWwindow* window, WindowProbe* probe);
+        void ReleaseWindow(GLFWwindow* window);   // before the window is destroyed
 
         static uint64_t NowNs();
 
@@ -95,6 +108,23 @@ namespace Conqueror::MTL
             uint64_t Offset = 0;
             std::vector<std::pair<uint64_t, void (^)()>> Kept;   // Once: number and work; the data it reads is in the pieces above
         };
+        // The next picture of a further window's layer. nextDrawable waits up to a second while the display holds all of them: it is asked
+        // for on a thread of its own, the frame never waits for it. (Counting the pictures under way with addPresentedHandler does not work: with a second
+        // window macOS calls the handlers seconds late, the window showed 0 to 2 pictures a second)
+        struct NextPicture
+        {
+            std::mutex Lock;
+            id<CAMetalDrawable> Ready = nil;
+            bool Asked = false;
+        };
+        struct WindowTarget
+        {
+            GLFWwindow* Window = nullptr;
+            CAMetalLayer* Layer = nil;
+            id<CAMetalDrawable> Drawable = nil;
+            std::shared_ptr<NextPicture> Next;
+        };
+        static void AskPicture(const WindowTarget& t);
         bool NewChunk(Frame& f, uint64_t size);
         // Commit the current command buffer; done runs on Metal's thread when the GPU has finished it
         void Commit(void (^done)());
@@ -115,6 +145,7 @@ namespace Conqueror::MTL
         id<MTLBlitCommandEncoder> m_Blit = nil;
         id<MTLComputeCommandEncoder> m_Compute = nil;
         id<CAMetalDrawable> m_Drawable = nil;
+        std::vector<WindowTarget> m_Windows;             // the further windows (BeginWindow)
         dispatch_semaphore_t m_Inflight = nullptr;
         Frame m_Frames[kFrames];
         uint32_t m_FrameIndex = 0;

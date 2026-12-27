@@ -1516,6 +1516,26 @@ namespace Conqueror::VkGL
         c.BoundPipelineKey = 0;
         BeginFrameResources();
     }
+
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        auto& c = Ctx();
+        Texture* t = texture ? GetTexture(texture) : nullptr;
+        if (t && (!t->Image || t->Samples > 1 || t->Aspect != VK_IMAGE_ASPECT_COLOR_BIT))
+            t = nullptr;
+        EndRendering();
+        const bool shown = Core::Get().ShowInWindow(window, t ? t->Image : VK_NULL_HANDLE, t ? t->Width : 0, t ? t->Height : 0, probe);
+        // The recording may have been submitted in between (the window has a new size, the test's measurement): everything is bound again
+        c.BoundPipelineKey = 0;
+        c.LastSet = VK_NULL_HANDLE;
+        return shown;
+    }
+
+    void ReleaseWindow(GLFWwindow* window)
+    {
+        FlushAndWaitGL();
+        Core::Get().ReleaseWindow(window);
+    }
 }
 
 #endif

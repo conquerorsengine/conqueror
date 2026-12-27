@@ -13,11 +13,17 @@
 #include <dxgi1_5.h>
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 struct GLFWwindow;
+
+namespace Conqueror
+{
+    struct WindowProbe;
+}
 
 namespace Conqueror::DX12
 {
@@ -114,6 +120,11 @@ namespace Conqueror::DX12
         // Swap chain: the current back buffer (brought to the RENDER_TARGET state) and present
         ID3D12Resource* BeginBackbuffer(D3D12_CPU_DESCRIPTOR_HANDLE& rtv);
         void Present();
+        // A further window of the program: its back buffer to draw into (size in width / height), shown with the next submission. Its display is never
+        // waited for. nullptr: nothing can be drawn into it now
+        ID3D12Resource* BeginWindow(GLFWwindow* window, D3D12_CPU_DESCRIPTOR_HANDLE& rtv, uint32_t& width, uint32_t& height);
+        void EndWindow(GLFWwindow* window, WindowProbe* probe);
+        void ReleaseWindow(GLFWwindow* window);   // before the window is destroyed
 
         // Timestamps (GL_TIMESTAMP)
         uint32_t WriteTimestamp();
@@ -148,9 +159,25 @@ namespace Conqueror::DX12
             uint32_t DescriptorCursor = 0;
         };
 
-        bool CreateSwapchain(std::string& error);
-        void AcquireBackbuffers();
-        void ReleaseBackbuffers();
+        static constexpr uint32_t kBackbuffers = 3;
+        // A window's swap chain
+        struct WindowTarget
+        {
+            GLFWwindow* Window = nullptr;
+            HWND Hwnd = nullptr;
+            IDXGISwapChain3* Swapchain = nullptr;
+            ID3D12Resource* Backbuffers[kBackbuffers] = {};
+            CpuDescriptor Views[kBackbuffers];
+            uint32_t Width = 0, Height = 0;
+            uint32_t Current = 0;
+            bool Acquired = false;                    // the current back buffer is being drawn into
+        };
+        bool CreateSwapchain(WindowTarget& t, std::string& error);
+        void AcquireBackbuffers(WindowTarget& t);
+        void ReleaseBackbuffers(WindowTarget& t);
+        ID3D12Resource* BeginBackbuffer(WindowTarget& t, D3D12_CPU_DESCRIPTOR_HANDLE& rtv);
+        void Destroy(WindowTarget& t);
+        WindowTarget* FindWindow(GLFWwindow* window);
         void Submit();
         void WaitSerial(uint64_t serial);
         void BeginFrame(Frame& f);
@@ -158,7 +185,6 @@ namespace Conqueror::DX12
         bool NewChunk(Frame& f, uint64_t size);
 
         GLFWwindow* m_Window = nullptr;
-        HWND m_Hwnd = nullptr;
         HMODULE m_D3D12 = nullptr;
         ID3D12Device* m_Device = nullptr;
         ID3D12CommandQueue* m_Queue = nullptr;
@@ -180,13 +206,9 @@ namespace Conqueror::DX12
         std::unordered_map<uint64_t, D3D12_GPU_DESCRIPTOR_HANDLE> m_SamplerTables;
 
         IDXGIFactory4* m_Factory = nullptr;
-        IDXGISwapChain3* m_Swapchain = nullptr;
-        static constexpr uint32_t kBackbuffers = 3;
-        ID3D12Resource* m_Backbuffers[kBackbuffers] = {};
-        CpuDescriptor m_BackbufferRTV[kBackbuffers];
-        uint32_t m_SwapWidth = 0, m_SwapHeight = 0;
-        uint32_t m_CurrentBackbuffer = 0;
-        bool m_BackbufferAcquired = false;
+        WindowTarget m_Main;
+        std::vector<std::unique_ptr<WindowTarget>> m_Windows;   // the further windows (BeginWindow)
+        std::vector<WindowTarget*> m_Shown;                     // drawn in the commands being recorded
         bool m_VSync = true;
         bool m_Tearing = false;
 

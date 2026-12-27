@@ -158,6 +158,10 @@ with a release key (empty keystore = the debug key in `~/.android/debug.keystore
 - **GL ES profiles**: on Android, automotive and embedded targets the renderer uses OpenGL ES 3.x; shaders are
   cross-compiled automatically.
 - **Graphics API fallback**: Direct3D 12 falls back to Direct3D 11, Metal to Vulkan, anything else to OpenGL.
+- **More than one window**: the Window component opens a further window with its own camera while the game runs, on Windows,
+  Linux and macOS with every graphics API (OpenGL, Vulkan, Direct3D 11 / 12, Metal, WebGPU). It never holds up the main
+  window: when the display has not taken its last pictures yet, it skips one. Phones, tablets and the web have a single
+  window; there the component does nothing.
 
 ## Engine portability notes
 
@@ -229,5 +233,5 @@ MIME types and COOP / COEP headers (Build And Run starts it).
   SPIR-V -> WGSL with Tint). The page requests a WebGPU device when Graphics API is WebGPU and falls back to WebGL 2 without it.
   Not yet in the WebGPU backend: compute shaders and multisample textures (NIS, CMAA 2, FSR 2, SRAA and MSAA are not selectable) and
   occlusion queries (objects count as visible). On desktop the backend needs a WebGPU library (Dawn or wgpu-native) at run time.
-* 16 textures per shader stage (WebGPU default, WebGL 2, many mobile GPUs): shaders get `CQ_TEXTURE_BUDGET_16` (reflection probes use
+* 16 textures per shader stage (WebGPU, WebGL 2, many mobile GPUs): shaders get `CQ_TEXTURE_BUDGET_16` (reflection probes use
   the sky reflection; APV, dynamic GI and planar reflections are off) and the 2D batch renderer uses 14 texture slots.
