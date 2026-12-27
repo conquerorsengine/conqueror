@@ -99,6 +99,29 @@ class Browser:
             pass
 
 
+def make_game(game):
+    """The game folder a build makes: the project, the engine's resources and shaders (player_run.py uses it too)"""
+    shutil.copytree(CASES / "assets" / "web_player", game)
+    for name in RESOURCES:
+        if (ROOT / "Resources" / name).is_dir():
+            shutil.copytree(ROOT / "Resources" / name, game / "Resources" / name)
+    shutil.copytree(ROOT / "Engine" / "src" / "Shaders", game / "Engine" / "src" / "Shaders")
+    return game
+
+
+CHECKS = (("smoke", ["particles_soft_depth.py"]), ("water", ["water_scene_depth.py", "0.3", "0.75", "0.9", "1.0"]))
+
+
+def check_picture(picture):
+    """(everything is right, one line per check)"""
+    lines, passed = [], True
+    for name, command in CHECKS:
+        r = subprocess.run([sys.executable, str(CASES / "checks" / command[0]), str(picture), *command[1:]], capture_output=True, text=True)
+        lines.append(name + ": " + " / ".join((r.stdout + r.stderr).strip().splitlines()))
+        passed = passed and r.returncode == 0
+    return passed, lines
+
+
 def main():
     ap = argparse.ArgumentParser(description="Run the web player in a headless browser and measure its picture")
     ap.add_argument("--runtime", required=True, help="folder with conqueror.js + conqueror.wasm")
@@ -118,12 +141,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="cq-web-"))
     server = browser = None
     try:
-        game = work / "game"
-        shutil.copytree(CASES / "assets" / "web_player", game)
-        for name in RESOURCES:
-            if (ROOT / "Resources" / name).is_dir():
-                shutil.copytree(ROOT / "Resources" / name, game / "Resources" / name)
-        shutil.copytree(ROOT / "Engine" / "src" / "Shaders", game / "Engine" / "src" / "Shaders")
+        game = make_game(work / "game")
         subprocess.run([sys.executable, str(ROOT / "Tools" / "Web" / "package_web.py"), str(game), "--out", str(work / "site"), "--runtime", args.runtime,
                         "--no-threads", "--compression", "none", "--graphics-api", args.graphics_api], check=True)
         with socket.socket() as s:
@@ -147,7 +165,6 @@ def main():
         started = time.time()
         browser.call("Page.navigate", url=f"http://127.0.0.1:{port}/index.html")
 
-        checks = (("smoke", ["particles_soft_depth.py"]), ("water", ["water_scene_depth.py", "0.3", "0.75", "0.9", "1.0"]))
         picture, results, passed = out / "web_player.png", ["no picture"], False
         while time.time() - started < args.seconds and not passed:
             end = time.time() + 4
@@ -158,11 +175,7 @@ def main():
                                 "const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()")["result"].get("value")
             if rect and rect["width"] > 10:
                 picture.write_bytes(base64.b64decode(browser.call("Page.captureScreenshot", timeout=120, format="png", clip=rect)["data"]))
-                results, passed = [], True
-                for name, command in checks:
-                    r = subprocess.run([sys.executable, str(CASES / "checks" / command[0]), str(picture), *command[1:]], capture_output=True, text=True)
-                    results.append(name + ": " + " / ".join((r.stdout + r.stderr).strip().splitlines()))
-                    passed = passed and r.returncode == 0
+                passed, results = check_picture(picture)
             if broken:
                 passed = False
                 results.append("the player ended: " + str(broken[0])[:400])

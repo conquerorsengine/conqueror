@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# The Android player in an emulator, the way a user has it: the small game of player_run.py is packaged as an APK, installed, started, its picture checked,
+# sent to the background and brought back, turned, and closed; no crash, no "not responding", no shader error may be in the system's log.
+# usage: android_emulator.sh <folder with x86_64/libconqueror.so> <output folder> [API level, default 34]
+# Needs KVM (/dev/kvm), the Android SDK ($ANDROID_HOME) and a JDK. Ends the emulator it started
+set -euo pipefail
+LIBS=$1; OUT=$(mkdir -p "$2" && cd "$2" && pwd); API=${3:-34}; ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}; PKG=com.conqueror.citest; IMAGE="system-images;android-$API;google_apis;x86_64"
+WORK=$(mktemp -d); TOOLS=$(ls -d "$SDK"/cmdline-tools/*/bin | sort -V | tail -1); export ANDROID_AVD_HOME=$WORK/avd; mkdir -p "$ANDROID_AVD_HOME"
+ADB="timeout 60 $SDK/platform-tools/adb"
+finish() { $ADB emu kill > /dev/null 2>&1 || true; sleep 3; [ -n "${EMU:-}" ] && kill "$EMU" 2>/dev/null || true; rm -rf "$WORK"; }
+trap finish EXIT
+fail() { echo "FAIL: $1"; $ADB logcat -d > "$OUT/logcat.txt" 2>/dev/null || true; grep -E "FATAL|F DEBUG|AndroidRuntime|ANR in|Conqueror" "$OUT/logcat.txt" | tail -60 || true; exit 1; }
+
+echo "== the game as an APK"
+python3 - "$ROOT" "$WORK/game" <<'P'
+import sys; sys.path.insert(0, sys.argv[1] + "/Tools/Tests")
+import pathlib, web_player; web_player.make_game(pathlib.Path(sys.argv[2]))
+P
+python3 "$ROOT/Tools/Android/package_apk.py" "$WORK/game" --lib-dir "$LIBS" --abi x86_64 --package $PKG --label "Conqueror CI" --out "$OUT/game.apk" | tail -3
+
+echo "== emulator, Android API $API"
+yes | "$TOOLS/sdkmanager" --licenses > /dev/null 2>&1 || true
+"$TOOLS/sdkmanager" --install "$IMAGE" emulator platform-tools > "$OUT/sdkmanager.txt" 2>&1 || { tail -5 "$OUT/sdkmanager.txt"; exit 1; }
+echo no | "$TOOLS/avdmanager" create avd -n citest -k "$IMAGE" -d pixel_6 --force > /dev/null
+"$SDK/emulator/emulator" -avd citest -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > "$OUT/emulator.txt" 2>&1 & EMU=$!
+timeout 300 "$SDK/platform-tools/adb" wait-for-device
+for i in $(seq 180); do [ "$($ADB shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; kill -0 $EMU 2>/dev/null || { tail -20 "$OUT/emulator.txt"; exit 1; }; sleep 2; done
+[ "$($ADB shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || fail "the emulator did not start"
+$ADB shell settings put global window_animation_scale 0; $ADB shell input keyevent 82; $ADB logcat -G 16M
+
+echo "== install and start"
+timeout 300 "$SDK/platform-tools/adb" install -r "$OUT/game.apk"
+$ADB logcat -c; $ADB shell am start -W -n $PKG/android.app.NativeActivity | tail -4
+picture() {   # picture <name> <seconds>: until the smoke and the water are right
+    local end=$((SECONDS + $2)); while [ $SECONDS -lt $end ]; do
+        sleep 5; $ADB shell pidof $PKG > /dev/null || fail "the game ended ($1)"
+        $ADB exec-out screencap -p > "$OUT/$1.png" || continue
+        if python3 - "$ROOT" "$OUT/$1.png" > "$OUT/$1.txt" <<'P'
+import sys; sys.path.insert(0, sys.argv[1] + "/Tools/Tests")
+import web_player; ok, lines = web_player.check_picture(sys.argv[2]); print("\n".join(lines)); sys.exit(0 if ok else 1)
+P
+        then echo "$1: right"; cat "$OUT/$1.txt"; return; fi
+    done; cat "$OUT/$1.txt"; fail "the picture is wrong ($1)"
+}
+picture started 240
+echo "== touch, background and back, the screen turned the other way"
+$ADB shell input tap 600 500; $ADB shell input swipe 300 500 900 500 400
+$ADB shell input keyevent KEYCODE_HOME; sleep 4; $ADB shell pidof $PKG > /dev/null || fail "the game ended in the background"
+$ADB shell am start -n $PKG/android.app.NativeActivity > /dev/null; picture resumed 90
+$ADB shell settings put system accelerometer_rotation 0; $ADB shell settings put system user_rotation 3; picture turned 90
+echo "== closed with Back or by the system"
+$ADB shell am force-stop $PKG; sleep 2; $ADB logcat -d > "$OUT/logcat.txt"
+if grep -E "FATAL EXCEPTION|Fatal signal|ANR in $PKG|link error|compile error|\[CRITICAL\]" "$OUT/logcat.txt" | head -20 | grep .; then echo "FAIL: errors in the system's log"; exit 1; fi
+grep -oE "OpenGL ES [0-9.]+|Graphics backend: .*|Vulkan [0-9.]+" "$OUT/logcat.txt" | sort | uniq -c | head -5
+echo "PASS Android API $API"
