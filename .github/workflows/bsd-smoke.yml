@@ -60,6 +60,19 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v5
+      # NetBSD's own Mesa (21.3 with LLVM 13) aborts in its JIT on some runners: LLVM's model of their processor is incomplete for the AVX2 gather llvmpipe
+      # uses (UNREACHABLE in TargetSchedule.cpp at a VPGATHERDD). This Mesa has no switch against AVX2 (GALLIUM_OVERRIDE_CPU_CAPS is newer), so the virtual machine's
+      # processor has none
+      - name: Processor without AVX2 for the virtual machine
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          sudo tee /usr/local/bin/qemu-system-x86_64 > /dev/null <<'EOF'
+          #!/bin/bash
+          args=()
+          for a in "$@"; do [ "$a" = host ] && [ "$last" = -cpu ] && a=host,-avx2; args+=("$a"); last=$a; done
+          exec /usr/bin/qemu-system-x86_64 "${args[@]}"
+          EOF
+          sudo chmod +x /usr/local/bin/qemu-system-x86_64
       - uses: vmactions/netbsd-vm@v1
         with:
           mem: 12288
@@ -79,9 +92,7 @@ jobs:
             # GLFW opens libX11 / libXrandr ... with dlopen at run time: on NetBSD /usr/X11R7/lib is not in the loader's default search path (the sets were extracted by hand)
             export LD_LIBRARY_PATH=/usr/X11R7/lib:/usr/pkg/lib
             export DISPLAY=:99 CQ_REGRESSION_BIN=$PWD/build-ed/bin
-            # llvmpipe of this Mesa (21.3, LLVM 13) aborts in its JIT on some runner CPUs (UNREACHABLE in TargetSchedule.cpp, a VPGATHERDD of the AVX2 path).
-            # 128-bit vectors alone did not avoid it (the 0.59.14 run: the same abort with an xmm gather): no AVX either
-            export LP_NATIVE_VECTOR_WIDTH=128 GALLIUM_OVERRIDE_CPU_CAPS=sse4.1
+            echo "AVX2 lines the guest sees: $(cpuctl identify 0 2>/dev/null | grep -ci avx2)"
             echo "=== DEBUG: Xvfb, libraries, a direct start of the Launcher"
             ps ax | grep -i xvfb | grep -v grep | head -3; cat xvfb.log | tail -5
             ls -la build-ed/bin | head -12
