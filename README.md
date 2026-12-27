@@ -6,6 +6,7 @@ nine scripting languages plus visual scripting, and a built-in editor.
 <p align="center">
   <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror"></a>
   <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-blue"></a>
   <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://img.shields.io/github/contributors/conquerorsengine/conqueror"></a>
 </p>
 
@@ -18,6 +19,19 @@ nine scripting languages plus visual scripting, and a built-in editor.
 **Version:** 0.59.16
 
 **Developed & maintained by [TurcoLabs](https://github.com/TurcoLabs).**
+
+## 2D and 3D cross-platform game engine
+
+Conqueror's Engine is a cross-platform game engine for creating 2D and 3D games from one editor. It provides a
+comprehensive set of common tools, so you can focus on making your game without reinventing the wheel. Games can be
+exported to the desktop (Linux, Windows, macOS), mobile (Android, iOS) and the web; see the
+[platform status](#platform-status) for what is tested where.
+
+## Free, open source and community-driven
+
+Conqueror's Engine is free and open source under the [Mozilla Public License 2.0](LICENSE). Your own game code,
+scripts and assets are yours and can use any license, including closed source. The engine is developed and maintained by
+[TurcoLabs](https://github.com/TurcoLabs); questions, feedback and ideas are welcome on [Discord](https://conquerorsengine.com/discord).
 
 ## Documentation
 
