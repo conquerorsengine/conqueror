@@ -1,0 +1,23 @@
+name: Probe
+on: { push: { branches: ["ci/probe*"] } }
+jobs:
+  runners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Engine of the last release
+        run: |
+          mkdir eng && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsengine-0.59.17-linux-x86_64.tar.gz | tar -xz -C eng
+          find eng -maxdepth 3 | head -20; nproc; free -g | sed -n 2p; df -h . | tail -1
+      - name: Packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 xvfb xauth openbox > /dev/null && mutter --version
+      - name: mutter, a few cases
+        run: |
+          export CQ_REGRESSION_BIN=$(dirname "$(find "$PWD/eng" -name conquerorsengine -type f | head -1)")
+          export CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=400
+          python3 Tools/Tests/regression.py --report rep linux_smoke scene_save_load ui_pixel_perfect@opengl script_languages template:fps ar_plane_detection taa_pole_edge || true
+          cat rep/summary.md >> $GITHUB_STEP_SUMMARY; cat rep/summary.md; grep -a "Device\|Graphics backend" $CQ_REGRESSION_BIN/Conqueror.log | head
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe-runners, path: rep, retention-days: 5, if-no-files-found: ignore }
