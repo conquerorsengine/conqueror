@@ -5,7 +5,7 @@
 
 All rendering code is written against OpenGL 4.5. Vulkan, Direct3D 11, Direct3D 12 and Metal are translation layers
 that implement that API on top of the native one, so every feature works the same everywhere. Details and selection
-rules are in the [README](../../README.md#graphics-backends).
+rules are in [Graphics backends](../GraphicsBackends.md).
 
 | Backend | Default on | Select with |
 |---------|-----------|-------------|

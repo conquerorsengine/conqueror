@@ -44,8 +44,8 @@ The build produces three programs in `build/bin`:
 
 The CMake targets are `ConquerorsEngine`, `ConquerorsLauncher` and `ConquerorsRuntime` (`cmake --build build --target ConquerorsRuntime`).
 
-Platform-specific notes (Windows, macOS, FreeBSD, Android, QNX cross builds) are in the main [README](../../README.md) and in
-[Platforms](24-Platforms.md).
+Build steps for every system are in [Building from source](../BuildingFromSource.md), and platform notes (Android, QNX
+cross builds and more) are in [Platforms](24-Platforms.md).
 
 ## Creating a project
 
