@@ -52,6 +52,8 @@ namespace Conqueror
     public:
         // Layout + input (screen-space canvases). screenSize: pixels.
         static void Update(Scene& scene, const glm::vec2& screenSize, const UIInputState& input, float dt);
+        // Before the scripts of a frame: is the place a finger or button just went down at over the UI (IsPointerOverUI)
+        static void UpdatePointerOver(Scene& scene, const glm::vec2& screenSize, const UIInputState& input);
         // Draw the screen-space canvases into the current framebuffer (after post-processing)
         static void RenderScreenSpace(Scene& scene, const glm::vec2& screenSize);
         // Draw the world-space canvases (and, in the editor, the screen-space ones inside the

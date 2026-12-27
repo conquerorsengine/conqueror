@@ -1,0 +1,16 @@
+# template: basic3d
+# check: python3 -I {dir}/assets/player/run_player_script.py {bin} {work}/Reg_player_pointer {dir}/assets/player/pointer.txt
+# A built game's mouse (27 December, own finding while solving "nothing is placed on the phone"): the player never told the scene where its
+# picture lies in the window, so ScreenPointToRay, RaycastFromScreen, ScreenToGroundPoint and WorldToScreenPoint returned null in every built
+# game (the editor's Game view worked); and its UI saw the mouse button held for one frame only, so a slider jumped to the pressed place but
+# could not be dragged
+wait 30
+content_drop "{dir}/assets/player/PointerProbe.cqs"
+wait 10
+entity create Holder 0 0 0
+script add Holder Assets/PointerProbe.cqs
+ui create Slider Volume 0 0
+wait 10
+save_scene
+wait 10
+quit

@@ -1,0 +1,7 @@
+# template: ar
+# check: python3 -I {dir}/assets/player/run_player_script.py {bin} {work}/Reg_ar_player_tap_places {dir}/assets/player/ar_tap.txt
+# User (27 December, Galaxy A24): the AR app finds the floor (PLANES 3) but a tap places nothing and nothing can be dragged. The player never told
+# the scene where its picture lies in the window: no ray came from the tapped point (every built game; the editor's Game view worked). The
+# template in the player: a tap places the chosen furniture, the first tap after choosing another piece places that one, a drag moves it
+wait 30
+quit

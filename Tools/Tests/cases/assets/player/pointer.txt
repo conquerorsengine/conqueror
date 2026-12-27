@@ -1,0 +1,14 @@
+wait_until 60000 game mode project
+wait 30
+game report
+screenshot {work}/pointer0.png
+drag 600 342 680 342 30
+wait 40
+screenshot {work}/pointer1.png
+game expect_entity "Bounds Found" present
+game expect_entity "Ray Found" present
+game expect_entity "Ground Found" present
+game expect_entity "Point Found" present
+game expect_entity "Slider Pressed" present
+game expect_entity "Slider Dragged" present
+quit

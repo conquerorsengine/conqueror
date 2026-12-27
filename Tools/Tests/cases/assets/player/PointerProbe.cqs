@@ -1,0 +1,38 @@
+using nativebridge;
+
+// player_pointer: what a built game gets from the mouse. Every finding is an object with a name, the player's automation looks for it
+script PointerProbe : ConquerorScript
+{
+    private int changes = 0;
+    private var found = Map();
+
+    func Found(name)
+    {
+        if (found[name] == true) { return; }
+        found[name] = true;
+        CreateEntity(name);
+    }
+
+    func Update(dt)
+    {
+        var m = GetMousePosition();
+        if (ScreenPointToRay(m.x, m.y) != null) { Found("Ray Found"); }
+        if (ScreenToGroundPoint(m.x, m.y, 0.0) != null) { Found("Ground Found"); }
+        // The middle of the window is the middle of the view
+        var min = GetViewportBoundsMin();
+        var max = GetViewportBoundsMax();
+        if (max.x - min.x > 600 && max.y - min.y > 300) { Found("Bounds Found"); }
+        var ray = ScreenPointToRay((min.x + max.x) * 0.5, (min.y + max.y) * 0.5);
+        if (ray != null)
+        {
+            var p = WorldToScreenPoint(ray.origin.x + ray.direction.x * 5.0, ray.origin.y + ray.direction.y * 5.0, ray.origin.z + ray.direction.z * 5.0);
+            if (p != null && MathAbs(p.x - (min.x + max.x) * 0.5) < 1.0 && MathAbs(p.y - (min.y + max.y) * 0.5) < 1.0) { Found("Point Found"); }
+        }
+        foreach (var ev in UIGetEvents())
+        {
+            if (ev.type == "ValueChanged") { changes++; }
+        }
+        if (changes >= 1) { Found("Slider Pressed"); }
+        if (changes >= 8) { Found("Slider Dragged"); }
+    }
+}

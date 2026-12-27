@@ -70,6 +70,9 @@ namespace Conqueror::Runtime
 
     void RuntimeLayer::OnAttach()
     {
+        // A game has one window: with ImGui's further platform windows the mouse would come in desktop pixels, not in the window's
+        if (ImGui::GetCurrentContext())
+            ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
         // The scene affected by the console variables (r.*, ai.ShowNavMesh ...)
         ConsoleSystem::SetSceneProvider([this]() { return m_ActiveScene.get(); });
         // Automation commands for testing the built game (with CQ_AUTOMATION)
@@ -400,6 +403,28 @@ namespace Conqueror::Runtime
         auto& post = PostProcess::Default();
         // Pixel Perfect Camera: low-resolution scene + integer upscale / frame
         const PixelPerfect::View pixelView = PixelPerfect::Resolve(*m_ActiveScene, width, height);
+        // Where the picture lies in the window (top left corner): the scripts turn the mouse / a finger into a ray with it and world points into
+        // screen points (ScreenPointToRay, RaycastFromScreen, WorldToScreenPoint ...). Without it they returned nothing in a built game
+        if (pixelView.Active)
+        {
+            const glm::vec2 corner((float)pixelView.Output.x, (float)height - (float)(pixelView.Output.y + pixelView.Output.w));
+            m_ActiveScene->SetViewportBounds(corner, corner + glm::vec2((float)pixelView.Output.z, (float)pixelView.Output.w));
+        }
+        else
+            m_ActiveScene->SetViewportBounds({ 0.0f, 0.0f }, { (float)width, (float)height });
+        // The UI's pointer: the same mouse the scripts see, held as long as the button (or the finger) is down: sliders and scroll views are dragged
+        {
+            const glm::vec2 mouse = GameInput::GetMousePosition();
+            const bool down = GameInput::IsMouseHeld(Mouse::ButtonLeft);
+            m_UIInput.Valid = true;
+            m_UIInput.MousePosition = glm::vec2(mouse.x, (float)height - mouse.y);
+            m_UIInput.MouseDown = down;
+            m_UIInput.MousePressed = down && !m_PrevMouseDown;
+            m_UIInput.MouseReleased = !down && m_PrevMouseDown;
+            m_PrevMouseDown = down;
+            m_ActiveScene->SetUIScreenSize({ (float)width, (float)height });
+            UISystem::UpdatePointerOver(*m_ActiveScene, { (float)width, (float)height }, m_UIInput);
+        }
         // Scene + post-process. renderOnly: the same scene state is only redrawn (time, game and input do not advance; warming the temporal history)
         auto renderFrame = [&](Timestep frameTs, bool renderOnly) {
             post.BeginScene(pixelView.RenderWidth, pixelView.RenderHeight);
@@ -464,15 +489,6 @@ namespace Conqueror::Runtime
         }
 
         // UI (screen-space canvases)
-        glm::vec2 mouse = Input::GetMousePosition();
-        bool down = Input::IsMouseButtonDown(Mouse::ButtonLeft);
-        m_UIInput.Valid = true;
-        m_UIInput.MousePosition = glm::vec2(mouse.x, (float)height - mouse.y);
-        m_UIInput.MouseDown = down;
-        m_UIInput.MousePressed = down && !m_PrevMouseDown;
-        m_UIInput.MouseReleased = !down && m_PrevMouseDown;
-        m_PrevMouseDown = down;
-        m_ActiveScene->SetUIScreenSize({ (float)width, (float)height });
         UISystem::Update(*m_ActiveScene, { (float)width, (float)height }, m_UIInput, ts.GetSeconds());
         UISystem::RenderScreenSpace(*m_ActiveScene, { (float)width, (float)height });
         m_UIInput.Characters.clear();

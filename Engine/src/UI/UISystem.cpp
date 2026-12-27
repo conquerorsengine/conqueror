@@ -42,6 +42,7 @@ namespace Conqueror
         std::vector<UIEvent> s_Events;
         std::vector<UIEvent> s_PendingEvents;
         bool s_PointerOverUI = false;
+        glm::vec2 s_PointerTested{ -1.0f };   // the place s_PointerOverUI was found for
         // The root of the view the screen-space canvases are drawn in (the mask clipping in window
         // coordinates)
         glm::ivec2 s_ScreenOrigin{ 0, 0 };
@@ -2232,6 +2233,108 @@ namespace Conqueror
         return false;
     }
 
+    namespace
+    {
+        // The elements of one screen canvas in drawing order (hit tests go through them backwards)
+        struct CanvasItems { Entity Canvas; float Scale; std::vector<Item> Items; };
+
+        std::vector<CanvasItems> CollectCanvasItems(Scene& scene, const glm::vec2& screenSize)
+        {
+            std::vector<CanvasItems> all;
+            for (Entity canvas : SortedCanvases(scene))
+            {
+                if (canvas.GetComponent<CanvasComponent>().Mode == CanvasComponent::RenderMode::WorldSpace)
+                    continue;
+                CanvasItems ci;
+                ci.Canvas = canvas;
+                ci.Scale = ComputeScaleFactor(canvas, screenSize);
+                BuildItems(scene, canvas, CanvasSize(canvas, screenSize), ci.Items);
+                all.push_back(std::move(ci));
+            }
+            return all;
+        }
+
+        struct PointerTarget
+        {
+            Entity Overlay;                 // the popup layers of the Godot controls (menus, the colour picker, modal dialogs) on top of everything
+            glm::vec2 OverlayLocal{ 0.0f }, OverlaySize{ 0.0f };
+            Entity Dropdown;                // the open dropdown list
+            int DropdownOption = -1;
+            Entity Hovered;
+            Item HoveredItem;
+            glm::vec2 HoveredLocal{ 0.0f };
+            explicit operator bool() { return Overlay || Dropdown || Hovered; }
+        };
+
+        PointerTarget FindPointerTarget(std::vector<CanvasItems>& all, Entity openDropdown, const glm::vec2& pointer)
+        {
+            PointerTarget t;
+            for (auto ci = all.rbegin(); ci != all.rend(); ++ci)
+            {
+                const glm::vec2 p = pointer / ci->Scale;
+                for (auto it = ci->Items.rbegin(); it != ci->Items.rend(); ++it)
+                {
+                    glm::vec2 local;
+                    if (UIControls::HasOverlay(it->E) && UIControls::OverlayHit(it->E, it->M, it->Size, p, local))
+                    {
+                        t.Overlay = it->E;
+                        t.OverlayLocal = local;
+                        t.OverlaySize = it->Size;
+                        return t;
+                    }
+                }
+            }
+            // The open dropdown list is on top of everything
+            if (openDropdown && openDropdown.HasComponent<UIDropdownComponent>())
+            {
+                for (auto& ci : all)
+                    for (auto& it : ci.Items)
+                        if (it.E == openDropdown)
+                        {
+                            auto& dd = it.E.GetComponent<UIDropdownComponent>();
+                            float rowH;
+                            glm::vec2 mn, mx;
+                            DropdownListGeometry(it, dd, rowH, mn, mx);
+                            const glm::vec2 local = glm::vec2(glm::inverse(it.M) * glm::vec4(pointer / ci.Scale, 0, 1));
+                            if (local.x >= mn.x && local.x <= mx.x && local.y >= mn.y && local.y <= mx.y)
+                            {
+                                t.DropdownOption = std::clamp((int)((mx.y - local.y) / rowH), 0, (int)dd.Options.size() - 1);
+                                t.Dropdown = it.E;
+                            }
+                        }
+                if (t.Dropdown)
+                    return t;
+            }
+            for (auto ci = all.rbegin(); ci != all.rend(); ++ci)
+            {
+                const glm::vec2 p = pointer / ci->Scale;
+                for (auto it = ci->Items.rbegin(); it != ci->Items.rend(); ++it)
+                {
+                    glm::vec2 local;
+                    if (it->Blocks && IsRaycastTarget(it->E) && PointInItem(*it, p, local))
+                    {
+                        t.Hovered = it->E;
+                        t.HoveredItem = *it;
+                        t.HoveredLocal = local;
+                        return t;
+                    }
+                }
+            }
+            return t;
+        }
+    }
+
+    // A finger does not travel to the place it touches: at its first frame the scripts still saw what lay under the LAST touch, so the first tap on
+    // the ground after a tap on a button counted as a tap on the button (AR template: nothing was placed). A mouse is where it was a frame ago
+    void UISystem::UpdatePointerOver(Scene& scene, const glm::vec2& screenSize, const UIInputState& input)
+    {
+        if (!input.MousePressed || !input.Valid || s_Osk.Open || input.MousePosition == s_PointerTested)
+            return;
+        std::vector<CanvasItems> all = CollectCanvasItems(scene, screenSize);
+        s_PointerOverUI = (bool)FindPointerTarget(all, s_OpenDropdown.Get(scene), input.MousePosition);
+        s_PointerTested = input.MousePosition;
+    }
+
     void UISystem::Update(Scene& scene, const glm::vec2& screenSize, const UIInputState& rawInput, float dt)
     {
         UIToolkit::Update(scene);
@@ -2293,37 +2396,14 @@ namespace Conqueror
         UIControls::Update(scene, dt);
 
         // Reset the selectable state (the transitions below)
-        auto canvases = SortedCanvases(scene);
-        std::vector<Item> items;
-
-        // The elements of all canvases (reverse order for hit testing from top to bottom)
-        struct CanvasItems { Entity Canvas; float Scale; std::vector<Item> Items; };
-        std::vector<CanvasItems> all;
-        for (Entity canvas : canvases)
-        {
-            if (canvas.GetComponent<CanvasComponent>().Mode == CanvasComponent::RenderMode::WorldSpace)
-                continue;
-            CanvasItems ci;
-            ci.Canvas = canvas;
-            ci.Scale = ComputeScaleFactor(canvas, screenSize);
-            BuildItems(scene, canvas, CanvasSize(canvas, screenSize), ci.Items);
-            all.push_back(std::move(ci));
-        }
+        // The elements of all canvases
+        std::vector<CanvasItems> all = CollectCanvasItems(scene, screenSize);
         // The Canvas Group interaction is reflected into the selectable elements
         for (auto& ci : all)
             for (auto& it : ci.Items)
                 if (UISelectableState* sel = GetSelectable(it.E))
                     sel->GroupInteractable = it.Interactable;
 
-        Entity hovered;
-        Item hoveredItem;
-        glm::vec2 hoveredLocal(0.0f);
-        int dropdownOption = -1;
-        Entity dropdownHit;
-        // The popup layers of the Godot controls (menus, the colour picker, modal dialogs) on top of
-        // everything
-        Entity overlayHit;
-        glm::vec2 overlayLocal(0.0f), overlaySize(0.0f);
         // The element's rectangle and the cursor's position in its local space
         auto itemLocal = [&](Entity target, glm::vec2& local, glm::vec2& size) {
             for (auto& ci : all)
@@ -2338,71 +2418,17 @@ namespace Conqueror
         };
 
         Entity openDropdown = s_OpenDropdown.Get(scene);
+        // What is under the cursor: an open layer of the Godot controls, the open dropdown list, or an element
+        PointerTarget target;
         if (input.Valid)
-        {
-            for (auto ci = all.rbegin(); ci != all.rend() && !overlayHit; ++ci)
-            {
-                glm::vec2 p = input.MousePosition / ci->Scale;
-                for (auto it = ci->Items.rbegin(); it != ci->Items.rend(); ++it)
-                {
-                    glm::vec2 local;
-                    if (UIControls::HasOverlay(it->E) && UIControls::OverlayHit(it->E, it->M, it->Size, p, local))
-                    {
-                        overlayHit = it->E;
-                        overlayLocal = local;
-                        overlaySize = it->Size;
-                        s_PointerOverUI = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if (input.Valid && !overlayHit)
-        {
-            // The open dropdown list is on top of everything
-            if (openDropdown && openDropdown.HasComponent<UIDropdownComponent>())
-            {
-                for (auto& ci : all)
-                    for (auto& it : ci.Items)
-                        if (it.E == openDropdown)
-                        {
-                            auto& dd = it.E.GetComponent<UIDropdownComponent>();
-                            float rowH;
-                            glm::vec2 mn, mx;
-                            DropdownListGeometry(it, dd, rowH, mn, mx);
-                            glm::vec2 p = input.MousePosition / ci.Scale;
-                            glm::vec2 local = glm::vec2(glm::inverse(it.M) * glm::vec4(p, 0, 1));
-                            if (local.x >= mn.x && local.x <= mx.x && local.y >= mn.y && local.y <= mx.y)
-                            {
-                                dropdownOption = std::clamp((int)((mx.y - local.y) / rowH), 0, (int)dd.Options.size() - 1);
-                                dropdownHit = it.E;
-                                s_PointerOverUI = true;
-                            }
-                        }
-            }
-
-            if (!dropdownHit)
-            {
-                for (auto ci = all.rbegin(); ci != all.rend() && !hovered; ++ci)
-                {
-                    glm::vec2 p = input.MousePosition / ci->Scale;
-                    for (auto it = ci->Items.rbegin(); it != ci->Items.rend(); ++it)
-                    {
-                        if (!it->Blocks || !IsRaycastTarget(it->E))
-                            continue;
-                        glm::vec2 local;
-                        if (PointInItem(*it, p, local))
-                        {
-                            hovered = it->E;
-                            hoveredItem = *it;
-                            hoveredLocal = local;
-                            s_PointerOverUI = true;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
+            target = FindPointerTarget(all, openDropdown, input.MousePosition);
+        Entity hovered = target.Hovered, overlayHit = target.Overlay, dropdownHit = target.Dropdown;
+        const Item hoveredItem = target.HoveredItem;
+        const glm::vec2 hoveredLocal = target.HoveredLocal, overlayLocal = target.OverlayLocal, overlaySize = target.OverlaySize;
+        const int dropdownOption = target.DropdownOption;
+        if (target)
+            s_PointerOverUI = true;
+        s_PointerTested = input.MousePosition;
 
         // Find the selectable element (itself or its parents)
         Entity hoveredSelectable;
