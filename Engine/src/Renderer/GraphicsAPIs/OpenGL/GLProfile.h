@@ -25,6 +25,7 @@ namespace Conqueror::GLProfile
         bool MultisampleTextures = true;    // not in ES 3.0
         bool PolygonMode = true;            // no wireframe in ES
         bool TimerQueries = true;
+        bool TextureBarrier = true;         // a texture may be read while it is bound as a target (4.5, GL_NV_texture_barrier); never in ES
         std::string Description;            // "OpenGL ES 3.2 (Mesa ...)"
     };
 

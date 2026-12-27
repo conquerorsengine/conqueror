@@ -36,6 +36,9 @@
     #include <fcntl.h>
     #include <sys/stat.h>
     #include <unistd.h>
+    #if defined(__linux__) || defined(__ANDROID__)
+        #include <ucontext.h>
+    #endif
 #endif
 
 namespace Conqueror
@@ -139,7 +142,25 @@ namespace Conqueror
             }
         }
 
-        void SignalHandler(int sig, siginfo_t* info, void*)
+        // Where the program stood and who called it: a call of a null function has no frame of its own, and Android's unwinder stops at the signal
+        void FaultPlace(void* context, void*& at, void*& caller)
+        {
+            at = caller = nullptr;
+        #if (defined(__linux__) || defined(__ANDROID__)) && defined(__x86_64__)
+            const auto* uc = static_cast<const ucontext_t*>(context);
+            at = reinterpret_cast<void*>((uintptr_t)uc->uc_mcontext.gregs[REG_RIP]);
+            if (!at)
+                caller = *reinterpret_cast<void* const*>((uintptr_t)uc->uc_mcontext.gregs[REG_RSP]);
+        #elif (defined(__linux__) || defined(__ANDROID__)) && defined(__aarch64__)
+            const auto* uc = static_cast<const ucontext_t*>(context);
+            at = reinterpret_cast<void*>((uintptr_t)uc->uc_mcontext.pc);
+            caller = reinterpret_cast<void*>((uintptr_t)uc->uc_mcontext.regs[30]);
+        #else
+            (void)context;
+        #endif
+        }
+
+        void SignalHandler(int sig, siginfo_t* info, void* context)
         {
             if (s_InHandler.fetch_add(1) > 0)
             {
@@ -181,6 +202,12 @@ namespace Conqueror
                     WriteAll(out, "\n");
                 }
                 WriteAll(out, "Call stack (symbolize with addr2line / llvm-symbolizer if names are missing):\n");
+                void* place[2] = {};
+                FaultPlace(context, place[0], place[1]);
+                WriteAll(out, place[0] ? "At, called from:\n" : "At a null function, called from:\n");
+                if (place[0]) ::backtrace_symbols_fd(&place[0], 1, out);
+                if (place[1]) ::backtrace_symbols_fd(&place[1], 1, out);
+                WriteAll(out, "Stack:\n");
                 ::backtrace_symbols_fd(frames, count, out);
                 WriteAll(out, "See Conqueror.log for the log leading up to the crash.\n");
             }

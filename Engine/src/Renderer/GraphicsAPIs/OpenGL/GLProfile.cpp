@@ -452,6 +452,56 @@ namespace Conqueror::GLProfile
             glad_glBufferSubData(GL_COPY_WRITE_BUFFER, offset, size, data);
         }
 
+        void APIENTRY S_ClearNamedBufferData(GLuint buffer, GLenum internalformat, GLenum format, GLenum type, const void* data)
+        {
+            BufferScope scope(buffer);
+            glad_glClearBufferData(GL_COPY_WRITE_BUFFER, internalformat, format, type, data);
+        }
+
+        void APIENTRY S_ClearNamedBufferSubData(GLuint buffer, GLenum internalformat, GLintptr offset, GLsizeiptr size, GLenum format, GLenum type,
+                                                const void* data)
+        {
+            BufferScope scope(buffer);
+            glad_glClearBufferSubData(GL_COPY_WRITE_BUFFER, internalformat, offset, size, format, type, data);
+        }
+
+        void APIENTRY S_GetNamedBufferSubData(GLuint buffer, GLintptr offset, GLsizeiptr size, void* data)
+        {
+            BufferScope scope(buffer);
+            glad_glGetBufferSubData(GL_COPY_WRITE_BUFFER, offset, size, data);
+        }
+
+        void APIENTRY S_CopyNamedBufferSubData(GLuint readBuffer, GLuint writeBuffer, GLintptr readOffset, GLintptr writeOffset, GLsizeiptr size)
+        {
+            BufferScope scope(writeBuffer);
+            GLint previous = 0;
+            glGetIntegerv(GL_COPY_READ_BUFFER_BINDING, &previous);
+            glad_glBindBuffer(GL_COPY_READ_BUFFER, readBuffer);
+            glad_glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, readOffset, writeOffset, size);
+            glad_glBindBuffer(GL_COPY_READ_BUFFER, (GLuint)previous);
+        }
+
+        void APIENTRY S_CreateSamplers(GLsizei n, GLuint* samplers) { glad_glGenSamplers(n, samplers); }
+
+        void APIENTRY S_CompressedTextureSubImage2D(GLuint texture, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format,
+                                                    GLsizei imageSize, const void* data)
+        {
+            TextureScope scope(texture);
+            glad_glCompressedTexSubImage2D(scope.Target, level, xoffset, yoffset, width, height, format, imageSize, data);
+        }
+
+        void APIENTRY S_TextureStorage2DMultisample(GLuint texture, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height, GLboolean fixed)
+        {
+            TextureScope scope(texture);
+            if (o_TexStorage2DMultisample)
+                o_TexStorage2DMultisample(scope.Target, samples, (GLenum)MapInternalFormat((GLint)internalformat), width, height, fixed);
+            else if (glad_glTexImage2DMultisample)
+                glad_glTexImage2DMultisample(scope.Target, samples, internalformat, width, height, fixed);
+        }
+
+        // Where a texture may not be read while it is a target, the callers read a copy (PostProcessStack::GetCurrentSceneDepth)
+        void APIENTRY S_TextureBarrierNoop() {}
+
         // Vertex array formats (4.3 attrib binding) -> the classic glVertexAttribPointer
         struct VaoState
         {
@@ -1107,6 +1157,22 @@ namespace Conqueror::GLProfile
             glad_glColorMaski = nullptr;
             glad_glDebugMessageInsert = nullptr;
             glad_glGetObjectLabel = nullptr;
+        }
+
+        // Desktop functions OpenGL ES does not have in any version. Mesa's ES contexts give addresses that work, a phone gives none: water and particles
+        // called glTextureBarrier, and every game that drew one ended on Android while the tests here passed
+        void RemoveDesktopFunctions()
+        {
+            glad_glClearNamedBufferData = nullptr;
+            glad_glClearNamedBufferSubData = nullptr;
+            glad_glCompressedTextureSubImage2D = nullptr;
+            glad_glCopyNamedBufferSubData = nullptr;
+            glad_glCreateSamplers = nullptr;
+            glad_glGetBufferSubData = nullptr;
+            glad_glGetNamedBufferSubData = nullptr;
+            glad_glMultiDrawElementsIndirectCount = nullptr;
+            glad_glTextureBarrier = nullptr;
+            glad_glTextureStorage2DMultisample = nullptr;
         }
     }
 
@@ -1773,6 +1839,7 @@ namespace Conqueror::GLProfile
         {
             LoadAllByName(getProc);
             LoadESFunctions(getProc);
+            RemoveDesktopFunctions();
         }
         GLint major = 0, minor = 0;
         glad_glGetIntegerv(GL_MAJOR_VERSION, &major);
@@ -1899,6 +1966,16 @@ namespace Conqueror::GLProfile
             glad_glCreateRenderbuffers = &S_CreateRenderbuffers;
             glad_glNamedRenderbufferStorage = &S_NamedRenderbufferStorage;
             glad_glGetNamedRenderbufferParameteriv = &S_GetNamedRenderbufferParameteriv;
+            glad_glCreateSamplers = &S_CreateSamplers;
+            glad_glCompressedTextureSubImage2D = &S_CompressedTextureSubImage2D;
+            glad_glTextureStorage2DMultisample = &S_TextureStorage2DMultisample;
+            if (effective >= 43 && !s_Info.ES)   // only the compute paths call these
+            {
+                glad_glClearNamedBufferData = &S_ClearNamedBufferData;
+                glad_glClearNamedBufferSubData = &S_ClearNamedBufferSubData;
+                glad_glGetNamedBufferSubData = &S_GetNamedBufferSubData;
+                glad_glCopyNamedBufferSubData = &S_CopyNamedBufferSubData;
+            }
             if (effective < 44 || s_Info.ES)
                 glad_glClearTexImage = &S_ClearTexImage;
         }
@@ -1939,6 +2016,11 @@ namespace Conqueror::GLProfile
         }
         else if (!glad_glMultiDrawElements)
             glad_glMultiDrawElements = &S_MultiDrawElements;
+        if (!glad_glTextureBarrier && !s_Info.ES && HasExtension("GL_NV_texture_barrier"))
+            Load(glad_glTextureBarrier, getProc, "glTextureBarrierNV");   // macOS (4.1)
+        s_Info.TextureBarrier = glad_glTextureBarrier != nullptr;
+        if (!s_Info.TextureBarrier)
+            glad_glTextureBarrier = &S_TextureBarrierNoop;
         if (!glad_glDebugMessageCallback) glad_glDebugMessageCallback = &S_DebugMessageCallbackNoop;
         if (!glad_glDebugMessageControl) glad_glDebugMessageControl = &S_DebugMessageControlNoop;
 

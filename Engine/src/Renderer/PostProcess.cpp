@@ -1898,10 +1898,10 @@ namespace Conqueror
         if ((uint32_t)drawFBO != s_Current->m_SceneFramebuffer->GetRendererID())
             return 0;
         const uint32_t depth = s_Current->m_SceneFramebuffer->GetDepthAttachmentRendererID();
-        // OpenGL ES / WebGL 2 have no glTextureBarrier: a texture may not be read while it is bound as a target, not even with depth writes off (a
+        // OpenGL ES / WebGL 2 (and desktop 3.3 - 4.4 without the extension) have no glTextureBarrier: a texture may not be read while it is bound as a target, not even with depth writes off (a
         // browser drops the draw, on a phone the newest depth is still in the tile memory). The shader reads a copy, made once per view: everything
         // that asks for the depth (water, particles) is drawn after the opaque geometry and writes none
-        if (Renderer::GetAPI() != RendererAPI::API::OpenGL || !GLProfile::Current().ES)
+        if (Renderer::GetAPI() != RendererAPI::API::OpenGL || GLProfile::Current().TextureBarrier)
             return depth;
         PostProcessStack& st = *s_Current;
         if (!st.m_SceneDepthCopied)
