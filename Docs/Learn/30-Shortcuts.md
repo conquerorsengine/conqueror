@@ -78,6 +78,101 @@ Tool keys are ignored while the right mouse button is held (then W A S D Q E fly
 | Ctrl+W | Close the file |
 | Ctrl+= / Ctrl+- / Ctrl+0 | Larger / smaller / default text size |
 
+## Animation window
+
+| Shortcut | Action |
+|----------|--------|
+| Space | Play or stop the animation (in edit mode) |
+| K | Add a key at the current time |
+| Delete / Backspace | Delete the selected keys |
+| Ctrl+C / Ctrl+V | Copy keys / paste them at the current time |
+| F | Fit the animation into the view |
+| , / . | Previous / next frame (Alt: previous / next key, Shift: first / last key) |
+
+## Animator window
+
+| Shortcut | Action |
+|----------|--------|
+| Delete / Backspace | Delete the selection |
+| Ctrl+Z / Ctrl+Y | Undo / Redo (Ctrl+Shift+Z also redoes) |
+| Ctrl+C / Ctrl+V / Ctrl+D | Copy / Paste / Duplicate |
+| Ctrl+S | Save |
+| Ctrl+A | Select all states |
+| F | Frame the whole graph |
+| F2 | Rename the selected state |
+
+## Visual Scripting window
+
+| Shortcut | Action |
+|----------|--------|
+| Delete / Backspace | Delete the selected nodes |
+| Ctrl+C / Ctrl+V / Ctrl+D | Copy / Paste / Duplicate |
+| Ctrl+Z / Ctrl+Y | Undo / Redo (Ctrl+Shift+Z also redoes) |
+| Ctrl+S | Save |
+| F | Frame the whole graph |
+| C | Put the selected nodes in a comment box |
+| Q | Straighten the links of the selected nodes |
+| Ctrl+F / Ctrl+Shift+F | Find / Find in all graphs |
+| Ctrl+1 to Ctrl+9 | Save a bookmark |
+| Shift+1 to Shift+9 | Jump to a bookmark |
+| F9 | Toggle a breakpoint on the selected (or hovered) nodes |
+| F8 | Continue after a breakpoint stopped the game |
+| Space or Tab (mouse over the graph) | Open the add-node menu |
+
+## Graph assets (Behavior Trees and other node assets)
+
+The same editing keys as the Visual Scripting window: Delete / Backspace, Ctrl+C / Ctrl+V / Ctrl+D, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z
+redoes too), Ctrl+S to save and F to frame the graph. Space or Tab with the mouse over the graph opens the add-node menu.
+
+## Shader Graph
+
+| Shortcut | Action |
+|----------|--------|
+| Space (mouse over the graph) | Open the node search at the mouse position |
+| Delete | Delete the selected nodes |
+
+## Sprite Editor
+
+| Shortcut | Action |
+|----------|--------|
+| Ctrl+Z / Ctrl+Y | Undo / Redo (Ctrl+Shift+Z also redoes) |
+| Ctrl+S | Apply |
+| F | Frame the whole sheet |
+| Delete | Delete the selected sprite |
+| Arrow keys | Move the selected sprite by 1 pixel (Shift: 10 pixels) |
+| Escape | Leave the current mode |
+
+## UI Editor
+
+| Shortcut | Action |
+|----------|--------|
+| Arrow keys | Move the selected element by 1 unit (Shift: 10 units) |
+| Delete | Delete the selected element |
+| F | Frame the selected element |
+
+## Timeline
+
+| Shortcut | Action |
+|----------|--------|
+| Space | Preview the timeline (when the game is not playing) |
+| Ctrl+Z / Ctrl+Y | Undo / Redo |
+| Delete | Delete the selected key or clip |
+
+## Input Actions editor
+
+| Shortcut | Action |
+|----------|--------|
+| Ctrl+Z / Ctrl+Y | Undo / Redo |
+| Ctrl+S | Save |
+| Ctrl+C / Ctrl+V / Ctrl+D | Copy / Paste / Duplicate |
+| Delete | Delete the selection |
+| F2 | Rename the selected map |
+
+## Curves and Terrain
+
+- In a curve editor, hover the curve and press **F** to frame it, and **Delete** to delete the selected key.
+- In the Terrain panel, `[` and `]` change the brush size, and Ctrl+Z / Ctrl+Y undo and redo the last strokes.
+
 ## Tile Palette
 
 The painting keys (B, U, G, D, I, [ ], - =, 1-9 ...) are listed in [2D, Tilemaps & Grids](19-2DAndTilemaps.md#the-tile-palette).
