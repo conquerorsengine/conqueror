@@ -5,6 +5,7 @@
 
 #include "WgpuGL.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/GraphicsContext.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1243,6 +1244,79 @@ struct VO { @builtin(position) pos : vec4f, @location(0) uv : vec2f };
             AllocateTexture(c.BackDepth, GL_TEXTURE_2D, GL_DEPTH24_STENCIL8, w, h, 1, 1);
             c.BackColor.DefinedLevels = c.BackDepth.DefinedLevels = 1;
         }
+    }
+
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        Texture* t = texture ? GetTexture(texture) : nullptr;
+        if (t && (!t->Image || t->Samples > 1 || t->Depth || t->Integer))
+            t = nullptr;
+        EndRendering();
+        WGPUTexture surface = nullptr;
+        uint32_t w = 0, h = 0;
+        if (!AcquireWindow(window, surface, w, h) || !surface)
+            return false;
+        WGPUTextureViewDescriptor vd{};
+        vd.format = SurfaceFormat();
+        vd.dimension = WGPUTextureViewDimension_2D;
+        vd.mipLevelCount = 1;
+        vd.arrayLayerCount = 1;
+        vd.aspect = WGPUTextureAspect_All;
+        vd.usage = WGPUTextureUsage_RenderAttachment;
+        WGPUTextureView dst = W().TextureCreateView(surface, &vd);
+        if (t)
+        {
+            WGPUTextureView src = SingleView(*t, 0, 0, WGPUTextureUsage_TextureBinding);
+            // GL orientation (row 0 = bottom) flipped vertically onto the surface (row 0 = top)
+            const float rect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+            HelperBlit(src, t->Filterable, false, rect, true, 0.0f, dst, SurfaceFormat(), 0, 0, (int)w, (int)h);
+            W().TextureViewRelease(src);
+        }
+        else
+        {
+            WGPURenderPassColorAttachment color{};
+            color.view = dst;
+            color.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+            color.loadOp = WGPULoadOp_Clear;
+            color.storeOp = WGPUStoreOp_Store;
+            color.clearValue = { 0.0, 0.0, 0.0, 1.0 };
+            WGPURenderPassDescriptor pass{};
+            pass.colorAttachmentCount = 1;
+            pass.colorAttachments = &color;
+            BeginPass(pass);
+            EndPass();
+        }
+        W().TextureViewRelease(dst);
+        if (probe && WindowReadable())
+        {
+            const uint32_t pitch = (w * 4 + 255) & ~255u;
+            WGPUBufferDescriptor bd{};
+            bd.size = (uint64_t)pitch * h;
+            bd.usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_MapRead;
+            WGPUBuffer copy = W().DeviceCreateBuffer(Device(), &bd);
+            WGPUTexelCopyTextureInfo from{};
+            from.texture = surface;
+            from.aspect = WGPUTextureAspect_All;
+            WGPUTexelCopyBufferInfo to{};
+            to.buffer = copy;
+            to.layout.bytesPerRow = pitch;
+            to.layout.rowsPerImage = h;
+            const WGPUExtent3D size{ w, h, 1 };
+            W().CommandEncoderCopyTextureToBuffer(Encoder(), &from, &to, &size);
+            std::vector<uint8_t> pixels;
+            if (MapRead(copy, bd.size, pixels))
+                probe->Measure(pixels.data(), w, h, pitch, false, SurfaceFormat() == WGPUTextureFormat_BGRA8Unorm || SurfaceFormat() == WGPUTextureFormat_BGRA8UnormSrgb);
+            W().BufferRelease(copy);
+        }
+        PresentWindow(window);
+        W().TextureRelease(surface);
+        return true;
+    }
+
+    void ReleaseWindow(GLFWwindow* window)
+    {
+        EndRendering();
+        ReleaseSurface(window);
     }
 
     void SwapBuffers()

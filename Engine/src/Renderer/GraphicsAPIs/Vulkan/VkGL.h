@@ -355,6 +355,9 @@ namespace Conqueror::VkGL
     void Shutdown();
     void BeginFrameResources();             // the default framebuffer size etc.
     void SwapBuffers();
+    // Further windows (GraphicsContext::ShowInWindow)
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe);
+    void ReleaseWindow(GLFWwindow* window);
 
     // ── Internal helpers (between VkGLObjects / VkGLDraw / VkGLShaders) ──
     Texture* GetTexture(uint32_t name);

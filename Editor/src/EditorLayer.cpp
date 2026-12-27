@@ -12730,6 +12730,28 @@ namespace Conqueror::Editor
             err = "no window " + a[1];
             return false;
         });
+        // wait_until <frames> view_size <Game|Viewport> <w> <h>: the application window gets as much larger or smaller as the picture of that view is off (pixels).
+        // What a test measures on lines a pixel wide depends on where they fall between the pixels: the same window size gave other pictures on Windows and Linux
+        // (the start-up window is 11 pixels higher there and the panels keep their share of it)
+        Automation::RegisterCommand("view_size", [this](const Args& a, std::string& err) {
+            static int s_Next = 0;   // the frame from which the last change of the window has reached the panels
+            if (a.size() < 4) { err = "view_size <Game|Viewport> <w> <h>"; return false; }
+            const bool game = a[1] == "Game";
+            if (game ? !m_GamePanel : !m_ViewportPanel) { err = "no such view: " + a[1]; return false; }
+            const glm::ivec2 now = glm::ivec2(game ? m_GamePanel->GetViewportSize() : m_ViewportPanel->GetViewportSize());
+            const glm::ivec2 off = glm::ivec2(std::stoi(a[2]), std::stoi(a[3])) - now;
+            if (off == glm::ivec2(0)) { Automation::Report("VIEW SIZE " + a[1] + " " + std::to_string(now.x) + " x " + std::to_string(now.y)); return true; }
+            err = a[1] + " is " + std::to_string(now.x) + " x " + std::to_string(now.y);
+            const int frame = ImGui::GetFrameCount();
+            if (frame < s_Next && s_Next - frame <= 10) return false;
+            s_Next = frame + 10;
+            auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+            if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED)) { glfwRestoreWindow(window); return false; }
+            int w = 0, h = 0;
+            glfwGetWindowSize(window, &w, &h);
+            glfwSetWindowSize(window, w + off.x, h + off.y);
+            return false;
+        });
         // viewport_camera mark | expect_moved <minimum distance>: did the scene view camera move
         Automation::RegisterCommand("viewport_camera", [this](const Args& a, std::string& err) {
             static glm::vec3 s_Mark(0.0f);

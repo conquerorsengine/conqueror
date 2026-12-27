@@ -55,6 +55,17 @@ namespace Conqueror
         if (m_Initialized)
             DX12::Core::Get().SetVSync(enabled);
     }
+
+    bool D3D12Context::ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        return m_Initialized && D12GL::ShowInWindow(window, texture, probe);
+    }
+
+    void D3D12Context::ReleaseWindow(GLFWwindow* window)
+    {
+        if (m_Initialized)
+            D12GL::ReleaseWindow(window);
+    }
 }
 
 #endif

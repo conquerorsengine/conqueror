@@ -47,7 +47,7 @@ namespace Conqueror::DXCommon
     // file name
     bool TranslateProgram(const std::vector<ShaderSource>& shaders, uint64_t id, const ShaderLimits& limits, TranslatedProgram& out, std::string& log);
     // HLSL -> DXBC (d3dcompiler_47)
-    bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
+    bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors, bool strict = false);
     // 316: could the DXIL compiler (dxcompiler.dll) be found at run time; HLSL -> DXIL (e.g. cs_6_5: inline ray queries)
     bool HasDXC();
     bool CompileDXC(const std::string& source, const wchar_t* target, std::vector<uint8_t>& out, std::string& errors);

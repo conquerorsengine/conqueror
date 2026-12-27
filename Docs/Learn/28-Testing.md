@@ -32,6 +32,7 @@ Built games accept the same variable (`CQ_AUTOMATION=... ./MyGame`) with the run
 | Command | Purpose |
 |---------|---------|
 | `wait <frames>`, `wait_until <condition>` | let frames pass / wait for a condition |
+| `wait_until 5000 view_size <Game\|Viewport> <w> <h>` | make the picture of that view exactly this big, on every system |
 | `new_scene`, `open_scene <path>`, `save_scene` | scene management |
 | `create_primitive <shape> <name> x y z`, `entity create/move/rotate/scale` | build test scenes |
 | `comp add/set/expect <entity> <component> [field value]` | add components, set and check fields |

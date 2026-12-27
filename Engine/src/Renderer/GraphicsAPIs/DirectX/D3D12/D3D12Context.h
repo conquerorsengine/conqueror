@@ -19,6 +19,8 @@ namespace Conqueror
         void SwapBuffers() override;
         void SetVSync(bool enabled) override;
         const char* GetName() const override { return "Direct3D 12"; }
+        bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe) override;
+        void ReleaseWindow(GLFWwindow* window) override;
 
     private:
         GLFWwindow* m_WindowHandle = nullptr;

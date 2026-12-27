@@ -54,6 +54,17 @@ namespace Conqueror
         if (m_Initialized)
             WgpuGL::SetVSync(enabled);
     }
+
+    bool WebGPUContext::ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        return m_Initialized && WgpuGL::ShowInWindow(window, texture, probe);
+    }
+
+    void WebGPUContext::ReleaseWindow(GLFWwindow* window)
+    {
+        if (m_Initialized)
+            WgpuGL::ReleaseWindow(window);
+    }
 }
 
 #endif

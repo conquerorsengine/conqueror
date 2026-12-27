@@ -3,6 +3,7 @@
 #include "D3D12Core.h"
 #include "../Common/DxShared.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/GraphicsContext.h"
 
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include <GLFW/glfw3.h>
@@ -39,6 +40,14 @@ namespace Conqueror::DX12
                 WideCharToMultiByte(CP_UTF8, 0, w, -1, out.data(), len, nullptr, nullptr);
             }
             return out;
+        }
+
+        void FramebufferSize(GLFWwindow* window, uint32_t& width, uint32_t& height)
+        {
+            int w = 0, h = 0;
+            glfwGetFramebufferSize(window, &w, &h);
+            width = (uint32_t)std::max(w, 1);
+            height = (uint32_t)std::max(h, 1);
         }
 
         template <typename T>
@@ -137,23 +146,24 @@ namespace Conqueror::DX12
 
     uint32_t Core::FramebufferWidth() const
     {
-        int w = 0, h = 0;
-        glfwGetFramebufferSize(m_Window, &w, &h);
-        return (uint32_t)std::max(w, 1);
+        uint32_t w = 0, h = 0;
+        FramebufferSize(m_Window, w, h);
+        return w;
     }
 
     uint32_t Core::FramebufferHeight() const
     {
-        int w = 0, h = 0;
-        glfwGetFramebufferSize(m_Window, &w, &h);
-        return (uint32_t)std::max(h, 1);
+        uint32_t w = 0, h = 0;
+        FramebufferSize(m_Window, w, h);
+        return h;
     }
 
     bool Core::Init(GLFWwindow* window, std::string& error)
     {
         m_Window = window;
-        m_Hwnd = glfwGetWin32Window(window);
-        if (!m_Hwnd)
+        m_Main.Window = window;
+        m_Main.Hwnd = glfwGetWin32Window(window);
+        if (!m_Main.Hwnd)
         {
             error = "No Win32 window handle";
             return false;
@@ -338,14 +348,14 @@ namespace Conqueror::DX12
         m_ListOpen = true;
         BindRoot();
 
-        if (!CreateSwapchain(error))
+        if (!CreateSwapchain(m_Main, error))
             return false;
 
         CQ_CORE_INFO("[D3D12] Device: {0} ({1} MB){2}", m_DeviceName, m_VideoMemory / (1024 * 1024), m_Tearing ? " [tearing supported]" : "");
         return true;
     }
 
-    bool Core::CreateSwapchain(std::string& error)
+    bool Core::CreateSwapchain(WindowTarget& t, std::string& error)
     {
         IDXGIFactory5* f5 = nullptr;
         if (SUCCEEDED(m_Factory->QueryInterface(__uuidof(IDXGIFactory5), (void**)&f5)) && f5)
@@ -356,8 +366,7 @@ namespace Conqueror::DX12
             f5->Release();
         }
         DXGI_SWAP_CHAIN_DESC1 sd{};
-        sd.Width = FramebufferWidth();
-        sd.Height = FramebufferHeight();
+        FramebufferSize(t.Window, sd.Width, sd.Height);
         sd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // the engine's output is already sRGB-encoded
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -366,42 +375,54 @@ namespace Conqueror::DX12
         sd.Scaling = DXGI_SCALING_STRETCH;
         sd.Flags = m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
         IDXGISwapChain1* sc1 = nullptr;
-        if (FAILED(m_Factory->CreateSwapChainForHwnd(m_Queue, m_Hwnd, &sd, nullptr, nullptr, &sc1)) || !sc1)
+        if (FAILED(m_Factory->CreateSwapChainForHwnd(m_Queue, t.Hwnd, &sd, nullptr, nullptr, &sc1)) || !sc1)
         {
             error = "CreateSwapChainForHwnd failed";
             return false;
         }
-        sc1->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&m_Swapchain);
+        sc1->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&t.Swapchain);
         sc1->Release();
-        if (!m_Swapchain)
+        if (!t.Swapchain)
         {
             error = "IDXGISwapChain3 unavailable";
             return false;
         }
-        m_Factory->MakeWindowAssociation(m_Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
-        m_SwapWidth = sd.Width;
-        m_SwapHeight = sd.Height;
-        AcquireBackbuffers();
+        m_Factory->MakeWindowAssociation(t.Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
+        t.Width = sd.Width;
+        t.Height = sd.Height;
+        AcquireBackbuffers(t);
         return true;
     }
 
-    void Core::AcquireBackbuffers()
+    void Core::AcquireBackbuffers(WindowTarget& t)
     {
         auto& pool = m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_RTV];
         for (uint32_t i = 0; i < kBackbuffers; ++i)
         {
-            if (FAILED(m_Swapchain->GetBuffer(i, __uuidof(ID3D12Resource), (void**)&m_Backbuffers[i])))
+            if (FAILED(t.Swapchain->GetBuffer(i, __uuidof(ID3D12Resource), (void**)&t.Backbuffers[i])))
                 continue;
-            if (!m_BackbufferRTV[i].Valid())
-                m_BackbufferRTV[i] = pool.Allocate();
-            m_Device->CreateRenderTargetView(m_Backbuffers[i], nullptr, m_BackbufferRTV[i].Handle);
+            if (!t.Views[i].Valid())
+                t.Views[i] = pool.Allocate();
+            m_Device->CreateRenderTargetView(t.Backbuffers[i], nullptr, t.Views[i].Handle);
         }
     }
 
-    void Core::ReleaseBackbuffers()
+    void Core::ReleaseBackbuffers(WindowTarget& t)
     {
-        for (auto& b : m_Backbuffers)
+        for (auto& b : t.Backbuffers)
             Release(b);
+    }
+
+    void Core::Destroy(WindowTarget& t)
+    {
+        ReleaseBackbuffers(t);
+        for (auto& v : t.Views)
+        {
+            if (v.Valid())
+                m_Pools[D3D12_DESCRIPTOR_HEAP_TYPE_RTV].Free(v);
+            v = CpuDescriptor{};
+        }
+        Release(t.Swapchain);
     }
 
     uint64_t Core::CompletedSerial() const { return m_Fence ? m_Fence->GetCompletedValue() : 0; }
@@ -435,6 +456,12 @@ namespace Conqueror::DX12
         m_Frames[m_FrameIndex].Serial = m_NextSerial;
         ++m_NextSerial;
         m_ListOpen = false;
+        for (WindowTarget* w : m_Shown)
+        {
+            w->Swapchain->Present(0, DXGI_PRESENT_DO_NOT_WAIT | (m_Tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));   // not ready: the window keeps its picture
+            w->Acquired = false;
+        }
+        m_Shown.clear();
     }
 
     void Core::OpenList(Frame& f)
@@ -577,30 +604,123 @@ namespace Conqueror::DX12
         m_List->ResourceBarrier(1, &b);
     }
 
-    ID3D12Resource* Core::BeginBackbuffer(D3D12_CPU_DESCRIPTOR_HANDLE& rtv)
+    ID3D12Resource* Core::BeginBackbuffer(D3D12_CPU_DESCRIPTOR_HANDLE& rtv) { return BeginBackbuffer(m_Main, rtv); }
+
+    ID3D12Resource* Core::BeginBackbuffer(WindowTarget& t, D3D12_CPU_DESCRIPTOR_HANDLE& rtv)
     {
-        if (!m_Swapchain)
+        if (!t.Swapchain)
             return nullptr;
-        const uint32_t fw = FramebufferWidth(), fh = FramebufferHeight();
-        if (fw != m_SwapWidth || fh != m_SwapHeight)
+        uint32_t fw = 0, fh = 0;
+        FramebufferSize(t.Window, fw, fh);
+        if (fw != t.Width || fh != t.Height)
         {
             Flush();
-            ReleaseBackbuffers();
-            if (SUCCEEDED(m_Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)))
+            ReleaseBackbuffers(t);
+            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)))
             {
-                m_SwapWidth = fw;
-                m_SwapHeight = fh;
+                t.Width = fw;
+                t.Height = fh;
             }
-            AcquireBackbuffers();
+            AcquireBackbuffers(t);
         }
-        m_CurrentBackbuffer = m_Swapchain->GetCurrentBackBufferIndex();
-        ID3D12Resource* bb = m_Backbuffers[m_CurrentBackbuffer];
+        t.Current = t.Swapchain->GetCurrentBackBufferIndex();
+        ID3D12Resource* bb = t.Backbuffers[t.Current];
         if (!bb)
             return nullptr;
         Barrier(bb, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        m_BackbufferAcquired = true;
-        rtv = m_BackbufferRTV[m_CurrentBackbuffer].Handle;
+        t.Acquired = true;
+        rtv = t.Views[t.Current].Handle;
         return bb;
+    }
+
+    Core::WindowTarget* Core::FindWindow(GLFWwindow* window)
+    {
+        for (auto& w : m_Windows)
+            if (w->Window == window)
+                return w.get();
+        return nullptr;
+    }
+
+    ID3D12Resource* Core::BeginWindow(GLFWwindow* window, D3D12_CPU_DESCRIPTOR_HANDLE& rtv, uint32_t& width, uint32_t& height)
+    {
+        WindowTarget* t = FindWindow(window);
+        if (!t)
+        {
+            t = m_Windows.emplace_back(std::make_unique<WindowTarget>()).get();
+            t->Window = window;
+            t->Hwnd = glfwGetWin32Window(window);
+            std::string error;
+            if (!t->Hwnd || !CreateSwapchain(*t, error))
+            {
+                CQ_CORE_ERROR("[D3D12] No swap chain for the window: {0}", error);   // (kept without one: said once)
+                Destroy(*t);
+            }
+        }
+        if (t->Acquired)
+            return nullptr;   // already shown with these commands
+        ID3D12Resource* back = BeginBackbuffer(*t, rtv);
+        width = t->Width;
+        height = t->Height;
+        return back;
+    }
+
+    void Core::EndWindow(GLFWwindow* window, WindowProbe* probe)
+    {
+        WindowTarget* t = FindWindow(window);
+        if (!t || !t->Acquired)
+            return;
+        ID3D12Resource* back = t->Backbuffers[t->Current];
+        ID3D12Resource* copy = nullptr;
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT layout{};
+        D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        if (probe)
+        {
+            const D3D12_RESOURCE_DESC desc = back->GetDesc();
+            UINT64 size = 0;
+            m_Device->GetCopyableFootprints(&desc, 0, 1, 0, &layout, nullptr, nullptr, &size);
+            D3D12_HEAP_PROPERTIES heap{};
+            heap.Type = D3D12_HEAP_TYPE_READBACK;
+            D3D12_RESOURCE_DESC buffer{};
+            buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            buffer.Width = size;
+            buffer.Height = buffer.DepthOrArraySize = buffer.MipLevels = 1;
+            buffer.SampleDesc.Count = 1;
+            buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            if (SUCCEEDED(m_Device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, __uuidof(ID3D12Resource), (void**)&copy)))
+            {
+                D3D12_TEXTURE_COPY_LOCATION from{}, to{};
+                from.pResource = back;
+                from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                to.pResource = copy;
+                to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                to.PlacedFootprint = layout;
+                Barrier(back, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                state = D3D12_RESOURCE_STATE_COPY_SOURCE;
+                m_List->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+            }
+        }
+        Barrier(back, state, D3D12_RESOURCE_STATE_PRESENT);
+        m_Shown.push_back(t);
+        if (!copy)
+            return;
+        Flush();
+        void* pixels = nullptr;
+        if (SUCCEEDED(copy->Map(0, nullptr, &pixels)))
+        {
+            probe->Measure((const uint8_t*)pixels, t->Width, t->Height, layout.Footprint.RowPitch, false, false);
+            copy->Unmap(0, nullptr);
+        }
+        copy->Release();
+    }
+
+    void Core::ReleaseWindow(GLFWwindow* window)
+    {
+        WindowTarget* t = FindWindow(window);
+        if (!t)
+            return;
+        Flush();
+        Destroy(*t);
+        m_Windows.erase(std::find_if(m_Windows.begin(), m_Windows.end(), [t](const auto& w) { return w.get() == t; }));
     }
 
     void Core::BeginFrame(Frame& f)
@@ -622,16 +742,16 @@ namespace Conqueror::DX12
 
     void Core::Present()
     {
-        if (!m_Swapchain)
+        if (!m_Main.Swapchain)
             return;
-        if (m_BackbufferAcquired)
+        if (m_Main.Acquired)
         {
-            Barrier(m_Backbuffers[m_CurrentBackbuffer], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
-            m_BackbufferAcquired = false;
+            Barrier(m_Main.Backbuffers[m_Main.Current], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+            m_Main.Acquired = false;
         }
         Submit();
         const UINT flags = (!m_VSync && m_Tearing) ? DXGI_PRESENT_ALLOW_TEARING : 0;
-        const HRESULT hr = m_Swapchain->Present(m_VSync ? 1 : 0, flags);
+        const HRESULT hr = m_Main.Swapchain->Present(m_VSync ? 1 : 0, flags);
         if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET)
             CQ_CORE_ERROR("[D3D12] Device lost (0x{0:x})", (unsigned)m_Device->GetDeviceRemovedReason());
         ++m_FrameSerial;
@@ -730,8 +850,10 @@ namespace Conqueror::DX12
             f.Chunks.clear();
             Release(f.Allocator);
         }
-        ReleaseBackbuffers();
-        Release(m_Swapchain);
+        for (auto& w : m_Windows)
+            Destroy(*w);
+        m_Windows.clear();
+        Destroy(m_Main);
         Release(m_Factory);
         if (m_QueryReadback)
             m_QueryReadback->Unmap(0, nullptr);
@@ -748,8 +870,6 @@ namespace Conqueror::DX12
         m_SamplerTables.clear();
         for (auto& p : m_Pools)
             p.Shutdown();
-        for (auto& r : m_BackbufferRTV)
-            r = CpuDescriptor{};
         Release(m_RootSignature);
         Release(m_List);
         Release(m_Fence);

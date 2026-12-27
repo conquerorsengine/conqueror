@@ -55,6 +55,17 @@ namespace Conqueror
         if (m_Initialized)
             VK::Core::Get().SetVSync(enabled);
     }
+
+    bool VulkanContext::ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        return m_Initialized && VkGL::ShowInWindow(window, texture, probe);
+    }
+
+    void VulkanContext::ReleaseWindow(GLFWwindow* window)
+    {
+        if (m_Initialized)
+            VkGL::ReleaseWindow(window);
+    }
 }
 
 #endif

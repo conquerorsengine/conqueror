@@ -6,10 +6,16 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
 struct GLFWwindow;
+
+namespace Conqueror
+{
+    struct WindowProbe;
+}
 
 namespace Conqueror::VK
 {
@@ -56,7 +62,6 @@ namespace Conqueror::VK
     {
         VkCommandBuffer Cmd = VK_NULL_HANDLE;
         VkFence Fence = VK_NULL_HANDLE;
-        VkSemaphore ImageAvailable = VK_NULL_HANDLE;
         std::vector<RingChunk> Chunks;          // the first piece persistent, the overflows deleted when the frame ends
         std::vector<std::function<void()>> Deletions;
         uint64_t Serial = 0;                    // the global counter that started this frame
@@ -83,6 +88,11 @@ namespace Conqueror::VK
         void Present(VkImage src, uint32_t srcWidth, uint32_t srcHeight);
         void SetVSync(bool enabled);
         void OnResize();
+        // A further window of the program: src (row 0 = bottom, VK_NULL_HANDLE: black) is shown in it with the next submission. Its display is never waited
+        // for: false while no picture of it is free. probe: the shown picture is measured (submits and waits, tests)
+        bool ShowInWindow(GLFWwindow* window, VkImage src, uint32_t srcWidth, uint32_t srcHeight, WindowProbe* probe);
+        // Before the window is destroyed (the GPU must be idle: FlushAndWait)
+        void ReleaseWindow(GLFWwindow* window);
 
         RingAlloc AllocRing(VkDeviceSize size, VkDeviceSize alignment);
         void DeferDelete(std::function<void()> fn);
@@ -108,7 +118,7 @@ namespace Conqueror::VK
         const VkPhysicalDeviceFeatures& Features() const { return m_EnabledFeatures; }
         VkFormat DepthStencilFormat() const { return m_DepthStencilFormat; }
         bool SupportsD24S8() const { return m_D24S8; }
-        VkExtent2D SwapExtent() const { return m_SwapExtent; }
+        VkExtent2D SwapExtent() const { return m_Main.Extent; }
         uint32_t FramebufferWidth() const;
         uint32_t FramebufferHeight() const;
         const std::string& DeviceName() const { return m_DeviceName; }
@@ -127,15 +137,41 @@ namespace Conqueror::VK
 
 
     private:
-        bool CreateSwapchain(std::string& error);
-        void DestroySwapchain();
+        // A window's surface and swap chain
+        struct WindowTarget
+        {
+            GLFWwindow* Window = nullptr;
+            VkSurfaceKHR Surface = VK_NULL_HANDLE;
+            VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
+            VkExtent2D Extent{ 0, 0 };
+            std::vector<VkImage> Images;
+            std::vector<VkSemaphore> Finished;                 // per swap chain image: its drawing is done
+            VkSemaphore Available[kFramesInFlight] = {};       // per frame: the acquired image may be written
+            bool Dirty = false;
+            bool BlueFirst = true;      // the pictures of the swap chain: B, G, R, A (else R, G, B, A)
+            bool Readable = false;                             // the images can be copied from (the test's measurement)
+        };
+        struct ShownImage
+        {
+            WindowTarget* Target = nullptr;
+            uint32_t Image = 0;
+        };
+        void CreateSemaphores(WindowTarget& t);
+        bool CreateSwapchain(WindowTarget& t, std::string& error);
+        void DestroySwapchain(WindowTarget& t);
+        void DestroyTarget(WindowTarget& t);
+        // The target's swap chain fits the window (rebuilt when not; submits and waits then)
+        void FitSwapchain(WindowTarget& t);
+        // The next image of the target, src copied into it (flipped vertically) and shown with the next submission; false: none is free
+        bool CopyToTarget(WindowTarget& t, VkImage src, uint32_t srcWidth, uint32_t srcHeight, uint64_t timeout, VkBuffer readback);
+        // The recorded commands go to the GPU, then the windows' images that are in them are presented
+        void Submit(Frame& f);
         void BeginFrame();
         void RetireFrame(Frame& f);
 
         GLFWwindow* m_Window = nullptr;
         VkInstance m_Instance = VK_NULL_HANDLE;
         VkDebugUtilsMessengerEXT m_Messenger = VK_NULL_HANDLE;
-        VkSurfaceKHR m_Surface = VK_NULL_HANDLE;
         VkPhysicalDevice m_Physical = VK_NULL_HANDLE;
         VkDevice m_Device = VK_NULL_HANDLE;
         VkQueue m_Queue = VK_NULL_HANDLE;
@@ -154,13 +190,10 @@ namespace Conqueror::VK
         VkCommandPool m_Pool = VK_NULL_HANDLE;
         VkPipelineCache m_PipelineCache = VK_NULL_HANDLE;
 
-        VkSwapchainKHR m_Swapchain = VK_NULL_HANDLE;
-        VkFormat m_SwapFormat = VK_FORMAT_B8G8R8A8_UNORM;
-        VkExtent2D m_SwapExtent{ 0, 0 };
-        std::vector<VkImage> m_SwapImages;
-        std::vector<VkSemaphore> m_RenderFinished;   // per swap chain image
+        WindowTarget m_Main;
+        std::vector<std::unique_ptr<WindowTarget>> m_Windows;   // the further windows (ShowInWindow)
+        std::vector<ShownImage> m_Shown;                        // acquired and written in the commands being recorded
         bool m_VSync = true;
-        bool m_SwapchainDirty = false;
 
         Frame m_Frames[kFramesInFlight];
         uint32_t m_FrameIndex = 0;

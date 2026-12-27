@@ -55,6 +55,17 @@ namespace Conqueror
         if (m_Initialized)
             MTL::Core::Get().SetVSync(enabled);
     }
+
+    bool MetalContext::ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        return m_Initialized && MtlGL::ShowInWindow(window, texture, probe);
+    }
+
+    void MetalContext::ReleaseWindow(GLFWwindow* window)
+    {
+        if (m_Initialized)
+            MtlGL::ReleaseWindow(window);
+    }
 }
 
 #endif

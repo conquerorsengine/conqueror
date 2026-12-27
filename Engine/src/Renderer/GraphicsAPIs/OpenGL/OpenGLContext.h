@@ -14,6 +14,7 @@ namespace Conqueror
         virtual bool Init() override;
         virtual void SwapBuffers() override;
         virtual const char* GetName() const override { return "OpenGL"; }
+ bool HasWindowContexts() const override { return true; }
 
     private:
         GLFWwindow* m_WindowHandle;

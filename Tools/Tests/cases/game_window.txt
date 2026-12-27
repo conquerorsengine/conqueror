@@ -13,10 +13,13 @@ comp set Win GameWindowComponent Camera @WinCam
 play
 wait 30
 comp expect Win GameWindowComponent Open true
-comp expect Win GameWindowComponent Frames >10
+# (On a Mac the window takes a picture when the display has shown the last but one: fewer than the frames the editor computes)
+wait_until 5000 comp expect Win GameWindowComponent Frames >10
 comp set Win GameWindowComponent ProbeRequest true
-wait 3
-comp expect Win GameWindowComponent ProbeMean >30
+wait_until 2000 comp expect Win GameWindowComponent ProbeMean >30
+# (upside down the sky would be below)
+comp expect Win GameWindowComponent ProbeTop >210
+comp expect Win GameWindowComponent ProbeBottom <205
 run_cqs_file "{dir}/checks/window_resize.cqs"
 wait 10
 run_cqs_file "{dir}/checks/window_check.cqs"

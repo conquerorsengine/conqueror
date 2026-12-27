@@ -341,6 +341,9 @@ namespace Conqueror::DxGL
     void Shutdown();
     void BeginFrameResources();
     void SwapBuffers();
+    // Further windows (GraphicsContext::ShowInWindow)
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe);
+    void ReleaseWindow(GLFWwindow* window);
 
     Texture* GetTexture(uint32_t name);
     Texture* GetRenderbuffer(uint32_t name);

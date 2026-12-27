@@ -1596,6 +1596,42 @@ float4 PSPresent(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i
         BeginFrameResources();
     }
 
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        auto& core = Core::Get();
+        Texture* t = texture ? GetTexture(texture) : nullptr;
+        if (t && (!t->Image || t->Samples > 1 || t->Depth))
+            t = nullptr;
+        EndRendering();
+        D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
+        uint32_t width = 0, height = 0;
+        if (!EnsureHelpers() || !core.BeginWindow(window, rtv, width, height))
+            return false;
+        if (t)
+        {
+            Transition(*t, kShaderRead);
+            // GL orientation (row 0 = bottom) -> screen (row 0 = top): UV flipped vertically
+            const float uv[4] = { 0.0f, 1.0f, 1.0f, 0.0f };
+            HelperDraw(&rtv, DXGI_FORMAT_R8G8B8A8_UNORM, nullptr, DXGI_FORMAT_UNKNOWN, 1, 0, 0, (int)width, (int)height, uv, HelperPS::Present, GetSRV(*t), 0, true, false);
+        }
+        else
+        {
+            const float black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            core.List()->ClearRenderTargetView(rtv, black, 0, nullptr);
+        }
+        core.EndWindow(window, probe);
+        EndRendering();
+        InvalidateBound();
+        return true;
+    }
+
+    void ReleaseWindow(GLFWwindow* window)
+    {
+        EndRendering();
+        Core::Get().ReleaseWindow(window);
+        InvalidateBound();
+    }
+
     void ReleaseDrawHelpers()
     {
         auto& c = Ctx();

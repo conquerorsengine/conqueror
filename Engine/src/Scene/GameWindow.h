@@ -10,8 +10,9 @@
 // Window (the Godot Window node; in Unity multi-display Display.Activate only goes fullscreen on a second monitor): a separate
 // operating system window in the game. The camera in Camera draws into this window (a Render Target is added to the camera, the
 // texture is shown in the window); the window is moved and resized, its close button emits the close_requested signal and
-// OnCloseRequested is called in scripts. The OpenGL context is shared with the main window. A real window opens on Play in the
-// editor too and closes when the game stops.
+// OnCloseRequested is called in scripts. OpenGL: the window has a context that shares the main window's textures; Vulkan, Direct3D, Metal
+// and WebGPU: the back end shows the camera's texture in it (GraphicsContext::ShowInWindow). A real window opens on Play in the editor too
+// and closes when the game stops. Phones and the web have a single window: the component does nothing there.
 namespace Conqueror
 {
     class Scene;
@@ -30,15 +31,16 @@ namespace Conqueror
 
         // Runtime
         void* Handle = nullptr;                 // GLFWwindow
+        bool Failed = false;                    // the system opens no further window: said once, not tried again in every frame
         bool Open = false;
         bool Focused = false;
         int Frames = 0;                         // the number of frames shown
         bool ProbeRequest = false;              // test: the brightness of the centre region is measured on the next present
-        float ProbeMean = -1.0f;
+        float ProbeMean = -1.0f, ProbeTop = -1.0f, ProbeBottom = -1.0f, ProbeBlue = -1000.0f;
         glm::vec2 AppliedSize{ 0.0f }, AppliedPosition{ -1e9f };
         std::string AppliedTitle;
         bool AppliedVisible = false, AppliedTop = false;
-        uint32_t VertexArray = 0;               // the window context's VAO (VAOs are not shared between contexts)
+        uint32_t VertexArray = 0;               // OpenGL: the window context's VAO (VAOs are not shared between contexts)
     };
 
     namespace GameWindows

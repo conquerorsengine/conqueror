@@ -1582,6 +1582,24 @@ float4 PSColorArray(VSOut i) : SV_Target { return g_SrcArr.SampleLevel(g_Smp, fl
         BeginFrameResources();
     }
 
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe)
+    {
+        auto& core = Core::Get();
+        Texture* t = texture ? GetTexture(texture) : nullptr;
+        core.Context()->OMSetRenderTargets(0, nullptr, nullptr);
+        EndRendering();
+        const bool shown = core.ShowInWindow(window, t && t->Samples <= 1 && !t->Depth ? GetSRV(*t) : nullptr, probe);
+        InvalidateBound();
+        return shown;
+    }
+
+    void ReleaseWindow(GLFWwindow* window)
+    {
+        EndRendering();
+        Core::Get().ReleaseWindow(window);
+        InvalidateBound();
+    }
+
     void ReleaseDrawHelpers()
     {
         ReleaseHelpers();

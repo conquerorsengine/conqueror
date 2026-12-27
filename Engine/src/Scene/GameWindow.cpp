@@ -4,6 +4,7 @@
 #include "Core/Logging/Log.h"
 #include "Renderer/GraphicsAPIs/OpenGL/OpenGLShader.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
+#include "Renderer/RHI/GraphicsContext.h"
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RenderTargetRegistry.h"
 #include "Scene/CameraRenderTarget.h"
@@ -50,6 +51,8 @@ namespace Conqueror
 
         GLFWwindow* MainWindow() { return static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow()); }
 
+        GraphicsContext* Graphics() { return Application::Get().GetWindow().GetGraphicsContext(); }
+
         std::string TargetName(uint32_t entity) { return "GameWindow" + std::to_string(entity); }
 
         void Destroy(GameWindowComponent& w)
@@ -67,6 +70,8 @@ namespace Conqueror
                 glfwMakeContextCurrent(main);
                 OpenGLShader::ForgetCurrentProgram();
             }
+            else if (GraphicsContext* graphics = Graphics())
+                graphics->ReleaseWindow(win);
             glfwDestroyWindow(win);
             w.Handle = nullptr;
             w.Open = false;
@@ -80,28 +85,37 @@ namespace Conqueror
         bool Create(GameWindowComponent& w)
         {
             GLFWwindow* main = MainWindow();
-            if (!main || glfwGetCurrentContext() != main)
+            GraphicsContext* graphics = Graphics();
+            const bool ownContext = graphics && graphics->HasWindowContexts();
+            if (w.Failed || !main || !graphics || (ownContext && glfwGetCurrentContext() != main))
                 return false;
             glfwDefaultWindowHints();
-            GLProfile::ApplyWindowHints();
+            if (ownContext)
+                GLProfile::ApplyWindowHints();
+            else
+                glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
             glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
             glfwWindowHint(GLFW_DECORATED, w.Borderless ? GLFW_FALSE : GLFW_TRUE);
             glfwWindowHint(GLFW_RESIZABLE, w.Resizable ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_FLOATING, w.AlwaysOnTop ? GLFW_TRUE : GLFW_FALSE);
             const int width = std::max(1, (int)w.Size.x), height = std::max(1, (int)w.Size.y);
-            GLFWwindow* win = glfwCreateWindow(width, height, w.Title.c_str(), nullptr, main);   // the context is shared (textures in common)
+            GLFWwindow* win = glfwCreateWindow(width, height, w.Title.c_str(), nullptr, ownContext ? main : nullptr);   // OpenGL: textures in common
             glfwDefaultWindowHints();
             if (!win)
             {
                 CQ_CORE_WARN("[Window] Could not create the window \"{0}\"", w.Title);
+                w.Failed = true;
                 return false;
             }
-            glfwMakeContextCurrent(win);
-            OpenGLShader::ForgetCurrentProgram();
-            glfwSwapInterval(0);   // do not let vertical sync hold up the main loop
-            glGenVertexArrays(1, &w.VertexArray);
-            glfwMakeContextCurrent(main);
-            OpenGLShader::ForgetCurrentProgram();
+            if (ownContext)
+            {
+                glfwMakeContextCurrent(win);
+                OpenGLShader::ForgetCurrentProgram();
+                glfwSwapInterval(0);   // do not let vertical sync hold up the main loop
+                glGenVertexArrays(1, &w.VertexArray);
+                glfwMakeContextCurrent(main);
+                OpenGLShader::ForgetCurrentProgram();
+            }
             w.Handle = win;
             w.Open = true;
             w.AppliedTitle = w.Title;
@@ -128,13 +142,31 @@ namespace Conqueror
             rt.UpdateMode = w.Visible ? RenderTargetUpdate::Always : RenderTargetUpdate::Disabled;
         }
 
+        void KeepProbe(GameWindowComponent& w, const WindowProbe& probe)
+        {
+            w.ProbeMean = probe.Mean;
+            w.ProbeTop = probe.Top;
+            w.ProbeBottom = probe.Bottom;
+            w.ProbeBlue = probe.Blue;
+            w.ProbeRequest = false;
+        }
+
         void Present(uint32_t entity, GameWindowComponent& w, int fbWidth, int fbHeight)
         {
             GLFWwindow* main = MainWindow();
             GLFWwindow* win = static_cast<GLFWwindow*>(w.Handle);
+            auto target = RenderTargetRegistry::Find(TargetName(entity));
+            if (!w.VertexArray)
+            {
+                WindowProbe probe;
+                if (Graphics()->ShowInWindow(win, target ? target->GetRendererID() : 0, w.ProbeRequest ? &probe : nullptr))
+                    ++w.Frames;
+                if (w.ProbeRequest && probe.Mean >= 0.0f)
+                    KeepProbe(w, probe);
+                return;
+            }
             if (!BlitShader())
                 BlitShader() = Shader::Create("GameWindowBlit", kBlitVertex, kBlitFragment);
-            auto target = RenderTargetRegistry::Find(TargetName(entity));
             const bool program = BlitShader() && BlitShader()->IsValid();
             glfwMakeContextCurrent(win);
             OpenGLShader::ForgetCurrentProgram();
@@ -157,16 +189,13 @@ namespace Conqueror
             }
             if (w.ProbeRequest)
             {
-                // Test: the middle of the shown image (the back buffer before the swap)
-                const int pw = std::max(1, fbWidth / 2), ph = std::max(1, fbHeight / 2);
-                std::vector<unsigned char> px((size_t)pw * ph * 4);
+                // Test: the shown image (the back buffer before the swap)
+                std::vector<unsigned char> px((size_t)fbWidth * fbHeight * 4);
                 glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                glReadPixels(fbWidth / 4, fbHeight / 4, pw, ph, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-                double sum = 0.0;
-                for (size_t i = 0; i < px.size(); i += 4)
-                    sum += (px[i] + px[i + 1] + px[i + 2]) / 3.0;
-                w.ProbeMean = (float)(sum / std::max<size_t>(1, px.size() / 4));
-                w.ProbeRequest = false;
+                glReadPixels(0, 0, fbWidth, fbHeight, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+                WindowProbe probe;
+                probe.Measure(px.data(), (uint32_t)fbWidth, (uint32_t)fbHeight, (size_t)fbWidth * 4, true, false);
+                KeepProbe(w, probe);
             }
             glfwSwapBuffers(win);
             glfwMakeContextCurrent(main);
@@ -310,7 +339,8 @@ namespace Conqueror
             .Describe("Godot Window: a separate operating-system window while the game runs. The Camera renders into it (give it its own "
                       "camera, not the main one); it can be moved and resized, and its close button emits close_requested and calls "
                       "OnCloseRequested on this object's scripts. Scripts: GameWindowShow / Hide / SetTitle / SetSize / GetSize / "
-                      "GrabFocus / HasFocus. (Unity only has Display.Activate for a second monitor.)")
+                      "GrabFocus / HasFocus. Works with every graphics API of the desktop (OpenGL, Vulkan, Direct3D 11 / 12, Metal, WebGPU); phones and "
+                      "the web have a single window. (Unity only has Display.Activate for a second monitor.)")
             .Field("Title", "Title", &C::Title)
             .Field("Size", "Size", &C::Size)
             .Field("Position", "Position", &C::Position).Tooltip("Screen position (on Wayland the compositor places windows itself)")
@@ -325,6 +355,9 @@ namespace Conqueror
             .Field("Frames", "Frames", &C::Frames).ReadOnly()
             // Test (automation): the middle of the window is measured at the next present
             .Field("ProbeRequest", "Probe Request", &C::ProbeRequest).NoSerialize().VisibleIf([](const C&) { return false; })
-            .Field("ProbeMean", "Probe Mean", &C::ProbeMean).ReadOnly().VisibleIf([](const C&) { return false; });
+            .Field("ProbeMean", "Probe Mean", &C::ProbeMean).ReadOnly().VisibleIf([](const C&) { return false; })
+            .Field("ProbeTop", "Probe Top", &C::ProbeTop).ReadOnly().VisibleIf([](const C&) { return false; })
+            .Field("ProbeBottom", "Probe Bottom", &C::ProbeBottom).ReadOnly().VisibleIf([](const C&) { return false; })
+            .Field("ProbeBlue", "Probe Blue", &C::ProbeBlue).ReadOnly().VisibleIf([](const C&) { return false; });
     }
 }

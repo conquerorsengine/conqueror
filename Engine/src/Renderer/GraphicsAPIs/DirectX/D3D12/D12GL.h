@@ -302,6 +302,9 @@ namespace Conqueror::D12GL
     const DX12::CpuDescriptor* CurrentTLASSRV();
     void BeginFrameResources();
     void SwapBuffers();
+    // Further windows (GraphicsContext::ShowInWindow)
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe);
+    void ReleaseWindow(GLFWwindow* window);
 
     Texture* GetTexture(uint32_t name);
     Texture* GetRenderbuffer(uint32_t name);

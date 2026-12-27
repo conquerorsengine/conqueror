@@ -30,6 +30,7 @@
 #include <vector>
 
 struct GLFWwindow;
+namespace Conqueror { struct WindowProbe; }
 
 namespace Conqueror::WgpuGL
 {
@@ -309,11 +310,19 @@ namespace Conqueror::WgpuGL
     bool AcquireSurface(WGPUTexture& texture, uint32_t& width, uint32_t& height);
     bool SurfaceSize(uint32_t& width, uint32_t& height);   // the size of the window's framebuffer (without acquiring a texture)
     void PresentSurface();
+    // The surface of a further window (made at its first picture); PresentWindow submits what was drawn into it
+    bool AcquireWindow(GLFWwindow* window, WGPUTexture& texture, uint32_t& width, uint32_t& height);
+    bool WindowReadable();   // its pictures can be copied from (the test's measurement)
+    void PresentWindow(GLFWwindow* window);
+    void ReleaseSurface(GLFWwindow* window);
 
     bool Install(std::string& error);
     void Shutdown();
     void BeginFrameResources();
     void SwapBuffers();
+    // Further windows (GraphicsContext::ShowInWindow)
+    bool ShowInWindow(GLFWwindow* window, uint32_t texture, WindowProbe* probe);
+    void ReleaseWindow(GLFWwindow* window);
 
     Texture* GetTexture(uint32_t name);
     Texture* GetRenderbuffer(uint32_t name);

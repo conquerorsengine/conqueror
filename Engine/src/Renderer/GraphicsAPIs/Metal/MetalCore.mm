@@ -2,6 +2,7 @@
 
 #include "MetalCore.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/RHI/GraphicsContext.h"
 #include "Renderer/LostFrames.h"
 
 #if defined(CQ_PLATFORM_IOS)
@@ -399,6 +400,12 @@ namespace Conqueror::MTL
         }
     }
 
+    // TRIAL
+    static int ZzMode() { static const int m = std::getenv("ZZ_WIN_MODE") ? atoi(std::getenv("ZZ_WIN_MODE")) : 1; return m; }
+    static std::atomic<int> z_Begin{0}, z_NoPic{0}, z_Taken{0}, z_Handler{0}, z_Shown{0}, z_Done{0}, z_Nil{0}, z_WaitUs{0}, z_MainHandler{0}, z_MainShown{0}, z_MainFrames{0}, z_MainNil{0}, z_MainWaitUs{0};
+    static std::shared_ptr<std::atomic<int>> z_Pending = std::make_shared<std::atomic<int>>(0);
+    static void ZzMax(std::atomic<int>& a, uint64_t ns) { const int us = (int)(ns / 1000); int old = a; while (us > old && !a.compare_exchange_weak(old, us)) {} }
+
     id<CAMetalDrawable> Core::Drawable()
     {
         if (m_Drawable || m_Gone)   // gone: the pictures under way never come back, nextDrawable would wait a second for one in every frame
@@ -406,8 +413,155 @@ namespace Conqueror::MTL
         const CGSize want = CGSizeMake(FramebufferWidth(), FramebufferHeight());
         if (m_Layer.drawableSize.width != want.width || m_Layer.drawableSize.height != want.height)
             m_Layer.drawableSize = want;
+        const uint64_t z0 = NowNs();
         m_Drawable = [m_Layer nextDrawable];
+        ZzMax(z_MainWaitUs, NowNs() - z0);
+        if (!m_Drawable) ++z_MainNil;
         return m_Drawable;
+    }
+
+    void Core::AskPicture(const WindowTarget& t)
+    {
+        std::shared_ptr<NextPicture> next = t.Next;
+        CAMetalLayer* layer = t.Layer;
+        {
+            std::lock_guard<std::mutex> lock(next->Lock);
+            next->Asked = true;
+        }
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
+            @autoreleasepool
+            {
+                const uint64_t z0 = NowNs();
+                id<CAMetalDrawable> drawable = [layer nextDrawable];
+                ZzMax(z_WaitUs, NowNs() - z0);
+                if (!drawable) ++z_Nil;
+                std::lock_guard<std::mutex> lock(next->Lock);
+                next->Ready = drawable;
+                next->Asked = false;
+            }
+        });
+    }
+
+    id<CAMetalDrawable> Core::BeginWindow(GLFWwindow* window)
+    {
+#if defined(CQ_PLATFORM_IOS)
+        (void)window;   // a single window
+        return nil;
+#else
+        if (m_Gone)
+            return nil;
+        auto it = std::find_if(m_Windows.begin(), m_Windows.end(), [window](const WindowTarget& w) { return w.Window == window; });
+        if (it == m_Windows.end())
+        {
+            NSWindow* nsWindow = (NSWindow*)glfwGetCocoaWindow(window);
+            if (!nsWindow)
+                return nil;
+            WindowTarget t;
+            t.Window = window;
+            t.Layer = [CAMetalLayer layer];
+            t.Layer.device = m_Device;
+            t.Layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+            t.Layer.framebufferOnly = NO;             // the test reads the picture
+            t.Layer.maximumDrawableCount = 3;
+            t.Layer.displaySyncEnabled = NO;
+            t.Layer.contentsScale = [nsWindow backingScaleFactor];
+            t.Next = std::make_shared<NextPicture>();
+            if (ZzMode() == 2)
+            {
+                [[nsWindow contentView] setLayer:t.Layer];
+                [[nsWindow contentView] setWantsLayer:YES];
+            }
+            else
+            {
+                [[nsWindow contentView] setWantsLayer:YES];
+                [[nsWindow contentView] setLayer:t.Layer];
+            }
+            it = m_Windows.insert(m_Windows.end(), t);
+        }
+        WindowTarget& t = *it;
+        ++z_Begin;
+        if (ZzMode() == 0)
+        {
+            if (t.Drawable || z_Pending->load() >= 2) { ++z_NoPic; return nil; }
+            int zw = 0, zh = 0;
+            glfwGetFramebufferSize(window, &zw, &zh);
+            if (t.Layer.drawableSize.width != zw || t.Layer.drawableSize.height != zh)
+                t.Layer.drawableSize = CGSizeMake(std::max(zw, 1), std::max(zh, 1));
+            const uint64_t z0 = NowNs();
+            t.Drawable = [t.Layer nextDrawable];
+            ZzMax(z_WaitUs, NowNs() - z0);
+            if (t.Drawable) ++z_Taken; else ++z_Nil;
+            return t.Drawable;
+        }
+        {
+            std::lock_guard<std::mutex> lock(t.Next->Lock);
+            if (t.Next->Asked)
+            {
+                ++z_NoPic;
+                return nil;
+            }
+            t.Drawable = t.Next->Ready;
+            t.Next->Ready = nil;
+        }
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window, &w, &h);
+        const NSUInteger width = (NSUInteger)std::max(w, 1), height = (NSUInteger)std::max(h, 1);
+        if (t.Drawable && (t.Drawable.texture.width != width || t.Drawable.texture.height != height))
+            t.Drawable = nil;   // of the size before
+        if (!t.Drawable)
+        {
+            if (t.Layer.drawableSize.width != width || t.Layer.drawableSize.height != height)
+                t.Layer.drawableSize = CGSizeMake(width, height);
+            AskPicture(t);
+            ++z_NoPic;
+        }
+        else
+            ++z_Taken;
+        return t.Drawable;
+#endif
+    }
+
+    void Core::EndWindow(GLFWwindow* window, WindowProbe* probe)
+    {
+        auto it = std::find_if(m_Windows.begin(), m_Windows.end(), [window](const WindowTarget& w) { return w.Window == window; });
+        if (it == m_Windows.end() || !it->Drawable)
+            return;
+        id<CAMetalDrawable> drawable = it->Drawable;
+        it->Drawable = nil;
+        const uint32_t width = (uint32_t)drawable.texture.width, height = (uint32_t)drawable.texture.height;
+        id<MTLBuffer> copy = nil;
+        if (probe)
+        {
+            copy = [m_Device newBufferWithLength:(NSUInteger)width * height * 4 options:MTLResourceStorageModeShared];
+            [Blit() copyFromTexture:drawable.texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(width, height, 1)
+                           toBuffer:copy destinationOffset:0 destinationBytesPerRow:(NSUInteger)width * 4 destinationBytesPerImage:(NSUInteger)width * height * 4];
+        }
+        EndEncoding();
+        z_Pending->fetch_add(1);
+        id<MTLCommandBuffer> zcmd = CommandBuffer();
+        [drawable addPresentedHandler:^(id<MTLDrawable> d) { ++z_Handler; if (d.presentedTime > 0.0) ++z_Shown; z_Pending->fetch_sub(1); }];
+        [zcmd addCompletedHandler:^(id<MTLCommandBuffer>) { ++z_Done; }];
+        [zcmd presentDrawable:drawable];
+        if (ZzMode() != 0)
+            AskPicture(*it);
+        if (copy)
+        {
+            Flush();
+            probe->Measure((const uint8_t*)[copy contents], width, height, (size_t)width * 4, false, true);
+        }
+    }
+
+    void Core::ReleaseWindow(GLFWwindow* window)
+    {
+        auto it = std::find_if(m_Windows.begin(), m_Windows.end(), [window](const WindowTarget& w) { return w.Window == window; });
+        if (it == m_Windows.end())
+            return;
+        Flush();
+        m_Windows.erase(it);
+#if !defined(CQ_PLATFORM_IOS)
+        if (NSWindow* nsWindow = (NSWindow*)glfwGetCocoaWindow(window))
+            [[nsWindow contentView] setLayer:nil];
+#endif
     }
 
     void Core::Present()
@@ -415,7 +569,27 @@ namespace Conqueror::MTL
         EndEncoding();
         id<MTLCommandBuffer> cmd = CommandBuffer();
         if (m_Drawable)
+        {
+            [m_Drawable addPresentedHandler:^(id<MTLDrawable> d) { ++z_MainHandler; if (d.presentedTime > 0.0) ++z_MainShown; }];
             [cmd presentDrawable:m_Drawable];
+        }
+        ++z_MainFrames;
+        {
+            static uint64_t zLast = NowNs();
+            if (NowNs() - zLast > 1000000000ull && !m_Windows.empty())
+            {
+                const double sec = (double)(NowNs() - zLast) / 1e9;
+                zLast = NowNs();
+                NSWindow* w2 = (NSWindow*)glfwGetCocoaWindow(m_Windows[0].Window);
+                NSWindow* w1 = nil;
+                for (NSWindow* w in [NSApp windows]) if (w != w2 && [w isVisible]) { w1 = w; break; }
+                CQ_CORE_INFO("[ZZWIN] mode {0} {1:.2f}s | win begin {2} nopic {3} taken {4} handler {5} shown {6} done {7} nil {8} wait {9} ms seen {10} visible {11} hz-sync {12} | main frames {13} handler {14} shown {15} nil {16} wait {17} ms seen {18} sync {19}",
+                             ZzMode(), sec, z_Begin.exchange(0), z_NoPic.exchange(0), z_Taken.exchange(0), z_Handler.exchange(0), z_Shown.exchange(0), z_Done.exchange(0), z_Nil.exchange(0),
+                             z_WaitUs.exchange(0) / 1000.0, ([w2 occlusionState] & NSWindowOcclusionStateVisible) ? 1 : 0, [w2 isVisible] ? 1 : 0, m_Windows[0].Layer.displaySyncEnabled ? 1 : 0,
+                             z_MainFrames.exchange(0), z_MainHandler.exchange(0), z_MainShown.exchange(0), z_MainNil.exchange(0), z_MainWaitUs.exchange(0) / 1000.0,
+                             w1 && ([w1 occlusionState] & NSWindowOcclusionStateVisible) ? 1 : 0, m_Layer.displaySyncEnabled ? 1 : 0);
+            }
+        }
         const uint64_t serial = m_FrameSerial;
         dispatch_semaphore_t sem = m_Inflight;
         volatile uint64_t* completed = &m_CompletedFrame;
@@ -561,6 +735,7 @@ namespace Conqueror::MTL
         for (Frame& f : m_Frames)
             f.Chunks.clear();
         m_Drawable = nil;
+        m_Windows.clear();
 #if !defined(CQ_PLATFORM_IOS)
         if (m_Layer)
         {
