@@ -3,8 +3,11 @@
 # Liste 1 items 2, 4, 11: walking sideways past the targets, the picture of TAA + NIS lagged 0.15 pixels behind SSAA's: the history's place was computed with the nearest depth
 # of the pixel's samples, on a slanted wall 0.004 pixels ahead of its middle in every frame. And the walls' and the ground's lines were cut out of the history wherever a surface
 # slides faster than 2 internal pixels a frame. The same path with SSAA and TAA + NIS, each in its own play session (the moving targets start equal)
-# Shift 0.149 px -> 0.02, lines LINES_OLD -> LINES_NEW of SSAA's depth, mean error ERR_OLD -> ERR_NEW levels
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} walk_ssaa walk_nis 20 53 1.8 0.06 0.9
+# Shift 0.149 px -> 0.02, lines 0.82 -> 0.95 of SSAA's depth, mean error 1.86 -> 1.12 levels (without the raw samples of the last frames, r.TAAURawFrames: 0.93, 1.52)
+# The targets move by themselves: their pixels follow them through the raw frames (ExactHistMoves.cqsh). The boards' thin dark frame had 0.60 of SSAA's depth, now 0.88, their mean
+# error 10.4 -> 6.9 levels
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} walk_ssaa walk_nis 20 53 1.2 0.06 0.93
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} walk_ssaa walk_nis 12 53 7.6 0.83
 timeout 600
 fixed_step 60
 wait 60

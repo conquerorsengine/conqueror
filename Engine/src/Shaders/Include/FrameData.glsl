@@ -45,7 +45,8 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     ivec4 FeatureFlags;          // x HDR output, y lightmap, z APV, w reflection probe count
     ivec4 DebugParams;           // x view mode (editor), y area light count
     vec4 RenderParams;           // x material texture mip bias (upscaling: when the internal resolution is low, textures from the mip at the output resolution),
-                                 // y our TAAU's / SGSR 2's extra bias (CQ_MaterialLodBias), z 1: nearer textures take it too (our TAAU)
+                                 // y our TAAU's / SGSR 2's extra bias (CQ_MaterialLodBias), z 1: nearer textures take it too (our TAAU),
+                                 // w 1: in motion too, TAAU makes the pixels of the raw samples of the last frames (0..1, less in a fast turn)
 
     // the Ray Traced GI probe volume (Include/DynamicGI.glsl)
     vec4 GIVolume0;              // xyz the smallest cell, w probe spacing (m; 0 = off)

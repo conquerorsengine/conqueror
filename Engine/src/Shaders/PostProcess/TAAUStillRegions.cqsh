@@ -16,6 +16,7 @@ void main()
 layout(location = 0) out vec4 Region;
 uniform sampler2D u_Mask;
 uniform int u_HasMask = 0;
+uniform int u_HasReactive = 0;   // 0.5: something transparent (the mask's g) in reach: TAAUStillReactive.cqsh draws the region
 uniform sampler2D u_MotionTiles;
 uniform int u_HasMotionTiles = 0;
 uniform vec2 u_InSize;     // the internal resolution
@@ -28,6 +29,7 @@ void main()
     ivec2 a = ivec2(floor(((first + 0.5) * u_OutTexel + u_JitterUV) * u_InSize)) - 2;
     ivec2 b = ivec2(floor(((first + 15.5) * u_OutTexel + u_JitterUV) * u_InSize)) + 2;
     float marked = 0.0;
+    vec4 covered = vec4(0.0);
     if (u_HasMotionTiles == 1)
     {
         ivec2 last = textureSize(u_MotionTiles, 0) - 1;
@@ -44,8 +46,10 @@ void main()
             {
                 vec2 corner = vec2(x + 1, y + 1) * texel;   // between the pixels x, x + 1 and y, y + 1
                 most = max(most, max(textureGather(u_Mask, corner, 0), textureGather(u_Mask, corner, 2)));
+                if (u_HasReactive == 1)
+                    covered = max(covered, textureGather(u_Mask, corner, 1));
             }
         marked = max(marked, max(max(most.x, most.y), max(most.z, most.w)));
     }
-    Region = vec4(marked > 0.5 ? 1.0 : 0.0);
+    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.5 ? 1.0 : 0.0);
 }

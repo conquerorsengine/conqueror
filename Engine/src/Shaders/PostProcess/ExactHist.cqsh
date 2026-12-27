@@ -36,8 +36,7 @@ uniform int u_Plain = 0;             // 1: mark them
 uniform sampler2D u_ExactWide;       // the nearest / farthest of u_ExactRange over 5x5 output pixels
 uniform sampler2D u_MotionTiles;     // MotionTiles.cqsh, around the pixel: r an object velocity, a mark, a moving object or a moving shadow volume
 uniform int u_HasMotionTiles = 0;
-uniform vec3 u_Vignette = vec3(0.0);        // Composite.cqsh's vignette: where it begins and where it is complete (picture heights from the middle), z 1: on
-uniform vec3 u_VignetteColor = vec3(0.0);
+#include "Include/Vignette.glsl"
 
 // 352: Lanczos-3 history sampling (6x6 taps; the same as native TAA). While moving the history is resampled every frame with a sub-pixel
 // shift; at a half-pixel shift Catmull-Rom weakened a thin line (the gap between the pyramid's cubes, a texture line) by ~12 % per frame,
@@ -330,11 +329,9 @@ bool PlainPixel(vec2 r, vec2 uv, float prevW)
 // The vignette belongs to the place on the screen, not to the surface: the history gets this pixel's instead of its old place's. Walking or turning, the history (25-50 frames) carried
 // the corners' darkening along, and only its clamp to this frame's colours hid it. It mixes linear light with its colour (Composite.cqsh); with a black one that is a factor, in
 // sRGB (1.055 x ^ (1 / 2.4) - 0.055) a factor on the value + 0.055
-vec3 MoveVignette(vec3 color, vec2 from, vec2 to)
+vec3 MoveVignette(vec3 color, vec2 from, float now)
 {
-    vec2 aspect = vec2(u_OutTexel.y / u_OutTexel.x, 1.0);
-    float before = max(1.0 - smoothstep(u_Vignette.x, u_Vignette.y, length((from - 0.5) * aspect)), 0.02);
-    float now = max(1.0 - smoothstep(u_Vignette.x, u_Vignette.y, length((to - 0.5) * aspect)), 0.02);
+    float before = VignetteAt(from);
     if (before == now)
         return color;
     if (u_VignetteColor == vec3(0.0))
@@ -342,11 +339,19 @@ vec3 MoveVignette(vec3 color, vec2 from, vec2 to)
     return LinearToSRGB(clamp(mix(u_VignetteColor, (SRGBToLinear(color) - u_VignetteColor) / before + u_VignetteColor, now), 0.0, 1.0));
 }
 
+#include "Include/RawFrames.glsl"
+
 void main()
 {
     v_UV = gl_FragCoord.xy * u_OutTexel;
     vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
+    vec3 raw;
+    if (u_RawCount > 1 && RawColor(r, mixed, raw))
+    {
+        FragColor = vec4(raw, 13.0);   // 5: the small program draws it, + 8: the pixel's colour itself
+        return;
+    }
     vec2 uv;
     float prevW, sameSurface;
     vec4 h = HistoryForTAAU(r, mixed, uv, prevW, sameSurface);
@@ -355,7 +360,7 @@ void main()
     if (h.a > 0.0)
         h.rgb = SampleHistoryL3(uv);
     if (h.a > 0.0 && u_Vignette.z > 0.0)
-        h.rgb = MoveVignette(h.rgb, uv, v_UV);
+        h.rgb = MoveVignette(h.rgb, uv, VignetteAt(v_UV));
     // Rounded to the target's 16 bits: the graphics card cuts the digits off, and the history, written here anew in every frame of a walk, would get a little darker each time
     h.rgb = uintBitsToFloat((floatBitsToUint(h.rgb) + 0x1000u) & 0xFFFFE000u);
     FragColor = vec4(h.rgb, (plain ? 5.0 : h.a) + sameSurface);

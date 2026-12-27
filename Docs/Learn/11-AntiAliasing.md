@@ -92,6 +92,10 @@ New scenes use **FXAA** with **Temporal Stability** on, which accumulates FXAA's
 
 > With an upscaler the anti-aliasing method still matters: a temporal method (TAA, DLAA, XeSS AA, or FXAA / SMAA with Temporal
 > Stability) gives the upscaler a clean, stable image to enlarge.
+>
+> While the camera moves, TAA with FSR 1, CAS or NIS builds the picture from the samples of the last eight frames, so lines, textures
+> and edges stay sharp. This takes 60 MB of graphics memory for a 1920x1080 picture at Quality, and 30 MB more while objects move
+> by themselves; `r.TAAURawFrames 0` turns it off to compare.
 
 ## Choosing
 

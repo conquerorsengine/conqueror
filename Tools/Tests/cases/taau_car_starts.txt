@@ -1,0 +1,48 @@
+# template: vehicle
+# serial
+# Liste 1 items 2, 4, 7: a car starts, SSAA and TAA + NIS on the same path. Two things made the whole picture softer than it had to be:
+# - its windows are transparent and move, so they write the reactive mask, and one such pixel in view took the whole picture to the program that knows every event, without the raw
+#   samples of the last frames: the finish line was drawn dashed (its part of the picture: 10.0 levels from SSAA, now 4.9). TAAUReactive.cqsh draws only the regions around the windows
+# - its brake light goes out: every change of a lamp turned the finer texture level off for a third of a second (made for TAA at the native resolution, whose history does not take the
+#   frames of a flash). The grain of the asphalt behind the car fell to 0.35 - 0.43 of SSAA's contrast. TAAU takes the change out of what it accumulates and keeps the finer level
+# check: python3 -I {dir}/checks/region_against_ssaa.py {work} car_ssaa car_nis 30 49 0.346,0.390,0.483,0.471 7.0
+# check: python3 -I {dir}/checks/region_against_ssaa.py {work} car_ssaa car_nis 18 40 0.346,0.790,0.692,0.941 3.6 0.65
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+render_setting Post.AutoExposure 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+random_seed 7
+play
+wait 60
+key_down W
+wait 100
+record_start png fixed fps=60 out={work}/car_ssaa
+wait 50
+record_stop
+key_up W
+wait 20
+stop
+wait 20
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+random_seed 7
+play
+wait 60
+key_down W
+wait 100
+record_start png fixed fps=60 out={work}/car_nis
+wait 50
+record_stop
+key_up W
+wait 20
+stop
+wait 5
+quit

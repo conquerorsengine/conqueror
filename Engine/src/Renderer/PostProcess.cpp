@@ -164,10 +164,13 @@ namespace Conqueror
         LoadShader("TAAU", "Engine/src/Shaders/PostProcess/TAAU.cqsh");
         // OWN-1: TAAU in a frame without events, the camera still / moving (Include/TAAUFragment.glsl)
         LoadShader("TAAUStill", "Engine/src/Shaders/PostProcess/TAAUStill.cqsh");
+        LoadShader("RawFrame", "Engine/src/Shaders/PostProcess/RawFrame.cqsh");
         LoadShader("TAAUStillPlain", "Engine/src/Shaders/PostProcess/TAAUStillPlain.cqsh");
         LoadShader("TAAUStillRegions", "Engine/src/Shaders/PostProcess/TAAUStillRegions.cqsh");
         LoadShader("TAAUMove", "Engine/src/Shaders/PostProcess/TAAUMove.cqsh");
         LoadShader("TAAUPlain", "Engine/src/Shaders/PostProcess/TAAUPlain.cqsh");
+        LoadShader("TAAUReactive", "Engine/src/Shaders/PostProcess/TAAUReactive.cqsh");
+        LoadShader("TAAUStillReactive", "Engine/src/Shaders/PostProcess/TAAUStillReactive.cqsh");
         LoadShader("TAAUPlainRegions", "Engine/src/Shaders/PostProcess/TAAUPlainRegions.cqsh");
         LoadShader("MovingShadowMask", "Engine/src/Shaders/PostProcess/MovingShadowMask.cqsh");
         LoadShader("SGSR2_Convert", "Engine/src/Shaders/PostProcess/SGSR2_Convert.cqsh");
@@ -235,6 +238,7 @@ namespace Conqueror
         LoadShader("FSR2FreezeMask", "Engine/src/Shaders/PostProcess/FSR2FreezeMask.cqsh");
         LoadShader("TransientLight", "Engine/src/Shaders/PostProcess/TransientLight.cqsh");
         LoadShader("ExactHist", "Engine/src/Shaders/PostProcess/ExactHist.cqsh");
+        LoadShader("ExactHistMoves", "Engine/src/Shaders/PostProcess/ExactHistMoves.cqsh");
         LoadShader("ExactFill", "Engine/src/Shaders/PostProcess/ExactFill.cqsh");
         LoadShader("MotionTiles", "Engine/src/Shaders/PostProcess/MotionTiles.cqsh");
         LoadShader("MotionTilesMask", "Engine/src/Shaders/PostProcess/MotionTilesMask.cqsh");
@@ -374,6 +378,10 @@ namespace Conqueror
         DestroyTarget(m_TAAUFarHist[0]);
         DestroyTarget(m_TAAUFarHist[1]);
         DestroyTarget(m_TAAUExactHist);
+        DestroyTarget(m_RawTarget);
+        DestroyTarget(m_RawVelocity);
+        for (RawFrame& frame : m_RawFrames)
+            frame = RawFrame{};
         DestroyTarget(m_TAAUMask);
         DestroyTarget(m_TAAUShadowHist[0]);
         DestroyTarget(m_TAAUShadowHist[1]);
@@ -1245,7 +1253,7 @@ namespace Conqueror
     }
 
     // What the 5x5 of FSR2Hold.cqsh and the 3x3 of TAAU look for around a pixel, per 4x4 internal pixels (MotionTiles.cqsh). Once per frame; 0: not available
-    uint32_t PostProcessStack::RunMotionTiles(uint32_t mask, uint32_t reactive)
+    uint32_t PostProcessStack::RunMotionTiles(uint32_t mask, uint32_t reactive, bool maskReactive)
     {
         if (m_MotionTilesFrame == m_FrameIndex + 1 && m_MotionTiles.Texture)
             return m_MotionTiles.Texture;
@@ -1266,6 +1274,7 @@ namespace Conqueror
         if (mask)
         {
             shader->SetInt("u_Mask", 3);
+            shader->SetInt("u_HasReactive", maskReactive ? 1 : 0);
             BindTexture(3, mask);
             m_MotionTilesShadows = false;
             m_MotionTilesReactive = 0;
@@ -1591,6 +1600,21 @@ namespace Conqueror
     bool PostProcessStack::GetCurrentNearDetailLod()
     {
         return s_Current && s_Current->m_Upscaler == UpscalerMode::TAAU;
+    }
+
+    bool PostProcessStack::AreLightChangesSplit(const void* view)
+    {
+        return s_Current && s_Current == view && s_Current->m_LightChangesSplit;
+    }
+
+    float PostProcessStack::GetCurrentRawFrames(const glm::vec4& cameraMotion)
+    {
+        if (!s_Current || !s_Current->m_RawUsed)
+            return 0.0f;
+        // In a fast turn most surfaces have been in view for a few frames only: too few samples to average the finer level's noise. Turning by 400 degrees a second (7 % of the picture's
+        // width a frame) the picture had up to 1.19 of SSAA's high frequency with it, 1.06 without (test viewport_turn_settle_sharpness); at 120 degrees a second (2 %) it came closer to SSAA
+        const float share = cameraMotion.w / (float)std::max(s_Current->m_Width, 1u);
+        return 1.0f - glm::smoothstep(0.03f, 0.06f, share);
     }
 
     glm::vec4 PostProcessStack::GetCurrentCameraMotion(const glm::mat4& viewProj)
@@ -2224,13 +2248,18 @@ namespace Conqueror
     // How much of the sharpener's change of weak detail stays after TAAU (Sharpen.cqsh; x the camera still, y walking). NIS draws it too softly, CAS
     // sharpens it more than SSAA shows it. Mean error against SSAA in the FPS template, still / walking (levels):
     // FSR 1 with NIS's shares 0.700 / 1.399, with its own 0.699 / 1.330; CAS 0.798 / 1.564 -> 0.720 / 1.405; TSR 0.674 / 1.397 -> 0.675 / 1.328
-    static glm::vec2 SharpenerShare(UpscalerMode sharpener)
+    // z: how much of the whole change stays on a pixel made of raw samples (ExactHist.cqsh), which has lost nothing to make up for. With all of it the walking picture was sharper than
+    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10; now 1.08, 1.05, 1.02) and its lines too dark: error walking sideways NIS 2.77 -> 2.51 levels, CAS 2.83 -> 2.03, FSR 1 1.96 -> 1.83.
+    // NIS with half of it came nearer still (1.07, 2.37), but thin lines were paler than before the raw samples (taau_walk_forward, taau_walk_lines).
+    // CAS standing: 0.5 was right for the coarser textures surfaces had before (1.08 of SSAA's sharpness with it, now 1.01)
+    // w: how much of the whole change stays on the other pixels: standing, CAS on the finer textures was 0.780 levels off SSAA (0.760 on the coarser ones), with 0.85 of it 0.753
+    static glm::vec4 SharpenerShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 1.15f, 1.85f };
-            case UpscalerMode::CAS: return { 0.5f, 0.7f };
-            default:                return { 1.0f, 1.0f };
+            case UpscalerMode::NIS: return { 1.15f, 1.85f, 0.65f, 1.0f };
+            case UpscalerMode::CAS: return { 0.2f, 0.7f, 0.15f, 0.85f };
+            default:                return { 1.0f, 1.0f, 0.1f, 1.0f };
         }
     }
 
@@ -3084,6 +3113,7 @@ namespace Conqueror
         // If the TAAU path runs it turns it back on (334: the opaque draws are recorded for the
         // exact depth)
         m_WantDepthReplayTAAU = false;
+        m_LightChangesSplit = false;
         auto fxaa = PostProcess::GetShader("FXAA");
         auto sharpen = PostProcess::GetShader("Sharpen");
         // Without a temporal upscaler and for plain copies: the same without its parts for upscaled images, a third as long
@@ -4026,6 +4056,7 @@ namespace Conqueror
             // the shown image with their transmittance. The history used to be kept under the smoke and the smoke shown on top of it
             const uint32_t taauLit = m_LDR.Texture;
             const bool taauLightSplit = m_HasAlbedo && m_LitScene && GetSceneNormalTexture() && GetSceneAlbedoTexture();
+            m_LightChangesSplit = taauLightSplit;
             const bool taauSplit = (taauLightSplit || (m_WantSeparateTranslucencyLDR && TranslucencyReady()))
                                    && RenderLDRSplit(settings, historyValid, taauLightSplit);
             const bool taauParticleSplit = taauSplit && m_LDRSplitParticles;
@@ -4229,20 +4260,30 @@ namespace Conqueror
             }
             const bool shadowPrevOk = shadowWrite && m_TAAUShadowHistValid && m_TAAUShadowHist[m_TAAUShadowHistIndex].Width == outW
                                       && m_TAAUShadowHist[m_TAAUShadowHistIndex].Height == outH;
-            const bool plainWanted = s_TAAUPlain && !m_CameraStill && historyValid && exactPrevOk;
-            const uint32_t motionTiles = m_FinalHasVelocity || (plainWanted && internalMask) ? RunMotionTiles(internalMask && !m_CameraStill ? m_TAAUMask.Texture : 0) : 0;   // (the mask is ExactHist's, which runs while the camera moves)
+            const bool movesOn = !m_CameraStill && historyValid && exactPrevOk;
+            const uint32_t motionTiles = m_FinalHasVelocity || (movesOn && internalMask) ? RunMotionTiles(internalMask && !m_CameraStill ? m_TAAUMask.Texture : 0, 0, taauReactiveUsed) : 0;   // (the mask is ExactHist's, which runs while the camera moves)
             // OWN-1: a frame without any of the events (the debug view, a light change, particles / water in the reactive mask, a resized
             // history, the first frame of a stop, a widening field of view) runs a program with them
             // folded out and the camera's stillness folded in (TAAUStill / TAAUMove, Include/TAAUFragment.glsl); the uniforms below are set
             // the same way
-            std::shared_ptr<Shader> taauPlain;
+            std::shared_ptr<Shader> taauPlain, taauReactive;
+            bool rawFits = false;           // the raw samples of the last frames can be used in this one (below)
             bool taauOwnVertices = false;   // the quiet programs make their own triangles (Include/TAARegionVertex.glsl)
             {
                 // The fog difference is only written while the camera moves; TAAUMove knows it (with it the full program ran in every moving frame)
                 const bool fogDeltaNow = m_CameraStill && m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
-                const bool quiet = !taauDebug && !lightingFreeze && !particleFreeze && !taauCarry && !m_TAAUSettleReset && !taauReactiveUsed
-                                   && !fogDeltaNow && !(!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj));
-                if (quiet)
+                const bool calm = !taauDebug && !lightingFreeze && !taauCarry && !m_TAAUSettleReset && !fogDeltaNow && !(!m_CameraStill && IsFieldOfViewWidening(m_FinalViewProj));
+                const bool quiet = calm && !particleFreeze && !taauReactiveUsed;
+                // Liste 1 items 2, 4, 14: something transparent in view (water, the windows of a car that drives) concerns the regions around it: they have their own program,
+                // the others are drawn as in a quiet frame
+                if (calm && taauReactiveUsed && historyValid && internalMask && s_TAAUPlain && (m_CameraStill ? motionTiles || !m_FinalHasVelocity : movesOn && motionTiles))
+                {
+                    const auto all = [](std::initializer_list<const char*> names) { return std::all_of(names.begin(), names.end(), [](const char* name) { return Valid(PostProcess::GetShader(name)); }); };
+                    if (m_CameraStill ? all({ "TAAUStill", "TAAUStillPlain", "TAAUStillRegions", "TAAUStillReactive" })
+                                      : all({ "TAAUMove", "TAAUPlain", "TAAUPlainRegions", "TAAUReactive", "ExactHist", "ExactHistMoves" }))
+                        taauReactive = PostProcess::GetShader(m_CameraStill ? "TAAUStillReactive" : "TAAUReactive");
+                }
+                if (quiet || taauReactive)
                 {
                     auto quietShader = PostProcess::GetShader(m_CameraStill ? "TAAUStill" : "TAAUMove");
                     if (Valid(quietShader))
@@ -4252,7 +4293,8 @@ namespace Conqueror
                     }
                     // Liste 1 item 14: while the camera moves most pixels need only a small part of that program
                     auto plainShader = PostProcess::GetShader("TAAUPlain");
-                    if (Valid(quietShader) && Valid(plainShader) && plainWanted && (motionTiles || !(m_FinalHasVelocity || internalMask)))
+                    rawFits = Valid(quietShader) && movesOn && (motionTiles || !(m_FinalHasVelocity || internalMask));
+                    if (rawFits && Valid(plainShader) && s_TAAUPlain)
                         taauPlain = plainShader;
                     // And while it stands still most pixels are out of reach of anything that moves
                     auto stillPlain = PostProcess::GetShader("TAAUStillPlain");
@@ -4261,6 +4303,107 @@ namespace Conqueror
                 }
             }
             TrackPictureGrowth();
+            // Liste 1 items 2, 4, 7, 11: this frame's input is kept for the next ones while the camera moves: the history is resampled in every frame and loses its fine lines. Not a frame
+            // with a flash (calm, above): its picture is another one; what something transparent covers is marked
+            const glm::vec3 vignette(VignetteRange(settings), settings.Enabled && settings.Vignette ? 1.0f : 0.0f);
+            auto rawShader = PostProcess::GetShader("RawFrame");
+            m_RawUsed = false;
+            // The first moving frame after a rest has the picture the rest has gathered, better than two raw frames (the second one 2.42 levels from SSAA with them, 2.36 without). After a
+            // change of the light the history is not
+            const auto rawReady = [&](int count) { return count > (m_TAAULightAge < kRawFrames ? 1 : 2); };
+            int rawCount = 0;
+            glm::vec4 rawRows[kRawFrames * 3], rawPlace[kRawFrames], rawZoom[kRawFrames];
+            {
+                if (!historyValid)   // another picture: the earlier ones do not match
+                    for (RawFrame& frame : m_RawFrames)
+                        frame = RawFrame{};
+                static GLint s_MaxSize = 0;
+                if (!s_MaxSize)
+                    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &s_MaxSize);
+                rawFits = rawFits && s_TAAURawFrames && Valid(rawShader) && (GLint)std::max(m_Width * 2, m_Height * 4) <= s_MaxSize;
+                if (rawFits)
+                {
+                    const uint32_t before = m_RawTarget.Texture;
+                    EnsureTarget(m_RawTarget, m_Width * 2, m_Height * 4, GL_RGBA16F);
+                    if (m_RawTarget.Texture != before)
+                        for (RawFrame& frame : m_RawFrames)
+                            frame = RawFrame{};
+                }
+                else if (!s_TAAURawFrames)
+                {
+                    DestroyTarget(m_RawTarget);
+                    DestroyTarget(m_RawVelocity);
+                }
+                if (rawFits)
+                {
+                    const auto placeOf = [&](int i) { return glm::vec2((float)((i & 1) * m_Width), (float)((i >> 1) * m_Height)); };
+                    CQ_PROFILE_GPU("Raw Frame");
+                    const glm::vec2 first = placeOf(m_RawNext);
+                    const bool objects = m_FinalHasVelocity && motionTiles;
+                    const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+                    if (objects)
+                    {
+                        const uint32_t before = m_RawVelocity.Texture;
+                        EnsureTarget(m_RawVelocity, m_Width * 2, m_Height * 4, GL_RG16F);
+                        if (m_RawVelocity.Texture != before)
+                            for (RawFrame& frame : m_RawFrames)
+                                frame.Velocity = false;
+                        glNamedFramebufferTexture(m_RawTarget.Framebuffer, GL_COLOR_ATTACHMENT1, m_RawVelocity.Texture, 0);
+                        glNamedFramebufferDrawBuffers(m_RawTarget.Framebuffer, 2, buffers);
+                    }
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_RawTarget.Framebuffer);
+                    glViewport((GLint)first.x, (GLint)first.y, (GLsizei)m_Width, (GLsizei)m_Height);
+                    rawShader->Bind();
+                    rawShader->SetInt("u_Color", 0);
+                    rawShader->SetInt("u_Depth", 1);
+                    rawShader->SetFloat2("u_First", first);
+                    rawShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
+                    rawShader->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+                    rawShader->SetFloat3("u_Vignette", vignette);
+                    rawShader->SetFloat3("u_VignetteColor", settings.VignetteColor);
+                    rawShader->SetInt("u_MotionTiles", 2);
+                    rawShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
+                    rawShader->SetInt("u_Velocity", 3);
+                    rawShader->SetInt("u_HasVelocity", objects ? 1 : 0);
+                    rawShader->SetInt("u_Mask", 4);
+                    rawShader->SetInt("u_HasMask", internalMask ? 1 : 0);
+                    rawShader->SetInt("u_HasReactive", taauReactive ? 1 : 0);
+                    BindTexture(0, taauInput);
+                    BindTexture(1, GetSceneDepthTexture());
+                    BindTexture(2, motionTiles);
+                    BindTexture(3, objects ? m_Velocity.Texture : 0);
+                    BindTexture(4, internalMask ? m_TAAUMask.Texture : 0);
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                    if (objects)
+                    {
+                        glNamedFramebufferDrawBuffers(m_RawTarget.Framebuffer, 1, buffers);
+                        glNamedFramebufferTexture(m_RawTarget.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
+                    }
+                    m_RawFrames[m_RawNext] = { m_FinalViewProj, m_JitterNDC * 0.5f, m_FrameIndex + 1, objects };
+                    m_RawNext = (m_RawNext + 1) % kRawFrames;
+                    for (int age = 0; age < kRawFrames; ++age)
+                    {
+                        const int i = (m_RawNext - 1 - age + 2 * kRawFrames) % kRawFrames;
+                        const RawFrame& frame = m_RawFrames[i];
+                        if (!frame.Frame || m_FrameIndex + 1 - frame.Frame >= (uint32_t)kRawFrames)
+                            break;
+                        const glm::mat4 rows = glm::transpose(frame.ViewProj);
+                        rawRows[rawCount * 3] = rows[0];
+                        rawRows[rawCount * 3 + 1] = rows[1];
+                        rawRows[rawCount * 3 + 2] = rows[3];
+                        rawPlace[rawCount] = glm::vec4(frame.Jitter * glm::vec2((float)m_Width, (float)m_Height), placeOf(i));
+                        rawZoom[rawCount] = glm::vec4(FocalScale(frame.ViewProj, m_FinalViewProj), (float)(m_FrameIndex + 1 - frame.Frame), frame.Velocity ? 1.0f : 0.0f, 0.0f);
+                        ++rawCount;
+                    }
+                    // Another light: this frame's pixels stay within the colours it shows itself (u_RawLight), the next ones no longer take the frames of the old light. Without the
+                    // earlier frames this one fell back to the history, which had the old light too (the sun comes back: 11.9 levels from SSAA in that frame, taau_walk_light_change)
+                    if (m_TAAULightAge == 0)
+                        for (int i = 0; i < kRawFrames; ++i)
+                            if (m_RawFrames[i].Frame != m_FrameIndex + 1)
+                                m_RawFrames[i] = RawFrame{};
+                }
+            }
             // 352: the Lanczos-3 sample of TAAU's history while moving in a separate pass (ExactHist.cqsh; so TAAU's register need does
             // not grow)
             auto exactHistShader = PostProcess::GetShader("ExactHist");
@@ -4282,8 +4425,7 @@ namespace Conqueror
                 exactHistShader->SetFloat2("u_InTexel", invSize);
                 exactHistShader->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
                 exactHistShader->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
-                const glm::vec2 vignette = VignetteRange(settings);
-                exactHistShader->SetFloat3("u_Vignette", glm::vec3(vignette, settings.Enabled && settings.Vignette ? 1.0f : 0.0f));
+                exactHistShader->SetFloat3("u_Vignette", vignette);
                 exactHistShader->SetFloat3("u_VignetteColor", settings.VignetteColor);
                 BindTexture(0, m_TAAUHistory[m_TAAUIndex].Texture);
                 BindTexture(1, GetSceneDepthTexture());
@@ -4293,17 +4435,65 @@ namespace Conqueror
                 exactHistShader->SetInt("u_ExactWide", 4);
                 exactHistShader->SetInt("u_MotionTiles", 5);
                 exactHistShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
-                BindTexture(4, taauPlain ? m_TAAUExact[exactNow]->WideTexture() : 0);
-                BindTexture(5, taauPlain ? motionTiles : 0);
+                BindTexture(4, taauPlain || rawCount > 1 ? m_TAAUExact[exactNow]->WideTexture() : 0);
+                BindTexture(5, taauPlain || rawCount > 1 ? motionTiles : 0);
+                exactHistShader->SetInt("u_RawFrames", 6);
+                exactHistShader->SetInt("u_RawCount", rawReady(rawCount) ? rawCount : 0);
+                exactHistShader->SetInt("u_RawLight", m_TAAULightAge == 0 ? 1 : 0);
+                exactHistShader->SetInt("u_ExactShare", 7);
+                BindTexture(7, rawCount > 1 ? m_TAAUExact[exactNow]->ShareTexture() : 0);
+                const bool rawFog = rawCount > 1 && m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                exactHistShader->SetInt("u_FogDelta", 8);
+                exactHistShader->SetInt("u_HasFogDelta", rawFog ? 1 : 0);
+                BindTexture(8, rawFog ? m_FogDelta.Texture : 0);
+                if (rawCount > 0)
+                {
+                    exactHistShader->SetFloat4Array("u_RawRows", rawRows, (uint32_t)rawCount * 3);
+                    exactHistShader->SetFloat4Array("u_RawPlace", rawPlace, (uint32_t)rawCount);
+                    exactHistShader->SetFloat4Array("u_RawZoom", rawZoom, (uint32_t)rawCount);
+                }
+                BindTexture(6, rawCount > 0 ? m_RawTarget.Texture : 0);
+                m_RawUsed = rawCount > 1;
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
                 exactHist = true;
+                // The pixels near an object that moves by itself, over the ones above
+                auto movesShader = PostProcess::GetShader("ExactHistMoves");
+                if (rawReady(rawCount) && (m_FinalHasVelocity || taauReactive) && motionTiles && Valid(movesShader))
+                {
+                    CQ_PROFILE_GPU("Exact History Objects");
+                    movesShader->Bind();
+                    movesShader->SetInt("u_Depth", 1);
+                    movesShader->SetInt("u_ExactRange", 2);
+                    movesShader->SetInt("u_ExactWide", 4);
+                    movesShader->SetInt("u_MotionTiles", 5);
+                    movesShader->SetInt("u_RawFrames", 6);
+                    movesShader->SetInt("u_ExactShare", 7);
+                    movesShader->SetInt("u_FogDelta", 8);
+                    movesShader->SetInt("u_RawVelocity", 3);
+                    movesShader->SetInt("u_HasFogDelta", rawFog ? 1 : 0);
+                    movesShader->SetInt("u_RawCount", rawCount);
+                    movesShader->SetInt("u_RawLight", m_TAAULightAge == 0 ? 1 : 0);
+                    movesShader->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
+                    movesShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
+                    movesShader->SetFloat2("u_InTexel", invSize);
+                    movesShader->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+                    movesShader->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+                    movesShader->SetFloat3("u_Vignette", vignette);
+                    movesShader->SetFloat3("u_VignetteColor", settings.VignetteColor);
+                    movesShader->SetFloat4Array("u_RawRows", rawRows, (uint32_t)rawCount * 3);
+                    movesShader->SetFloat4Array("u_RawPlace", rawPlace, (uint32_t)rawCount);
+                    movesShader->SetFloat4Array("u_RawZoom", rawZoom, (uint32_t)rawCount);
+                    BindTexture(3, m_RawVelocity.Texture);
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                }
             }
             // The 16x16 pixel regions in which not every pixel is a plain one
             auto regionShader = PostProcess::GetShader(m_CameraStill ? "TAAUStillRegions" : "TAAUPlainRegions");
             if (!(m_CameraStill || exactHist) || !Valid(regionShader))
                 taauPlain = nullptr;
-            const bool maskMarks = internalMask && (shadowMask || normals);
+            const bool maskMarks = internalMask && (shadowMask || normals || taauReactive);
             if (taauPlain && m_CameraStill && !motionTiles && !maskMarks)
             {
                 // Nothing moves in this frame: the small program for the whole image
@@ -4322,6 +4512,7 @@ namespace Conqueror
                 {
                     regionShader->SetInt("u_Mask", 0);
                     regionShader->SetInt("u_HasMask", maskMarks ? 1 : 0);
+                    regionShader->SetInt("u_HasReactive", taauReactive ? 1 : 0);
                     regionShader->SetInt("u_MotionTiles", 1);
                     regionShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
                     regionShader->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
@@ -4333,7 +4524,12 @@ namespace Conqueror
                 {
                     regionShader->SetInt("u_ExactHist", 0);
                     regionShader->SetInt("u_LoopOne", 1);
+                    regionShader->SetInt("u_Mask", 1);
+                    regionShader->SetInt("u_HasReactive", taauReactive ? 1 : 0);
+                    regionShader->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
+                    regionShader->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
                     BindTexture(0, m_TAAUExactHist.Texture);
+                    BindTexture(1, taauReactive ? m_TAAUMask.Texture : 0);
                 }
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
@@ -4457,6 +4653,14 @@ namespace Conqueror
                 else
                     // These programs make their own triangles (Include/TAARegionVertex.glsl): over their regions, or the image
                     PostProcess::DrawWithoutBuffers(taauPlain ? PostProcess::RegionVertices(m_TAAUPlainRegions.Width, m_TAAUPlainRegions.Height) : 3);
+                if (taauPlain && taauReactive)
+                {
+                    CQ_PROFILE_GPU("TAAU Reactive Regions Draw");
+                    prepareResolve(taauReactive);
+                    taauReactive->SetInt("u_RegionValue", 1);
+                    PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(m_TAAUPlainRegions.Width, m_TAAUPlainRegions.Height));
+                    Renderer::GetStats().PostProcessPasses++;
+                }
                 if (taauPlain)
                 {
                     // The whole program first: its few regions take long, the plain ones fill the GPU beside them
@@ -4607,7 +4811,7 @@ namespace Conqueror
                 // Liste 1 item 7: walking / sliding (not a fast turn) the resampled history gets more of the sharpener's change (Sharpen.cqsh)
                 const float turnPx = m_CameraStill ? 0.0f : GetCurrentCameraMotion(m_FinalViewProj).w;
                 sharpen->SetFloat("u_SlowMove", m_CameraStill ? 0.0f : 1.0f - std::clamp((turnPx - 2.0f) / 4.0f, 0.0f, 1.0f));
-                sharpen->SetFloat2("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
+                sharpen->SetFloat4("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
                 // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
@@ -4623,6 +4827,7 @@ namespace Conqueror
             sharpen->SetInt("u_SkyRange", 4);
             sharpen->SetInt("u_SkyWide", 6);
             sharpen->SetFloat2("u_Growth", m_PictureGrowth);
+            sharpen->SetInt("u_RawFrames", m_RawUsed && !m_CameraStill ? 1 : 0);
             BindTexture(4, skyRange);
             BindTexture(6, skyRange ? m_TAAUExact[m_TAAUExactIndex]->WideTexture() : 0);
             BindTexture(0, taauResult);
@@ -4631,6 +4836,7 @@ namespace Conqueror
             BindTexture(6, 0);
             BindTexture(5, 0);
             sharpen->SetInt("u_SkyMode", 0);
+            sharpen->SetInt("u_RawFrames", 0);
             sharpen->SetFloat2("u_Growth", glm::vec2(0.0f, 1.0f));
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);

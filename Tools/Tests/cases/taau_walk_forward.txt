@@ -1,11 +1,14 @@
 # template: fps
 # serial
 # Liste 1 item 4: walking towards something the picture grows (running up the ramp by 5 % a frame) and TAA + NIS drew its history larger and softer with every frame: the thin lines
-# ahead had half of SSAA's depth until the player stopped. Where the picture grows less of the history is kept now (HistoryGrowth.glsl). The same two paths with SSAA and TAA + NIS,
+# ahead had half of SSAA's depth until the player stopped. The pixels are made of the raw samples of the last eight frames now (r.TAAURawFrames, RawFrame.cqsh, ExactHist.cqsh). The same two paths with SSAA and TAA + NIS,
 # each in its own play session (the moving targets start equal): up the ramp, and diagonally across the yard
-# The lines' depth against SSAA's: ramp RAMP_OLD -> RAMP_NEW, yard YARD_OLD -> YARD_NEW; the mean error RERR_OLD -> RERR_NEW and YERR_OLD -> YERR_NEW levels
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 1.2 0.1 0.65
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} yard_ssaa yard_nis 12 52 0.9 0.1 0.9
+# The lines' depth against SSAA's: ramp 0.55 -> 0.79, yard 0.76 -> 0.93; the mean error 1.29 -> 0.96 and 0.99 -> 0.65 levels (without the raw samples 0.68, 0.93, 1.10, 0.78). With
+# all of NIS's change on the raw samples the yard's lines had 0.96, but the whole picture was sharper than SSAA's and further from it (0.68; taau_sharpener_walk)
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 1.02 0.1 0.76
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 9.6 0.66
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} yard_ssaa yard_nis 12 52 0.7 0.1 0.915
+# check: python3 -I {dir}/checks/picture_corners.py {work} ramp_ssaa ramp_nis 12 52 1.5
 timeout 600
 fixed_step 60
 wait 60

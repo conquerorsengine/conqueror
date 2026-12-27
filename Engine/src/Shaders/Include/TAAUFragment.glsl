@@ -17,11 +17,7 @@ int cqLoopOne = 1;
 layout(location = 1) out float ShadowOut; // the 3x3's sun shadow + 2 in a moving shadow volume (0: none; bound in frames with one)
 layout(location = 2) out vec4 DisplayOut; // 338: the colour shown in a light-frozen frame (separate from the history; not bound in other frames)
 layout(location = 3) out vec4 DebugOut;   // r.TAADebug: the pixel's history path as a colour (not written into the history, only shown)
-#ifdef CQ_TAAU_QUIET
-vec2 v_UV;                        // the pixel's place: from gl_FragCoord (main), the same value in both programs of a frame drawn by regions
-#else
-in vec2 v_UV;
-#endif
+vec2 v_UV;                        // the pixel's place: from gl_FragCoord (main), the same value in every program that draws a part of a frame
 uniform int u_Debug = 0;
 uniform int u_LightingFreeze = 0;   // 338: a short light change (a muzzle flash, reported by the engine: at most 6 frames): not written into the history, only shown
 uniform int u_ParticleFreeze = 0;   // 349: this frame has a particle reactive mask and the shown colour is written into a separate target (DisplayOut)
@@ -65,11 +61,16 @@ uniform int u_HasFogDelta = 0;    // (Composite.cqsh; written while the camera m
 #ifdef CQ_TAAU_QUIET
 #define u_Debug 0
 #define u_LightingFreeze 0
+#ifdef CQ_TAAU_REACTIVE   // TAAUReactive.cqsh
+#define u_ParticleFreeze 1
+#define u_HasReactive 1
+#else
 #define u_ParticleFreeze 0
+#define u_HasReactive 0
+#endif
 #define u_HistoryCarry 0
 #define u_SettleReset 0
 #define u_MinifyHold 0
-#define u_HasReactive 0
 #if CQ_TAAU_CAMERA_STILL   // while moving the distance fog's difference comes with nearly every frame: it stays in the moving program
 #define u_HasFogDelta 0
 #endif
@@ -331,6 +332,30 @@ vec3 ClampButLines(vec3 h, vec3 lo, vec3 hi, float flicker)
     return mix(inside, h, smoothstep(0.008, 0.03, abs(h.x - inside.x)));
 }
 
+#if defined(CQ_TAAU_PLAIN) || (defined(CQ_TAAU_QUIET) && !defined(CQ_TAAU_NO_OBJECT))
+// Liste 1 items 2, 4, 11: ExactHist.cqsh already has the pixel's colour, from the raw samples of the last frames (RawColor): the history gets it as it is, with an accumulated weight
+// that marks it for the sharpener (kRawWeight, HistoryGrowth.glsl)
+bool PassRawColor(ivec2 outPix)
+{
+    vec4 raw = texelFetch(u_ExactHist, outPix, 0);
+    if (raw.a < 7.9)
+        return false;
+    FragColor = vec4(raw.rgb, 128.0 * kRawWeight + (raw.a > 20.0 ? 4096.0 : 0.0));   // (4096: a moving object, as below)
+    DisplayOut = FragColor;
+    ShadowOut = 0.0;
+    if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
+    {
+        vec2 inSize = 1.0 / u_InTexel;
+        ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize));
+        float shadow = 0.0;
+        for (int k = 0; k < 9; ++k)
+            shadow += texelFetch(u_InternalMask, clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), ivec2(inSize) - 1), 0).a;
+        ShadowOut = shadow / 9.0 + 2.0;
+    }
+    return true;
+}
+#endif
+
 #ifdef CQ_TAAU_PLAIN
 // Liste 1 item 14: the plain pixels of a frame in which the camera moves (ExactHist.cqsh marks them): the 3x3 internal samples all lie on the one surface
 // (or in the sky) the exact depth shows, the previous frame's exact depth confirms the history's place, nothing moves here and the history is not young.
@@ -340,6 +365,8 @@ void ResolveTAAU()
 {
     v_UV = gl_FragCoord.xy * u_OutTexel;
     ivec2 outPix = ivec2(gl_FragCoord.xy);
+    if (PassRawColor(outPix))
+        return;
     vec4 exHist = texelFetch(u_ExactHist, outPix, 0);
     vec2 inSize = 1.0 / u_InTexel;
     ivec2 inMax = ivec2(inSize) - 1;
@@ -426,6 +453,7 @@ void ResolveTAAU()
     if (lightOver > 0.06)
         accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
     FragColor = vec4(accumulated, 512.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0));
+    DisplayOut = FragColor;
     ShadowOut = 0.0;
     if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
     {
@@ -438,11 +466,15 @@ void ResolveTAAU()
 #else
 void ResolveTAAU()
 {
-#ifdef CQ_TAAU_QUIET
     v_UV = gl_FragCoord.xy * u_OutTexel;
+#ifdef CQ_TAAU_QUIET
     // As a minimum with 1 the compiler still knows the longest run: it unrolls the loop but keeps its exits, the reads stay one after the other (the
     // moving program 3.85 -> 3.6 ms, the still one 2.05 -> 1.8 on an RX 580)
     cqLoopOne = min(textureSize(u_Depth, 0).x, 1);
+#ifndef CQ_TAAU_NO_OBJECT
+    if (u_CameraStill == 0 && u_HasExactHist == 1 && PassRawColor(ivec2(gl_FragCoord.xy)))
+        return;
+#endif
 #else
     // The full program has no registers left for that (4.4 against 7.3 ms)
     cqLoopOne = textureSize(u_Depth, 0).x > 0 ? 1 : 0;

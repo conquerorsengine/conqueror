@@ -1,0 +1,55 @@
+#language GLSL
+// Liste 1 items 2, 4, 7, 11: this frame's input of TAAU and the distances behind it, into its place among the last ones (ExactHist.cqsh RawColor). A sample on
+// an object that moves by itself has a negative distance, and the object's own motion is kept beside it: the later frames follow it back. Where a moving object's shadow can fall, or an object
+// has just left, the distance is 0: they do not take these samples.
+// The colours are kept squared (linear light, gamma 2.0) and without the vignette of their place: here that is once per sample, at the reading it was eight times per pixel
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/Common.glsl"
+layout(location = 0) out vec4 FragColor;
+layout(location = 1) out vec2 RawVelocity;   // (only written while something moves)
+uniform sampler2D u_Color;
+uniform sampler2D u_Depth;
+uniform sampler2D u_MotionTiles;   // MotionTiles.cqsh
+uniform int u_HasMotionTiles = 0;
+uniform sampler2D u_Velocity;      // Velocity.cqsh: xy this frame's place - the last one's (uv, x > 5000 none), z 1 exact, w 2 / 3 an uncovered / a new area
+uniform int u_HasVelocity = 0;
+uniform sampler2D u_Mask;          // MovingShadowMask.cqsh: r in reach of a moving object's shadow, g what particles, water and moving transparent objects cover
+uniform int u_HasMask = 0;
+uniform int u_HasReactive = 0;     // its g: covered by something transparent
+uniform vec2 u_First;     // the first pixel of its place
+uniform vec2 u_ProjZ;     // distance = y / (z_ndc + x)
+uniform vec2 u_OutTexel;
+#include "Include/Vignette.glsl"
+#include "Include/HistoryGrowth.glsl"
+void main()
+{
+    ivec2 t = ivec2(gl_FragCoord.xy - u_First);
+    float z = texelFetch(u_Depth, t, 0).r;
+    float w = z >= 1.0 ? 6e4 : min(u_ProjZ.y / (z * 2.0 - 1.0 + u_ProjZ.x), 6e4);
+    RawVelocity = vec2(1e4);
+    if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, t / 4, 0).r > 0.1)
+    {
+        vec4 v = u_HasVelocity == 1 ? texelFetch(u_Velocity, t, 0) : vec4(1e4, 0.0, 0.0, 0.0);
+        // (w 2 with a motion: an object sliding in its own plane, drawn over its own old place)
+        bool object = v.x < 5000.0 && v.z > 0.9 && v.w < 2.5;
+        if (object)
+            RawVelocity = v.xy;
+        w = object ? -w : v.x < 5000.0 || v.w > 1.5 || u_HasMask == 0 || texelFetch(u_Mask, t, 0).r > 0.5 ? 0.0 : w;
+        if (u_HasReactive == 1 && texelFetch(u_Mask, t, 0).g > 0.003)
+            w = kRawCovered;   // its colour is not the surface's
+    }
+    vec3 color = max(texelFetch(u_Color, t, 0).rgb, vec3(0.0));
+    float vignette = u_Vignette.z > 0.0 ? VignetteAt((vec2(t) + 0.5) / vec2(textureSize(u_Color, 0))) : 1.0;
+    if (vignette < 1.0)
+        color = LinearToSRGB((SRGBToLinear(color) - u_VignetteColor) / vignette + u_VignetteColor);
+    FragColor = vec4(color * color, w);
+}

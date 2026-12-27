@@ -122,6 +122,9 @@ namespace Conqueror
         // r.TAAUPlain: the pixels of TAA + an upscaler that need only a small part of the resolve get a small program (TAAUPlain.cqsh, TAAUStillPlain.cqsh; the same picture, 0 for comparison)
         static bool GetTAAUPlain() { return s_TAAUPlain; }
         static void SetTAAUPlain(bool enabled) { s_TAAUPlain = enabled; }
+        // r.TAAURawFrames: while the camera moves TAAU's pixels come from the raw samples of the last frames (RawFrame.cqsh, ExactHist.cqsh)
+        static bool GetTAAURawFrames() { return s_TAAURawFrames; }
+        static void SetTAAURawFrames(bool enabled) { s_TAAURawFrames = enabled; }
         static bool GetCloudDome();
         // 291: if an object was deleted / hidden in the editor while the camera was still and what is behind it opened (objectsVanished,
         // Renderer3D::HasVanishedObjects), the rest of the jitter cycle to draw in the same frame: the opened area was made of a single jittered
@@ -161,6 +164,13 @@ namespace Conqueror
         // the eye's movement in the world, w the image centre's shift by turning in internal pixels. A field of view change alone is zero (the
         // centre stays). Zero without a previous frame
         static glm::vec4 GetCurrentCameraMotion(const glm::mat4& viewProj);
+        // Did the last picture take short light changes (a muzzle flash, a brake light) out of what the temporal upscaler accumulates (RenderLDRSplit): the textures keep their finer level
+        // then (LightingLodScale)
+        static bool AreLightChangesSplit(const void* view);
+
+        // Liste 1 items 2, 4, 7, 11: did the previous picture use the raw samples of the last frames (r.TAAURawFrames): the textures take the finer level in motion too (RenderParams.w,
+        // 0..1). cameraMotion: GetCurrentCameraMotion
+        static float GetCurrentRawFrames(const glm::vec4& cameraMotion);
         // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
         // The scene depth if drawing into this view's (non-multisampled) scene target right now, otherwise 0.
@@ -301,7 +311,7 @@ namespace Conqueror
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
         bool m_MotionTilesShadows = false;     // the tiles say where a moving shadow can reach (the camera still)
         uint32_t m_MotionTilesReactive = 0;    // the coverage texture they were made from (0: none)
-        uint32_t RunMotionTiles(uint32_t mask = 0, uint32_t reactive = 0);   // mask: MovingShadowMask.cqsh's (TAAU, the camera moving), 0 none; reactive: the holder's coverage
+        uint32_t RunMotionTiles(uint32_t mask = 0, uint32_t reactive = 0, bool maskReactive = false);   // mask: MovingShadowMask.cqsh's (TAAU, the camera moving), 0 none, maskReactive: it holds a coverage; reactive: the holder's coverage
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA
@@ -420,6 +430,21 @@ namespace Conqueror
         RenderTarget m_TAAUFarHist[2];       // 352: the far-surface colour history of two-surface pixels (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
         bool m_TAAUFarHistValid = false;
+        // Liste 1 items 2, 4, 7, 11: TAAU's inputs of the last frames in which the camera moved, and this one's, eight places side by side (2 x 4) in one texture (RawFrame.cqsh). ExactHist.cqsh
+        // makes the pixels of their samples
+        struct RawFrame
+        {
+            glm::mat4 ViewProj = glm::mat4(1.0f);   // without the jitter
+            glm::vec2 Jitter = glm::vec2(0.0f);     // in the picture's own coordinates (0 - 1)
+            uint32_t Frame = 0;                     // m_FrameIndex + 1, 0: empty
+            bool Velocity = false;                  // m_RawVelocity has the motion of its objects
+        };
+        static constexpr int kRawFrames = 8;   // this frame's among them
+        RenderTarget m_RawTarget;
+        RenderTarget m_RawVelocity;             // the same places: how the objects that move by themselves moved in that frame (made with the first of them)
+        RawFrame m_RawFrames[kRawFrames];
+        int m_RawNext = 0;
+        bool m_RawUsed = false;   // in the last picture
         RenderTarget m_TAAUExactHist;        // 352: the Lanczos-3 sample of TAAU's history while moving (ExactFill.cqsh)
         RenderTarget m_TAAUDisplay;          // 338: the TAAU output shown in a light-frozen frame (the history stays as it was before the light)
         int m_TAAULightAge = 0;              // TAAU: frames since the light of the scene changed (up to 8)
@@ -587,6 +612,7 @@ namespace Conqueror
         bool m_TranslucencyArmed = false;             // between BeginParticleTranslucency and EndParticleTranslucency
         bool m_TranslucencyCaptured = false;          // the scene colour before the particles was copied this frame
         bool m_TranslucencyDone = false;              // ... and after them (TAA uses the pair)
+        bool m_LightChangesSplit = false;             // AreLightChangesSplit
         bool m_ReactiveBeforeUsed = false;            // the mask had coverage before the particles (water / transparent meshes)
         RenderTarget m_Velocity;                      // object motion vectors (RGBA16F: xy uv velocity, z 1 exact / 0.5 approximate)
         uint32_t m_VelocityFramebuffer = 0;           // colour: m_Velocity, depth: the scene depth (read-only)
@@ -617,6 +643,7 @@ namespace Conqueror
         RenderTarget m_GI, m_GITemp, m_GIHistory[2];
         static inline bool s_RayDepthTiles = true;
         static inline bool s_TAAUPlain = true;
+        static inline bool s_TAAURawFrames = true;
         static constexpr int kDepthTileSize = 16;
         RenderTarget m_DepthTiles[2];   // the nearest depth of every 4 x 4 and 16 x 16 block (DepthTiles.cqsh, the first look of the SSGI and SSR rays)
         bool m_DepthTilesUsable = true;

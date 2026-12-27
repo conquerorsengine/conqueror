@@ -1,0 +1,55 @@
+# template: fps
+# matrix: PLAIN=0 1
+# Liste 1 items 2, 14: with water (a small lake), a muzzle flame or another moving transparent object in view only the regions with some of it in reach are drawn by the program that knows
+# it (TAAUReactive.cqsh, with the camera still TAAUStillReactive.cqsh), the others as in a frame without. r.TAAUPlain 0: one program for the whole picture, as it was (RX 580: twice the
+# time). Both must give the same image: the same steps run in two editors with TAA + NIS (strafing past the lake, standing in front of it, two shots standing and walking) and no pixel of
+# the Game view may differ. Without the raw samples of the last frames (r.TAAURawFrames 0): the one program does not use them
+# check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=432,188,1526,776 plain0_strafe=plain1_strafe plain0_still=plain1_still plain0_shot=plain1_shot plain0_walk=plain1_walk
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+cvar r.TAAURawFrames 0
+cvar r.TAAUPlain {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity create Lake 1 0.05 -17.8
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 6 4
+time_set 100
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -6
+wait 60
+key_down D
+wait 6
+screenshot_frames {work}/plain{matrix}_strafe 24
+wait 28
+key_up D
+wait 6
+screenshot_frames {work}/plain{matrix}_still 24
+wait 28
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+screenshot_frames {work}/plain{matrix}_shot 20
+wait 24
+key_down W
+wait 4
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+screenshot_frames {work}/plain{matrix}_walk 20
+wait 24
+key_up W
+wait 4
+stop
+wait 10
+quit

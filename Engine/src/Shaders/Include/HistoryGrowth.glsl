@@ -4,6 +4,11 @@
 // three quarters with native TAA (0.82 -> 0.86, 6.1 -> 5.8). TAAU's own samples lie between the output's pixels, native TAA has one per pixel and flickers when it keeps less
 const float kGrowthTAAU = 0.025;
 const float kGrowthTAA = 0.07;
+// Items 2, 4, 7, 11: while the camera moves ExactHist.cqsh makes the pixels of TAAU of the raw samples of the last frames; the accumulated weight in the history's alpha marks them. They
+// have not been resampled and need next to nothing of what makes up for that softness (0.4 drew the lines 8 - 13 % darker than SSAA's, 0 left the textures at 0.86 of its contrast)
+const float kRawWeight = 4.5;
+const float kRawKept = 0.15;
+const float kRawCovered = 1e-4;   // RawFrame.cqsh writes it for the distance of a sample that something transparent covers: no surface's
 float HistoryKept(float growth, float share)
 {
     return share / (share + max(growth, 0.0));

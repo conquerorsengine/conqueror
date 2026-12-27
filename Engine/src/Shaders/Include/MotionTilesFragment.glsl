@@ -5,15 +5,15 @@ uniform sampler2D u_Depth;
 uniform sampler2D u_Velocity;
 uniform int u_HasVelocity = 0;
 #ifdef CQ_MOTION_MASK
-uniform sampler2D u_Mask;    // MovingShadowMask.cqsh: r a moving shadow volume, b an opaque object moving this frame
+uniform sampler2D u_Mask;    // MovingShadowMask.cqsh: r a moving shadow volume, g what particles, water and moving transparent objects cover, b an opaque object moving this frame
 #else
-uniform sampler2D u_Reactive;   // r: what particles, water and moving transparent objects cover
-uniform int u_HasReactive = 0;
+uniform sampler2D u_Reactive;   // r: the same cover
 uniform vec4 u_ShadowBoxes[64]; // as in FSR2Hold.cqsh: the world boxes of moving shadow casters ([2i] min, [2i+1] max)
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform mat4 u_InvViewProj;
 #endif
+uniform int u_HasReactive = 0;
 uniform sampler2D u_Tiles;   // the first step's result
 uniform int u_Spread = 0;    // 0: the first step (r an object velocity or a mark in the 4x4 pixels, g / b their smallest / largest depth, a the mask set or the largest coverage), 1: the second one
 uniform float u_Near = 0.1;
@@ -102,6 +102,8 @@ void main()
     {
         vec2 corner = vec2(t * 4 + ivec2(k & 1, k >> 1) * 2 + 1) * texel;
         most = max(most, max(textureGather(u_Mask, corner, 0), textureGather(u_Mask, corner, 2)));
+        if (u_HasReactive == 1)
+            most = max(most, vec4(greaterThan(textureGather(u_Mask, corner, 1), vec4(0.003))));
     }
     masked = any(greaterThan(most, vec4(0.5))) ? 1.0 : 0.0;
 #else

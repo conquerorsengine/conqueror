@@ -109,8 +109,8 @@ void CQ_UserSurface(inout CQ_Surface surface, vec2 uv);
 // RenderParams.y: our TAAU's extra bias (PostProcessStack::GetCurrentTemporalDetailLodBias), used where a texture is seen face-on: always where it is
 // strongly minified (mip level 4-5 and up: the target board at 8 m, whose thin dark frame the coarse mip blurred into the white rings), on nearer
 // textures while the surface moves slowly on screen (Liste 1 item 7, below; the ceiling's grid lines under the bridge, mip 1-3, turned darker than
-// SSAA with it until the spatial sharpener after TAAU was limited, Sharpen.cqsh). Seen at a grazing angle (the ground / ramp grid lines) it flickered
-// more. The footprint's size and elongation: the singular values of the texel-space uv derivatives (textureQueryLod is not in GLSL ES)
+// SSAA with it until the spatial sharpener after TAAU was limited, Sharpen.cqsh). In motion a texture seen at a grazing angle (the ground / ramp grid
+// lines) flickered more with it. The footprint's size and elongation: the singular values of the texel-space uv derivatives (textureQueryLod is not in GLSL ES)
 float CQ_MaterialLodBias(vec2 uvRef)
 {
     if (CQ_Frame.RenderParams.y == 0.0 || !u_UseAlbedoMap)
@@ -125,9 +125,13 @@ float CQ_MaterialLodBias(vec2 uvRef)
     // Liste 1 item 7: nearer textures take it too while the surface slides less than ~2 pixels a frame (the seams between the pyramid's cubes
     // while aiming: a dark texture border at mip 3-4, 0.87 -> 0.91 of SSAA's depth, their error 5.3 -> 3.4 levels). In fast motion most pixels are newly seen or their history
     // is clipped, nothing accumulates the finer texture: the thin lines of the walls missed more frames while jumping (jump_bridge_sliver)
+    // Such a surface takes it at every angle: turned away from the camera as the pyramid's sides are, the gaps between its cubes had 0.86 of SSAA's depth while aiming, the seams 0.92
+    // (now 0.88 and 0.96; test aim_gaps_dark_tnis)
     // (RenderParams.z: 1 with our TAAU, 0 with SGSR 2)
-    float slow = CQ_Frame.RenderParams.z * (1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)));
-    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 - smoothstep(1.5, 3.0, elong)) * max(smoothstep(4.0, 5.0, lod), slow);
+    // RenderParams.w 1: TAAU makes the pixels of the raw samples of the last frames, nothing is clipped, and the surfaces take it at every speed. Running up a ramp its lines kept 0.73 of
+    // SSAA's depth without it, 0.85 with it, and they flickered less. Down to 0 in a fast turn: surfaces that are in view for a few frames only have too few samples for it
+    float slow = CQ_Frame.RenderParams.z * max(1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)), CQ_Frame.RenderParams.w);
+    return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * max(1.0 - smoothstep(1.5, 3.0, elong), slow) * max(smoothstep(4.0, 5.0, lod), slow);
 }
 
 void main()

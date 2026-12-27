@@ -538,6 +538,9 @@ namespace Conqueror
         AddValue("r.TAAUPlain", "While the camera moves, the pixels of TAA with an upscaler whose samples all lie on one surface get a small resolve program, while it stands still all that nothing moving reaches; the others get the whole one (on by default): the same picture in less time; 0 for comparison", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetTAAUPlain() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetTAAUPlain(b); return true; });
+        AddValue("r.TAAURawFrames", "While the camera moves, TAA with an upscaler builds the pixels from the unfiltered samples of the last eight frames instead of its resampled history: sharper lines, textures and edges with less flicker (on by default). Takes eight pictures of the internal resolution, 60 MB for a 1920x1080 output at 67 %; 0 for comparison and to free it", CVarType::Bool,
+            []() { return std::string(PostProcessStack::GetTAAURawFrames() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetTAAURawFrames(b); return true; });
         AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });

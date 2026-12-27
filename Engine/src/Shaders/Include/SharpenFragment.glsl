@@ -41,7 +41,7 @@ const float kDarkerLimit = 0.07;
 // while the camera moves slowly (u_SlowMove 1; a fast turn 0: there most of the picture is new and already as sharp as SSAA): NIS 1.85, walking,
 // the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall tops' single dark pixels against it grew
 // (strafe_edge_sky_dots_nis)
-uniform vec2 u_SharpenerShare = vec2(1.0, 1.0);
+uniform vec4 u_SharpenerShare = vec4(1.0);   // z: the share of the whole change on a pixel made of raw samples, w: on the others
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
 // levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
 // across it goes deeper by this share of its depth against the pixels two to the side, at most by kSharpenerLimit (0.2 made the gaps darker than SSAA's from
@@ -54,6 +54,7 @@ uniform sampler2D u_SkyRange;     // 366: the sky mask: 1 the exact depth range 
 uniform sampler2D u_SkyWide;      // u_SkyMode 1: the nearest / farthest view distance of the 5x5 pixels around each pixel (ExactDepth::WideTexture)
 #endif
 uniform vec2 u_ProjZ = vec2(0.0, 1.0);    // with u_SkyMode 2 and a growth: distance = y / (z_ndc + x)
+uniform int u_RawFrames = 0;               // TAAU made pixels of the raw samples of the last frames
 uniform vec2 u_Growth = vec2(0.0, 1.0);   // with u_SkyMode: how far the camera came forward since the previous frame, its focal length / the previous one
 uniform int u_SkyMode = 0;        // sky > 1e29), 2 the scene depth (native TAA, the same resolution as the output; sky 1.0), 0 none
 
@@ -154,6 +155,7 @@ void main()
 #else
     vec4 own = u_HasUnsharpened == 1 ? texelFetch(u_Unsharpened, g_Pixel, 0) : shown;   // TAAU's output without the spatial sharpener
     float edge = 0.0;
+    bool raw = false;   // made of the raw samples of the last frames (ExactHist.cqsh)
 #endif
     float kept = 1.0;   // where the picture grows little of the resampled history is kept, and what makes up for its softness is needed as little
     // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
@@ -172,6 +174,13 @@ void main()
         {
             float away = max(u_SkyMode == 1 ? distance0 : u_ProjZ.y / (distance0 * 2.0 - 1.0 + u_ProjZ.x), 1e-3);
             kept = HistoryKept((away + u_Growth.x) / away * u_Growth.y - 1.0, u_SkyMode == 1 ? kGrowthTAAU : kGrowthTAA);
+#ifndef CQ_SHARPEN_PLAIN
+            if (u_SkyMode == 1 && u_RawFrames == 1 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
+            {
+                raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25;
+                kept = raw ? kRawKept : kept;
+            }
+#endif
         }
         if (skyOnly)
         {
@@ -195,10 +204,10 @@ void main()
         vec3 plain = own.rgb;
         if (u_SlowMove > 0.0)
             weight = AccumulatedWeight(own.a);
-        vec3 change = c - plain;
+        vec3 change = (c - plain) * (raw ? u_SharpenerShare.z : u_SharpenerShare.w);
         float weak = 1.0 - smoothstep(0.008, 0.02, max(abs(change.r), max(abs(change.g), abs(change.b))));
         // 1: the history was resampled this frame while the camera moves slowly, away from the sky (see the constants)
-        bool slow = weight > 3.75 && weight < 4.25;
+        bool slow = raw || (weight > 3.75 && weight < 4.25);
         vec2 em = texelFetch(u_EdgeMask, g_Pixel, 0).rg;
         bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
         float soft = slow && !skyNear ? u_SlowMove * kept : 0.0;

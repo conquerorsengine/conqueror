@@ -123,6 +123,7 @@ namespace Conqueror
             float TextureLodBias = 0.0f;   // the material texture mip bias (taken in BeginScene, while the scene target is bound)
             float TextureDetailLodBias = 0.0f;   // 401: our TAAU's extra bias for strongly minified textures seen face-on
             bool TextureNearDetail = false;      // Liste 1 item 7: nearer textures take it too (our TAAU, not SGSR 2)
+            float RawFrames = 0.0f;              // PostProcessStack::GetCurrentRawFrames
             glm::vec4 CameraMotion{ 0.0f };   // the camera's movement since this view's previous frame (GetCurrentCameraMotion)
             // Frustum culling: the camera's frustum planes (re-extracted when the camera changes)
             glm::vec4 Frustum[6]{};
@@ -824,8 +825,12 @@ namespace Conqueror
         // jittered single-frame thin texture lines (stairs, a ramp) a mip sharper made the lines flicker when firing (measured: 20
         // % more with a bias of -1). After the flash the bias returns slowly in ~10 frames (so the history does not sharpen all at
         // once); for a change lasting longer than 45 frames (a flickering torch, continuous fire) the sharpness comes back on
+        // Not where the change is taken out of what is accumulated (TAAU): nothing flickers there, and every shot and every brake light made all the textures in view soft for a third of a
+        // second (the grain of the asphalt behind a starting car 0.43 of SSAA's contrast)
         float LightingLodScale(const void* view)
         {
+            if (PostProcessStack::AreLightChangesSplit(view))
+                return 1.0f;
             auto& map = LightEnergies();
             auto it = map.find(view);
             if (it == map.end())
@@ -1762,6 +1767,7 @@ namespace Conqueror
         s->TextureLodBias = PostProcessStack::GetCurrentTextureLodBias();
         s->TextureDetailLodBias = PostProcessStack::GetCurrentTemporalDetailLodBias();
         s->TextureNearDetail = PostProcessStack::GetCurrentNearDetailLod();
+        s->RawFrames = PostProcessStack::GetCurrentRawFrames(s->CameraMotion);
         PostProcessStack::PrepareCurrentScene();
         s->FrameDirty = true;
         if (PostProcessStack::WantsMotionData())
@@ -2312,7 +2318,7 @@ namespace Conqueror
         // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
         const float lodScale = LightingLodScale(PostProcessStack::GetCurrentStack());
         const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * lodScale : s->TextureLodBias;
-        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, s->TextureNearDetail ? 1.0f : 0.0f, 0.0f);
+        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, s->TextureNearDetail ? 1.0f : 0.0f, s->RawFrames);
         f.CameraMotion = s->CameraMotion;
         const bool giOn = s->GI.Volume0.w > 0.0f && s->GI.Irradiance && s->GI.Distance && s->GI.ProbeData;
         f.GIVolume0 = giOn ? s->GI.Volume0 : glm::vec4(0.0f);

@@ -3,7 +3,9 @@
 # The walk of taau_walk_lines; the sun goes under the horizon at frame 20 and comes back at frame 38. The history keeps thin lines that lie far outside this frame's range while walking
 # (ClampButLines, TAAUFragment.glsl): a history of the old light lies there as well and has to go at once (Renderer3D::ConsumeSceneLightChange, u_KeepLines). Without that the picture
 # was 82 levels too light in the first dark frame and still 34 after 17 frames; TAA + NIS is 5.5 and 2.7 levels off there, SSAA has the new light in the first frame
-# check: python3 -I {dir}/checks/light_change_against_ssaa.py {work} walk_ssaa walk_nis 20 53 9.5 5.0
+# Since the pixels are made of the raw samples of the last frames (r.TAAURawFrames) the frame of the change keeps them within its own colours (u_RawLight, ExactHist.cqsh): 7.7 levels in the
+# worst frame (the sun comes back), mean 1.08. Before: 8.9 / 4.4; with the raw samples dropped in that frame it fell back to the history of the old light, 11.9 / 1.35
+# check: python3 -I {dir}/checks/light_change_against_ssaa.py {work} walk_ssaa walk_nis 20 53 8.5 1.6
 timeout 600
 fixed_step 60
 wait 60
