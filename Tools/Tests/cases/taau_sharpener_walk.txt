@@ -7,6 +7,9 @@
 # 1.14 1.08, 1.25 1.24. With the whole change of the sharpener the standing picture was sharper than SSAA's (CAS 1.08, FSR 1 1.09, TSR 1.09), with none of it softer (0.93). Before 27 December the walking pictures
 # of this test were a pixel apart and only the sharpness counted
 # CAS walking: its thin dark lines had 0.938 of SSAA's contrast (0.964 in 0.59.17), 0.976 since its change is stronger where it darkens and leaves weak detail alone (RawShare)
+# Item 4: the moving targets' boards had a column of wood outside their dark frame, in three frames of ten: what the board had just uncovered has no older samples, and the whole pixel at its
+# edge was left to the history, now only the uncovered part is made of this frame's samples (Include/RawFrames.glsl RawNow). Against SSAA with 16 samples the changed pixels were 14.1 levels
+# off, now 7.0 (SSAA with 4 samples: 10.3)
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_nis 20 53 1.02 0.06 0.93 0.98 1.16
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_nis_still 0.9 0.95 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.065 0.06 0.955 0.98 1.16
@@ -17,6 +20,8 @@
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_taau_still 1.115 0.955 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_tsr 20 53 1.01 0.06 0.9 0.98 1.16
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_tsr_still 1.247 0.97 1.03
+# check: python3 -I {dir}/checks/moving_board_rim.py {work} shpw_ssaa shpw_nis 6 53 3 15
+# check: python3 -I {dir}/checks/moving_board_rim.py {work} shpw_ssaa shpw_cas 6 53 5 26
 timeout 900
 fixed_step 60
 wait 60

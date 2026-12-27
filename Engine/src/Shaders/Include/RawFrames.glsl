@@ -108,6 +108,41 @@ float RawShadowFar(ivec2 t)
 }
 #endif
 
+#ifdef CQ_RAW_MOVES
+// The colour (squared) of the surface at this distance from this frame's samples alone: what a moving object has just uncovered has no older ones, but the object's own part of the pixel has.
+// Left to the history the whole pixel took the object's colour from inside its outline (a column of wood outside the dark frame of a moving target board, in three frames of ten)
+bool RawNow(float own, float other, float slack, vec2 at, ivec2 last, vec2 ratio, out vec3 sum)
+{
+    sum = vec3(0.0);
+    float weight = 0.0;
+    ivec2 c = ivec2(floor(at));
+    for (int k = 0; k < 9; ++k)
+    {
+        ivec2 n = clamp(c + ivec2(k % 3, k / 3) - 1, ivec2(0), last);
+        vec4 a = texelFetch(u_RawFrames, n + ivec2(u_RawPlace[0].zw), 0);
+        if (a.a > 0.0 && a.a < 2.0 * kRawCovered)
+            return false;
+        float z = CQ_SCENE_DEPTH(texelFetch(u_Depth, n, 0).r), far = z >= 1.0 ? 6e4 : min(u_ProjZ.y / (z * 2.0 - 1.0 + u_ProjZ.x), 6e4), off = abs(far - min(own, 6e4));
+        if (a.a < 0.0 || off >= slack || off > abs(far - other))
+            continue;
+        vec2 d = (vec2(n) + 0.5 - at) * ratio;
+        float w = exp2(-1.442695 * dot(d, d));
+        sum += a.rgb * w;
+        weight += w;
+    }
+    sum /= max(weight, 1e-6);
+    return weight > 1e-4;
+}
+#endif
+
+// From the squared colours without the vignette to what the screen shows
+vec3 RawShown(vec3 color)
+{
+    color = sqrt(color);
+    float vignette = u_Vignette.z > 0.0 ? VignetteAt(v_UV) : 1.0;
+    return vignette < 1.0 ? LinearToSRGB(clamp(mix(u_VignetteColor, SRGBToLinear(color), vignette), 0.0, 1.0)) : color;
+}
+
 vec3 RawGradient(vec4 q)
 {
     vec2 g = vec2(q.y + q.z - q.x - q.w, q.x + q.y - q.z - q.w);
@@ -189,7 +224,12 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         {
             float owner = RawOwner(own, slack, (v_UV + u_JitterUV) * inSize, ivec2(inSize) - 1, moved);
             if (owner == 0.0)
-                return false;
+            {
+                if (s == 0 || !g_Moves || !RawNow(own, other, slack, (v_UV + u_JitterUV) * inSize, ivec2(inSize) - 1, ratio, farColor))
+                    return false;
+                farColor = RawShown(farColor);
+                break;
+            }
             if (owner > 1.5)
                 holds = moved.x;
             moves = owner < 0.0;
@@ -366,10 +406,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             }
             sum = clamp(sum, low, high);
         }
-        sum = sqrt(sum);
-        float vignette = u_Vignette.z > 0.0 ? VignetteAt(v_UV) : 1.0;
-        if (vignette < 1.0)
-            sum = LinearToSRGB(clamp(mix(u_VignetteColor, SRGBToLinear(sum), vignette), 0.0, 1.0));
+        sum = RawShown(sum);
         if (u_HasFogDelta == 1)
             sum = max(sum + texelFetch(u_FogDelta, center, 0).rgb * (age / weight), vec3(0.0));
         if (s == 0)
