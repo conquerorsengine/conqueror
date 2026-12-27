@@ -1,4 +1,8 @@
 // TAAU (TAA + NIS / FSR 1 / CAS ...): the fragment stage of TAAU.cqsh, TAAUStill.cqsh and TAAUMove.cqsh
+// Several programs of this file draw parts of the same frame: the same formula has to give the same last digit in all of them, so Direct3D's compiler (FXC)
+// must not reorder the arithmetic. The name of the output tells it (DxShaderTranslate.cpp): the source is written anew on the way there, a #define, a
+// comment or an unused constant does not arrive
+#define FragColor FragColorExact
 layout(location = 0) out vec4 FragColor;
 // OWN-1: loop bounds are n * cqLoopOne, 1 in every frame but not known to the compiler: unrolled, a loop starts all its texture reads at once and TAAU
 // needed all 256 vector registers (one wave per SIMD, nothing hides the reads' latency). A texture's size (set in main) instead of a uniform: radeonsi

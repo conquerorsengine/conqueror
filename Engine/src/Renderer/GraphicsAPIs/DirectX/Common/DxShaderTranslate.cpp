@@ -142,9 +142,9 @@ namespace Conqueror::DXCommon
             return hash;
         }
 
-        std::string DxbcCacheKey(const std::string& source, const char* entry, const char* target)
+        std::string DxbcCacheKey(const std::string& source, const char* entry, const char* target, bool strict)
         {
-            const std::string salt = std::string("dxbc1|d3dcompiler_47|opt2|") + entry + "|" + target + "|";
+            const std::string salt = std::string(strict ? "dxbc1|d3dcompiler_47|opt2|strict|" : "dxbc1|d3dcompiler_47|opt2|") + entry + "|" + target + "|";
             const std::string text = salt + source;
             char hex[40];
             std::snprintf(hex, sizeof(hex), "%016llx%016llx", (unsigned long long)Fnv1a(text, 14695981039346656037ull), (unsigned long long)Fnv1a(text, 0x9E3779B97F4A7C15ull));
@@ -195,12 +195,12 @@ namespace Conqueror::DXCommon
         std::atomic<long long> s_CompileMs{ 0 };
     }
 
-    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors);
+    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors, bool strict);
 
-    bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors)
+    bool CompileHLSL(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors, bool strict)
     {
         std::error_code ec;
-        const std::string key = DxbcCacheKey(source, entry, target);
+        const std::string key = DxbcCacheKey(source, entry, target, strict);
         for (const auto& dir : DxbcReadDirs())
         {
             std::ifstream in(dir / (key + ".dxbc"), std::ios::binary);
@@ -214,7 +214,7 @@ namespace Conqueror::DXCommon
             }
         }
         const auto begin = std::chrono::steady_clock::now();
-        if (!CompileHLSLUncached(source, name, entry, target, out, errors))
+        if (!CompileHLSLUncached(source, name, entry, target, out, errors, strict))
             return false;
         const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
 #if defined(_WIN32)
@@ -278,11 +278,12 @@ namespace Conqueror::DXCommon
         }
     }
 
-    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors)
+    bool CompileHLSLUncached(const std::string& source, const char* name, const char* entry, const char* target, std::vector<uint8_t>& out, std::string& errors, bool strict)
     {
         ID3DBlob* blob = nullptr;
         ID3DBlob* err = nullptr;
-        const HRESULT hr = D3DCompile(source.data(), source.size(), name, nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL2, 0, &blob, &err);
+        const UINT flags = D3DCOMPILE_OPTIMIZATION_LEVEL2 | (strict ? D3DCOMPILE_IEEE_STRICTNESS : 0u);
+        const HRESULT hr = D3DCompile(source.data(), source.size(), name, nullptr, nullptr, entry, target, flags, 0, &blob, &err);
         if (err)
         {
             errors.assign((const char*)err->GetBufferPointer(), err->GetBufferSize());
@@ -359,6 +360,12 @@ namespace Conqueror::DXCommon
             if (keepBranches)
                 KeepControlFlow(p.FragmentSpirv);
         }
+        // FXC reorders sums and products as it finds them in the program: two programs with the same formulas (TAA with an upscaler draws the regions of a
+        // frame with several of them) differed by the last digits, which the history kept (a few thousand pixels, up to 15 levels). An output named
+        // FragColorExact: every operation as written
+        bool exact = false;
+        for (const auto& sh : shaders)
+            exact = exact || (sh.Type == GL_FRAGMENT_SHADER && sh.Source && GLEmu::Scan::FindWholeWord(*sh.Source, "FragColorExact", 0) != std::string::npos);
         for (int stage = 0; stage < 2; ++stage)
         {
             const bool vs = stage == 0;
@@ -388,7 +395,7 @@ namespace Conqueror::DXCommon
                 std::ofstream(std::string(s_Dump) + "/prog" + std::to_string(id) + (vs ? ".vs.hlsl" : ".ps.hlsl")) << hlsl;
             std::string err;
             const auto compileStart = std::chrono::steady_clock::now();
-            const bool compiled = CompileHLSL(hlsl, vs ? "dxgl_vs" : "dxgl_ps", "main", vs ? "vs_5_0" : "ps_5_0", vs ? p.VS : p.PS, err);
+            const bool compiled = CompileHLSL(hlsl, vs ? "dxgl_vs" : "dxgl_ps", "main", vs ? "vs_5_0" : "ps_5_0", vs ? p.VS : p.PS, err, exact);
             p.CompileMs += msSince(compileStart);
             if (!compiled)
             {
