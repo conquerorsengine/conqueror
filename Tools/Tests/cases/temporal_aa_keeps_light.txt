@@ -1,0 +1,33 @@
+# template: fps
+# A standing camera: TAA and FSR AA got darker from frame to frame. Their history is a 16 bit float texture, and the graphics card (radeonsi; Direct3D on every
+# card) rounds what a shader writes there down: a thousandth in each frame, and it adds up. After four seconds TAA was 0.5 levels darker than SSAA, FSR AA 1.4
+# (after eight 1.7). The history's colour is rounded to the nearest number now (Include/HalfFloat.glsl). A card that rounds to the nearest by itself always passes
+# check: python3 -I {dir}/checks/mean_light.py {work} light_ssaa light_taa=-0.2 light_fsraa=-0.5
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+render_setting Post.Bloom false
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+wait 40
+cvar r.AntiAliasing 7
+wait 160
+screenshot_frames {work}/light_ssaa 2
+wait 5
+cvar r.AntiAliasing 3
+wait 240
+screenshot_frames {work}/light_taa 2
+wait 5
+cvar r.AntiAliasing 26
+wait 240
+screenshot_frames {work}/light_fsraa 2
+wait 5

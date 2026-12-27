@@ -19,6 +19,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/HalfFloat.glsl"
 
 layout(location = 0) out vec4 FragColor;
 
@@ -205,7 +206,7 @@ void main()
         vec3 colour = shown.rgb;
         if (m > 0.0 && !(u_HasSkyRange == 1 && texelFetch(u_SkyRange, p, 0).r > 1e29))
             colour = mix(colour, FxaaPixelShader(v_TexCoord, u_InverseScreenSize), m);
-        FragColor = vec4(colour, acc);
+        FragColor = vec4(NearestHalf(max(colour, vec3(0.0))), acc);   // (into a 16 bit float texture)
         return;
     }
     vec3 original = texture(u_ScreenTexture, v_TexCoord).rgb;

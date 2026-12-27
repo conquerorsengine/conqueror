@@ -2292,6 +2292,8 @@ namespace Conqueror
         {
             case UpscalerMode::NIS: return 0.37f;
             case UpscalerMode::CAS: return 0.55f;
+            // (four standing views were 0.994 levels off SSAA with 0.5, 0.953 with this, as sharp as before the ring: 0.96 of SSAA)
+            case UpscalerMode::FSR1: return 0.45f;
             default:                return 0.5f;
         }
     }
