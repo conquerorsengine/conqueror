@@ -20,6 +20,56 @@
    it, for player characters), **Network Rigidbody** to physics bodies (copies without authority follow the Network Transform) and
    **Network Animator** to animated characters (state machine parameters follow the authority).
 
+## Component fields
+
+All defaults are the values a new component starts with.
+
+**Network Manager**
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Transport | UDP (ENet) | The other option is Steam P2P. |
+| Address, Port | 127.0.0.1, 7777 | Where clients connect. |
+| Max Clients | 16 | How many players may join. |
+| Auto Start | None | None, Host, Server or Client. |
+| Tick Rate | 30 | How many times per second the state is sent. |
+| Interpolation Delay | 0.1 | Seconds that remote objects are drawn in the past. |
+| Player Prefab | none | The prefab spawned for every client. |
+| Spawn Point, Spawn Spacing | 0 0 0, 2 | Where players appear and the gap between them. |
+
+**Network Object**: Prefab (the prefab used to spawn it on other machines), Destroy With Owner (on by default: the object is
+removed when its owner leaves), and the read-only Network ID and Owner Client.
+
+**Network Transform** (needs a Network Object)
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Sync Position, Sync Rotation, Sync Scale | on, on, off | What is sent. |
+| Authority | Server | Server, or Owner so the owning client drives the object. |
+| Interpolate | on | Smooths the movement of remote copies. |
+| Position Threshold, Rotation Threshold | 0.001, 0.1 | A change smaller than this is not sent, which saves bandwidth. |
+
+**Network Rigidbody** (needs a Network Transform): Auto Update Kinematic State is on by default. Copies of the body on machines
+without authority become kinematic and follow the Network Transform instead of simulating.
+
+**Network Animator** (needs a Network Object): Floats, Ints, Bools and Triggers are each synchronized by default, and Float
+Threshold (0.01) is the smallest change of a float that is sent.
+
+## How a session runs
+
+- **Host:** one machine is the server and also a player. Its client id is 0.
+- **Server:** a dedicated server has no local player.
+- **Client:** connects to the address and port. When the server accepts it, `OnClientConnected(clientId)` runs on the server
+  and the Network Manager spawns the Player Prefab for that client.
+- **Authority:** the server decides by default. For an object with Owner authority, the owning client moves it and the server
+  passes the movement on.
+- **Variables and RPCs:** a replicated variable reaches every machine. An RPC runs a method of the same object's scripts on
+  the machine you name: the server, the clients, the owner or all.
+- **Leaving:** `NetShutdown()` leaves or stops the session. Spawned network objects are removed.
+
+To try it on one computer, start one instance as **Host** in the Multiplayer window and a second instance of the game with
+`--connect 127.0.0.1`.
+
 ## The Multiplayer window
 
 **Window > Multiplayer > Multiplayer** starts a session while testing: choose the Transport and Port, then **Host**, **Server** or
@@ -55,6 +105,19 @@ script Door : ConquerorScript
 | `NetSend(name, value)` | A broadcast message: `OnNetMessage(name, value, senderId)` |
 | `NetGetNetworkId(entity?)`, `NetFindEntity(networkId)` | The id that is the same on every machine |
 | `NetGetPing()`, `NetGetStats()`, `NetGetStatus()`, `NetGetLastError()` | Diagnostics |
+
+More functions:
+
+| Function | What it does |
+|----------|--------------|
+| `NetLocalClientId()`, `NetGetOwner(entity?)` | This machine's client id (the host is 0) and the owner of an object |
+| `NetClientCount()`, `NetGetClients()` | Connected players and their ids (server side) |
+| `NetIsOnline()` | True while a session is running, connecting included |
+| `NetGetEntityVar(entity, name, default?)`, `NetSetEntityVar(entity, name, value)` | Replicated variables of another object |
+| `NetEnableEncryption()`, `NetIsEncryptionEnabled()` | Encrypts the connection (AES-256-GCM with an RSA-2048 key exchange) |
+| `NetOpenNATPort(port)`, `NetCloseNATPort(port)`, `NetGetExternalIP()` | Open a UDP port in the router with UPnP so others can join |
+| `NetHttpRequest(url, method, body)` | A blocking HTTP request (`http://` on port 80 only, no https) |
+| `NetWebSocketConnect(url)`, `NetWebSocketSend(id, text)`, `NetWebSocketReceive(id)` | A text WebSocket (`ws://` on port 80 only) |
 
 Callbacks: `OnClientConnected(clientId)` runs when a client is accepted.
 
