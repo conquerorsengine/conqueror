@@ -227,7 +227,9 @@ namespace Conqueror::WgpuGL
         s_Limits.VideoMemoryKB = 0;
 
         ShaderCompiler::SetRelaxedTargetVulkan11(true);   // Tint: SPIR-V 1.3
-        ShaderCompiler::SetTextureBudget16(DeviceLimits().maxSampledTexturesPerShaderStage < 24);
+        // Always: with more textures the shaders use arrays of them (reflection probes, the 2D batch), which Tint does not translate. A desktop driver offers
+        // more than 24: no surface was drawn there, only the sky
+        ShaderCompiler::SetTextureBudget16(true);
         ShaderCompiler::Set2DSamplerGroup(GLEmu::kSamplerGroup);   // without the budget the 2D batch draw: a sampler per four texture slots
         if (!InitDrawHelpers())
         {

@@ -1954,7 +1954,7 @@ void ResolveTAA()
         CQ_BRANCH if (editPixel)
         {
             history = rawHistory;
-            feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(u_EditRestart);
+            feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(max(u_EditRestart, 1));   // (max: u_EditRestart is the constant 0 in the short programs)
             CQ_BRANCH if (u_EditRestart == 1)
                 stillAge = 0.0;
         }
