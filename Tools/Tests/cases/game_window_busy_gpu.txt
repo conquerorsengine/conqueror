@@ -1,0 +1,23 @@
+# template: fps
+# A further window while the graphics card is the slowest part (SSAA with 16 times the pixels): it keeps showing pictures. On Direct3D 11 all windows
+# shared one queue that the main window's pictures filled: on a computer without a graphics card the window showed 2 pictures in 70 frames
+wait_until 60000 layout_settled
+focus Game
+cvar r.AntiAliasing 7
+render_setting Post.SSAAScale 4
+entity create WinCam 0 3 8
+comp add WinCam CameraComponent
+comp set WinCam CameraComponent Primary false
+entity create Win 0 0 0
+comp add Win GameWindowComponent
+comp set Win GameWindowComponent Title Second
+comp set Win GameWindowComponent Size 1600 1000
+comp set Win GameWindowComponent Camera @WinCam
+play
+wait 60
+frame_time mark
+wait 60
+frame_time expect_mean 5000
+comp expect Win GameWindowComponent Frames >60
+stop
+quit

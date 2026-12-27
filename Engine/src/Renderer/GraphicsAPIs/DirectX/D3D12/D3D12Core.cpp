@@ -373,7 +373,7 @@ namespace Conqueror::DX12
         sd.BufferCount = kBackbuffers;
         sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
         sd.Scaling = DXGI_SCALING_STRETCH;
-        sd.Flags = m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
+        sd.Flags = (m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0) | (&t != &m_Main ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0);
         IDXGISwapChain1* sc1 = nullptr;
         if (FAILED(m_Factory->CreateSwapChainForHwnd(m_Queue, t.Hwnd, &sd, nullptr, nullptr, &sc1)) || !sc1)
         {
@@ -390,6 +390,12 @@ namespace Conqueror::DX12
         m_Factory->MakeWindowAssociation(t.Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
         t.Width = sd.Width;
         t.Height = sd.Height;
+        t.Flags = sd.Flags;
+        if (&t != &m_Main)
+        {
+            t.Swapchain->SetMaximumFrameLatency(2);
+            t.Free = t.Swapchain->GetFrameLatencyWaitableObject();
+        }
         AcquireBackbuffers(t);
         return true;
     }
@@ -423,6 +429,10 @@ namespace Conqueror::DX12
             v = CpuDescriptor{};
         }
         Release(t.Swapchain);
+        if (t.Free)
+            CloseHandle(t.Free);
+        t.Free = nullptr;
+        t.HasRoom = false;
     }
 
     uint64_t Core::CompletedSerial() const { return m_Fence ? m_Fence->GetCompletedValue() : 0; }
@@ -458,7 +468,9 @@ namespace Conqueror::DX12
         m_ListOpen = false;
         for (WindowTarget* w : m_Shown)
         {
-            w->Swapchain->Present(0, DXGI_PRESENT_DO_NOT_WAIT | (m_Tearing ? DXGI_PRESENT_ALLOW_TEARING : 0));   // not ready: the window keeps its picture
+            // (without a queue of its own: when it is not ready the window keeps its picture)
+            if (SUCCEEDED(w->Swapchain->Present(0, (w->Free ? 0 : DXGI_PRESENT_DO_NOT_WAIT) | (m_Tearing ? DXGI_PRESENT_ALLOW_TEARING : 0))))
+                w->HasRoom = false;
             w->Acquired = false;
         }
         m_Shown.clear();
@@ -616,7 +628,7 @@ namespace Conqueror::DX12
         {
             Flush();
             ReleaseBackbuffers(t);
-            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, m_Tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0)))
+            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, t.Flags)))
             {
                 t.Width = fw;
                 t.Height = fh;
@@ -658,6 +670,12 @@ namespace Conqueror::DX12
         }
         if (t->Acquired)
             return nullptr;   // already shown with these commands
+        if (t->Free && !t->HasRoom)
+        {
+            if (WaitForSingleObject(t->Free, 0) != WAIT_OBJECT_0)
+                return nullptr;
+            t->HasRoom = true;
+        }
         ID3D12Resource* back = BeginBackbuffer(*t, rtv);
         width = t->Width;
         height = t->Height;

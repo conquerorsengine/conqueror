@@ -171,6 +171,11 @@ namespace Conqueror::DX12
             uint32_t Width = 0, Height = 0;
             uint32_t Current = 0;
             bool Acquired = false;                    // the current back buffer is being drawn into
+            // A further window has a queue of its own: Free is signalled while it has room for a picture, a frame without room is skipped. Without it all windows
+            // share the device's queue, and one the main window's pictures fill (a busy graphics card) refuses the picture in nearly every frame
+            HANDLE Free = nullptr;
+            bool HasRoom = false;                     // room was taken, nothing presented yet
+            UINT Flags = 0;                           // of the swap chain (ResizeBuffers wants the same)
         };
         bool CreateSwapchain(WindowTarget& t, std::string& error);
         void AcquireBackbuffers(WindowTarget& t);

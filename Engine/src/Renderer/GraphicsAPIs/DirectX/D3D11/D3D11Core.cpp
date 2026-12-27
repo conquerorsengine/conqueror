@@ -152,7 +152,18 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         sd.BufferCount = m_FlipModel ? 2 : 1;
         sd.SwapEffect = m_FlipModel ? DXGI_SWAP_EFFECT_FLIP_DISCARD : DXGI_SWAP_EFFECT_DISCARD;
         sd.Scaling = DXGI_SCALING_STRETCH;
+        const bool further = &t != &m_Main && m_FlipModel;
+        if (further)
+        {
+            sd.BufferCount = 3;
+            sd.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;   // Windows 8.1
+        }
         HRESULT hr = m_Factory->CreateSwapChainForHwnd(m_Device, t.Hwnd, &sd, nullptr, nullptr, &t.Swapchain);
+        if (FAILED(hr) && further)
+        {
+            sd.Flags = 0;
+            hr = m_Factory->CreateSwapChainForHwnd(m_Device, t.Hwnd, &sd, nullptr, nullptr, &t.Swapchain);
+        }
         if (FAILED(hr) && m_FlipModel && &t == &m_Main)
         {
             // Windows 7/8 or an environment without the flip model
@@ -169,6 +180,14 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         m_Factory->MakeWindowAssociation(t.Hwnd, DXGI_MWA_NO_ALT_ENTER);   // GLFW manages fullscreen
         t.Width = sd.Width;
         t.Height = sd.Height;
+        t.Flags = sd.Flags;
+        IDXGISwapChain2* waitable = nullptr;
+        if (t.Flags && SUCCEEDED(t.Swapchain->QueryInterface(__uuidof(IDXGISwapChain2), (void**)&waitable)) && waitable)
+        {
+            waitable->SetMaximumFrameLatency(2);
+            t.Free = waitable->GetFrameLatencyWaitableObject();
+        }
+        Release(waitable);
         return CreateBackbufferView(t);
     }
 
@@ -283,7 +302,7 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             m_Context->OMSetRenderTargets(0, nullptr, nullptr);
             Release(t.View);
             m_Context->Flush();
-            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, 0)))
+            if (SUCCEEDED(t.Swapchain->ResizeBuffers(0, fw, fh, DXGI_FORMAT_UNKNOWN, t.Flags)))
             {
                 t.Width = fw;
                 t.Height = fh;
@@ -344,6 +363,12 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
         WindowTarget& t = *it;
         if (!t.Swapchain)
             return false;
+        if (t.Free && !t.HasRoom)
+        {
+            if (WaitForSingleObject(t.Free, 0) != WAIT_OBJECT_0)
+                return false;
+            t.HasRoom = true;
+        }
         DrawTo(t, source);
         if (!t.View)
             return false;
@@ -378,13 +403,20 @@ float4 PSMain(VSOut i) : SV_Target { return float4(g_Src.SampleLevel(g_Smp, i.UV
             Release(back);
         }
         m_Context->OMSetRenderTargets(0, nullptr, nullptr);
-        return SUCCEEDED(t.Swapchain->Present(0, DXGI_PRESENT_DO_NOT_WAIT));
+        if (FAILED(t.Swapchain->Present(0, 0)))
+            return false;
+        t.HasRoom = false;
+        return true;
     }
 
     void Core::Destroy(WindowTarget& t)
     {
         Release(t.View);
         Release(t.Swapchain);
+        if (t.Free)
+            CloseHandle(t.Free);
+        t.Free = nullptr;
+        t.HasRoom = false;
     }
 
     void Core::ReleaseWindow(GLFWwindow* window)

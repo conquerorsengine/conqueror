@@ -10,7 +10,7 @@
 #endif
 #include <windows.h>
 #include <d3d11_1.h>
-#include <dxgi1_2.h>
+#include <dxgi1_3.h>
 
 #include <cstdint>
 #include <string>
@@ -74,6 +74,11 @@ namespace Conqueror::DX
             IDXGISwapChain1* Swapchain = nullptr;
             ID3D11RenderTargetView* View = nullptr;   // of the back buffer
             uint32_t Width = 0, Height = 0;
+            // A further window has a queue of its own: Free is signalled while it has room for a picture, a frame without room is skipped. Without it all windows
+            // share the device's queue, and one the main window's pictures fill (a busy graphics card) refuses the picture in nearly every frame
+            HANDLE Free = nullptr;
+            bool HasRoom = false;                    // room was taken, nothing presented yet
+            UINT Flags = 0;                          // of the swap chain (ResizeBuffers wants the same)
         };
         bool CreateSwapchain(WindowTarget& t, std::string& error);
         bool CreateBackbufferView(WindowTarget& t);
