@@ -48,35 +48,51 @@ namespace Conqueror
         const Facing& FacingLight(const glm::mat4& world, const glm::vec3& towardLight) const { return PartFor(world, towardLight).On; }
         bool HasGroups() const;   // false: too small, always drawn as a whole
         uint32_t CountTriangles(const Facing& facing) const;
-        // One object, only the groups the light can reach / everything (instances 0: a plain draw) / the given groups. The vertex array is bound
-        void DrawFacing(const glm::mat4& world, const glm::vec3& towardLight) const;
+        // One object, only the groups the light can reach / everything (instances 0: a plain draw) / the given groups. The vertex array is bound.
+        // known: the caller keeps it from one cascade to the next, for the same object and light (saves the search)
+        struct Part;
+        struct Known { const Part* Of = nullptr; uint64_t Made = 0; };
+        void DrawFacing(const glm::mat4& world, const glm::vec3& towardLight, Known* known = nullptr) const;
+        // The same for several meshes under one matrix (the parts of a model): one call for all that share a vertex array. Add, then Flush before the matrix changes
+        struct Batch
+        {
+            const VertexArray* Array = nullptr;
+            std::vector<int32_t> Counts;
+            std::vector<const void*> Offsets;
+            void Flush();
+        };
+        void AddFacing(Batch& batch, const glm::mat4& world, const glm::vec3& towardLight, Known* known) const;
         void DrawAll(uint32_t instances = 0) const;
         void Draw(const Facing& facing, uint32_t instances) const;
         const std::shared_ptr<VertexArray>& GetVertexArray() const { return m_VertexArray; }
         uint32_t GetTriangleCount() const { return m_Triangles; }
 
-    private:
         // Some of the groups as pieces of the index buffer
         struct Part
         {
-            glm::mat3 Turn{ 0.0f };   // the object's rotation and size, and the light, it was made for
-            glm::vec3 Light{ 0.0f };
+            uint64_t Made = 0;   // another number for every direction that takes this place
             Facing On;
             int Runs = -1;
             int32_t Counts[kGroups];
             const void* Offsets[kGroups];
         };
+
+    private:
+        const Part& PartFor(const glm::mat4& world, const glm::vec3& towardLight, Known* known) const;
         const Part& PartFor(const glm::mat4& world, const glm::vec3& towardLight) const;
         void MakeRuns(Part& part) const;
         void SetGroups(const Geometry::Group* groups, uint32_t triangles);
 
-        std::shared_ptr<VertexArray> m_VertexArray;
+        std::shared_ptr<VertexArray> m_VertexArray;   // (small meshes share one)
+        uint32_t m_FirstCorner = 0, m_FirstIndex = 0;   // its place in the vertex array
         // The groups that have triangles, in the order of the index buffer
         int m_Used = 0;
         uint32_t m_First[kGroups], m_Count[kGroups];
         float m_AxisX[kGroups] = {}, m_AxisY[kGroups] = {}, m_AxisZ[kGroups] = {}, m_Least[kGroups] = {};   // a group is drawn if its axis . the light's direction is above Least
         uint32_t m_Triangles = 0;
         static constexpr size_t kParts = 8;
+        struct Direction { glm::mat3 Turn{ 0.0f }; glm::vec3 Light{ 0.0f }; };   // the object's rotation and size, and the light, a part was made for
+        mutable std::vector<Direction> m_Directions;   // (apart from the parts, which are large: all of them are looked at in every search)
         mutable std::vector<Part> m_Parts;
         mutable size_t m_NextPart = 0, m_LastPart = 0;   // the one to replace next; the one asked for last (the next cascade asks in the same order)
     };

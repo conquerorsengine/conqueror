@@ -45,6 +45,28 @@ namespace Conqueror
             static std::unordered_map<const Mesh*, Entry> entries;
             return entries;
         }
+        // Small meshes one behind the other in one vertex array: to change it for every part of a car took the driver longer than to draw the part. The meshes hold it: it goes
+        // with the last of them, places in between are not used again
+        struct Shelf
+        {
+            static constexpr uint32_t kCorners = 1 << 16, kIndices = 3 << 17;   // 0.75 + 1.5 MB
+            std::shared_ptr<VertexArray> Array;
+            uint32_t Corners = 0, Indices = 0;
+        };
+        Shelf& OpenShelf()
+        {
+            static Shelf shelf;
+            return shelf;
+        }
+        std::shared_ptr<VertexArray> MakeArray(uint32_t corners, uint32_t indices)
+        {
+            auto array = VertexArray::Create();
+            auto buffer = VertexBuffer::Create((uint32_t)(corners * sizeof(glm::vec3)));
+            buffer->SetLayout({ { ShaderDataType::Float3, "a_Position" } });
+            array->AddVertexBuffer(buffer);   // (binds the vertex array: the index buffer below belongs to it)
+            array->SetIndexBuffer(IndexBuffer::Create(nullptr, indices));
+            return array;
+        }
         // What a frame may copy or upload, in bytes: a mesh of a million triangles must not hold up the frame it appears in (about 0.3 ms)
         constexpr size_t kBytesPerFrame = 1 << 20;
         size_t s_Left = 0;
@@ -322,11 +344,23 @@ namespace Conqueror
                 else if (!e.Changes)
                 {
                     e.Coming = std::make_unique<ShadowMesh>();
-                    e.Coming->m_VertexArray = VertexArray::Create();
-                    auto buffer = VertexBuffer::Create((uint32_t)(e.Made.Positions.size() * sizeof(glm::vec3)));
-                    buffer->SetLayout({ { ShaderDataType::Float3, "a_Position" } });
-                    e.Coming->m_VertexArray->AddVertexBuffer(buffer);   // (binds the vertex array: the index buffer below belongs to it)
-                    e.Coming->m_VertexArray->SetIndexBuffer(IndexBuffer::Create(nullptr, (uint32_t)e.Made.Indices.size()));
+                    const uint32_t corners = (uint32_t)e.Made.Positions.size(), indices = (uint32_t)e.Made.Indices.size();
+                    // (the other graphics systems have no call for several draws: there is nothing to gain)
+                    if (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && corners <= Shelf::kCorners / 4 && indices <= Shelf::kIndices / 4)
+                    {
+                        Shelf& shelf = OpenShelf();
+                        if (!shelf.Array || shelf.Corners + corners > Shelf::kCorners || shelf.Indices + indices > Shelf::kIndices)
+                            shelf = { MakeArray(Shelf::kCorners, Shelf::kIndices), 0, 0 };
+                        e.Coming->m_VertexArray = shelf.Array;
+                        e.Coming->m_FirstCorner = shelf.Corners;
+                        e.Coming->m_FirstIndex = shelf.Indices;
+                        for (uint32_t& index : e.Made.Indices)
+                            index += shelf.Corners;
+                        shelf.Corners += corners;
+                        shelf.Indices += indices;
+                    }
+                    else
+                        e.Coming->m_VertexArray = MakeArray(corners, indices);
                     e.Coming->SetGroups(e.Made.Groups, (uint32_t)e.Made.Indices.size() / 3);
                     e.Uploaded = 0;
                 }
@@ -340,7 +374,8 @@ namespace Conqueror
                 if (e.Uploaded < positions)
                 {
                     const size_t part = std::min(s_Left, positions - e.Uploaded);
-                    e.Coming->m_VertexArray->GetVertexBuffers()[0]->SetSubData((const char*)e.Made.Positions.data() + e.Uploaded, (uint32_t)e.Uploaded, (uint32_t)part);
+                    e.Coming->m_VertexArray->GetVertexBuffers()[0]->SetSubData((const char*)e.Made.Positions.data() + e.Uploaded,
+                                                                                   (uint32_t)(e.Coming->m_FirstCorner * sizeof(glm::vec3) + e.Uploaded), (uint32_t)part);
                     e.Uploaded += part;
                     s_Left -= part;
                 }
@@ -348,7 +383,8 @@ namespace Conqueror
                 {
                     const size_t part = std::min(s_Left, all - e.Uploaded);
                     e.Coming->m_VertexArray->Bind();
-                    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)(e.Uploaded - positions), (GLsizeiptr)part, (const char*)e.Made.Indices.data() + (e.Uploaded - positions));
+                    glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, (GLintptr)(e.Coming->m_FirstIndex * sizeof(uint32_t) + e.Uploaded - positions), (GLsizeiptr)part,
+                                    (const char*)e.Made.Indices.data() + (e.Uploaded - positions));
                     e.Uploaded += part;
                     s_Left -= part;
                 }
@@ -360,9 +396,15 @@ namespace Conqueror
             }
             ++it;
         }
+        if (OpenShelf().Array && OpenShelf().Array.use_count() == 1)   // (none of its meshes is left)
+            OpenShelf() = {};
     }
 
-    void ShadowMesh::Shutdown() { Entries().clear(); }
+    void ShadowMesh::Shutdown()
+    {
+        Entries().clear();
+        OpenShelf() = {};
+    }
 
     void ShadowMesh::SetGroups(const Geometry::Group* groups, uint32_t triangles)
     {
@@ -373,7 +415,7 @@ namespace Conqueror
             const Geometry::Group& g = groups[i];
             if (!g.Count)
                 continue;
-            m_First[m_Used] = g.First;
+            m_First[m_Used] = m_FirstIndex + g.First;
             m_Count[m_Used] = g.Count;
             m_AxisX[m_Used] = g.Axis.x;
             m_AxisY[m_Used] = g.Axis.y;
@@ -389,18 +431,22 @@ namespace Conqueror
         for (size_t i = 0, at = m_LastPart + 1; i < m_Parts.size(); ++i, ++at)
         {
             at = at < m_Parts.size() ? at : 0;
-            if (m_Parts[at].Turn == turn && m_Parts[at].Light == towardLight)
+            if (m_Directions[at].Turn == turn && m_Directions[at].Light == towardLight)
             {
                 m_LastPart = at;
                 return m_Parts[at];
             }
         }
         if (m_Parts.size() < kParts)
+        {
+            m_Parts.reserve(kParts);   // (their addresses are kept, Known)
             m_Parts.emplace_back();
+            m_Directions.emplace_back();
+        }
         m_LastPart = m_NextPart++ % kParts;
         Part& part = m_Parts[m_LastPart];
-        part.Turn = turn;
-        part.Light = towardLight;
+        part.Made = m_NextPart;
+        m_Directions[m_LastPart] = { turn, towardLight };
         // The front of a triangle in the light's view: (world e1 x world e2) . L = det(world) (e1 x e2) . (inverse(world) L), so the light's direction in
         // the object is the adjugate times L (its sign turns with a mirrored object, as the winding does)
         const glm::vec3 light(glm::dot(glm::cross(turn[1], turn[2]), towardLight), glm::dot(glm::cross(turn[2], turn[0]), towardLight),
@@ -448,28 +494,79 @@ namespace Conqueror
 
     bool ShadowMesh::HasGroups() const { return m_Triangles >= kLeastFacingTriangles; }
 
-    void ShadowMesh::DrawFacing(const glm::mat4& world, const glm::vec3& towardLight) const
+    namespace
+    {
+        void DrawRuns(const int32_t* counts, const void* const* offsets, int runs)
+        {
+            if (runs == 0)
+                return;
+            PassSplit::BeforeDraw(nullptr, runs);
+            if (runs > 1 && RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL)   // (the other graphics systems have no such call)
+                glMultiDrawElements(GL_TRIANGLES, counts, GL_UNSIGNED_INT, offsets, runs);
+            else
+                for (int i = 0; i < runs; ++i)
+                    glDrawElements(GL_TRIANGLES, counts[i], GL_UNSIGNED_INT, offsets[i]);
+        }
+    }
+
+    const ShadowMesh::Part& ShadowMesh::PartFor(const glm::mat4& world, const glm::vec3& towardLight, Known* known) const
+    {
+        const Part& part = known && known->Of && known->Of->Made == known->Made ? *known->Of : PartFor(world, towardLight);
+        if (known)
+            *known = { &part, part.Made };
+        return part;
+    }
+
+    void ShadowMesh::DrawFacing(const glm::mat4& world, const glm::vec3& towardLight, Known* known) const
     {
         if (!HasGroups())
             return DrawAll();
-        const Part& part = PartFor(world, towardLight);
-        if (part.Runs == 0)
-            return;
-        PassSplit::BeforeDraw(nullptr, part.Runs);
-        if (part.Runs > 1 && RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL)   // (the other graphics systems have no such call)
-            glMultiDrawElements(GL_TRIANGLES, part.Counts, GL_UNSIGNED_INT, part.Offsets, part.Runs);
-        else
-            for (int i = 0; i < part.Runs; ++i)
-                glDrawElements(GL_TRIANGLES, part.Counts[i], GL_UNSIGNED_INT, part.Offsets[i]);
+        const Part& part = PartFor(world, towardLight, known);
+        DrawRuns(part.Counts, part.Offsets, part.Runs);
+    }
+
+    void ShadowMesh::AddFacing(Batch& batch, const glm::mat4& world, const glm::vec3& towardLight, Known* known) const
+    {
+        if (batch.Array != m_VertexArray.get() || batch.Counts.size() >= kGroups)
+        {
+            batch.Flush();
+            batch.Array = m_VertexArray.get();
+        }
+        const auto add = [&](int32_t count, const void* offset)
+        {
+            if (!batch.Counts.empty() && (const char*)batch.Offsets.back() + batch.Counts.back() * sizeof(uint32_t) == offset)
+                batch.Counts.back() += count;
+            else
+            {
+                batch.Counts.push_back(count);
+                batch.Offsets.push_back(offset);
+            }
+        };
+        if (!HasGroups())
+            return add((int32_t)(m_Triangles * 3), (const void*)(uintptr_t)(m_FirstIndex * sizeof(uint32_t)));
+        const Part& part = PartFor(world, towardLight, known);
+        for (int i = 0; i < part.Runs; ++i)
+            add(part.Counts[i], part.Offsets[i]);
+    }
+
+    void ShadowMesh::Batch::Flush()
+    {
+        if (!Counts.empty())
+        {
+            Array->Bind();
+            DrawRuns(Counts.data(), Offsets.data(), (int)Counts.size());
+        }
+        Counts.clear();
+        Offsets.clear();
     }
 
     void ShadowMesh::DrawAll(uint32_t instances) const
     {
         PassSplit::BeforeDraw(nullptr, 1);
         if (instances > 0)
-            glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)(m_Triangles * 3), GL_UNSIGNED_INT, nullptr, (GLsizei)instances);
+            glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)(m_Triangles * 3), GL_UNSIGNED_INT, (const void*)(uintptr_t)(m_FirstIndex * sizeof(uint32_t)), (GLsizei)instances);
         else
-            glDrawElements(GL_TRIANGLES, (GLsizei)(m_Triangles * 3), GL_UNSIGNED_INT, nullptr);
+            glDrawElements(GL_TRIANGLES, (GLsizei)(m_Triangles * 3), GL_UNSIGNED_INT, (const void*)(uintptr_t)(m_FirstIndex * sizeof(uint32_t)));
     }
 
     void ShadowMesh::Draw(const Facing& facing, uint32_t instances) const

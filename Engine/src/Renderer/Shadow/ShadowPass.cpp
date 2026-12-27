@@ -506,8 +506,17 @@ namespace Conqueror
             glm::vec4 Wind{ 0.0f };
             glm::vec2 WindParams{ 0.0f };
             uint32_t First = 0, Count = 0;   // its meshes in s_ModelMeshes
+            uint32_t Shadows = 0;            // how many of them have a shadow mesh, in the cascade being drawn
         };
-        struct ModelMesh { const Mesh* Geometry; const Material* Cutout; uint32_t Cascades; };
+        struct ModelMesh
+        {
+            const Mesh* Geometry = nullptr;
+            const Material* Cutout = nullptr;
+            uint32_t Cascades = 0;
+            bool Asked = false;                   // for its shadow mesh: once, not again in every cascade
+            const ShadowMesh* Shadow = nullptr;
+            ShadowMesh::Known Facing;
+        };
         static thread_local std::vector<ModelCaster> s_Models;
         static thread_local std::vector<ModelMesh> s_ModelMeshes;
         s_Models.clear();
@@ -544,7 +553,10 @@ namespace Conqueror
                         // The shadow uses the automatic LOD too (a cheap depth draw)
                         const Mesh* lod = mesh->HasLODs() ? mesh->GetLOD(Renderer3D::SelectMeshLOD(*mesh, transform.WorldTransform)) : mesh;
                         const Material* mat = mi < model->Materials.size() ? model->Materials[mi].get() : nullptr;
-                        s_ModelMeshes.push_back({ lod, mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady() ? mat : nullptr, seen });
+                        ModelMesh& part = s_ModelMeshes.emplace_back();
+                        part.Geometry = lod;
+                        part.Cutout = mat && mat->Rendering == Material::RenderMode::Cutout && mat->AlbedoMap && CutoutReady() ? mat : nullptr;
+                        part.Cascades = seen;
                     }
                     caster.Count = (uint32_t)s_ModelMeshes.size() - caster.First;
                     for (uint32_t m = caster.First; m < caster.First + caster.Count; ++m)
@@ -910,8 +922,10 @@ namespace Conqueror
                 }
             }
 
-            for (const ModelCaster& caster : s_Models)
+            bool shadows = false;
+            for (ModelCaster& caster : s_Models)
             {
+                caster.Shadows = 0;
                 const entt::entity entity = caster.Object;
                 const TransformComponent& transform = *caster.Transform;
                 const Model* model = caster.Geometry;
@@ -1012,19 +1026,42 @@ namespace Conqueror
                         Renderer::GetStats().ShadowDrawCalls++;
                         continue;
                     }
-                    prepare();
-                    const ShadowMesh* shadow = windy ? nullptr : shadowMeshOf(*lod);
-                    if (shadow)
+                    ModelMesh& drawn = s_ModelMeshes[m];
+                    if (!drawn.Asked && !windy)
+                        drawn.Shadow = shadowMeshOf(*lod);
+                    drawn.Asked = true;
+                    if (drawn.Shadow)
                     {
-                        shadow->GetVertexArray()->Bind();
-                        shadow->DrawFacing(transform.WorldTransform, -lightDir);
+                        ++caster.Shadows;
+                        shadows = true;
+                        continue;
                     }
-                    else
-                        RenderCommand::DrawIndexed(lod->GetVertexArray(), lod->GetIndexCount());
+                    prepare();
+                    RenderCommand::DrawIndexed(lod->GetVertexArray(), lod->GetIndexCount());
                     Renderer::GetStats().ShadowDrawCalls++;
                 }
                 if (windy && ready)
                     m_DepthShader->SetFloat4("u_TreeWindParams", glm::vec4(0.0f));
+            }
+            // The meshes with a shadow mesh after all the others: their vertices are laid out in another way, and the driver sets that up anew at every change. A car of 88
+            // parts, RX 580: this step 0.36 ms of CPU time with both kinds mixed and a call per part, 0.27 so
+            static thread_local ShadowMesh::Batch s_Parts;
+            for (size_t c = 0; c < s_Models.size() && shadows; ++c)
+            {
+                const ModelCaster& caster = s_Models[c];
+                if (caster.Shadows == 0)
+                    continue;
+                const glm::mat4& world = caster.Transform->WorldTransform;
+                m_DepthShader->SetMat4("u_Transform", world);
+                for (uint32_t m = caster.First; m < caster.First + caster.Count; ++m)
+                {
+                    ModelMesh& drawn = s_ModelMeshes[m];
+                    if (!drawn.Shadow || drawn.Cutout || !(drawn.Cascades & (1u << i)))
+                        continue;
+                    drawn.Shadow->AddFacing(s_Parts, world, -lightDir, &drawn.Facing);
+                    Renderer::GetStats().ShadowDrawCalls++;
+                }
+                s_Parts.Flush();
             }
 
             // MultiMesh: every batched instance cluster in a single call
