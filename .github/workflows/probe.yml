@@ -1,0 +1,68 @@
+name: Probe
+on: { push: { branches: ["ci/probe*"] } }
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Engine of the last release
+        run: mkdir eng && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsengine-0.59.17-linux-x86_64.tar.gz | tar -xz -C eng
+      - name: Packages
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 > /dev/null
+      - name: Suite
+        timeout-minutes: 330
+        run: |
+          export CQ_REGRESSION_BIN=$(dirname "$(find "$PWD/eng" -name conquerorsengine -type f | head -1)")
+          export CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=600 CQ_PROCESS_TIMEOUT=900
+          python3 -u Tools/Tests/regression.py --clean --report rep --shard ${{ matrix.part }}/10 || true
+          cat rep/summary.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-linux-${{ matrix.part }}", path: rep, retention-days: 7, if-no-files-found: ignore }
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Engine of the last release
+        shell: bash
+        run: mkdir eng && curl -fsSL -o e.zip https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsengine-0.59.17-windows-x86_64.zip && 7z x -oeng e.zip > /dev/null && rm e.zip
+      - name: Suite
+        shell: bash
+        timeout-minutes: 330
+        run: |
+          export CQ_REGRESSION_BIN=$(cygpath -m "$(dirname "$(find "$PWD/eng" -name conquerorsengine.exe | head -1)")") CQ_PROCESS_TIMEOUT=600 CQ_TEST_WINDOWS=1
+          python -u Tools/Tests/regression.py --clean --report rep --shard ${{ matrix.part }}/6 || true
+          cat rep/summary.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-windows-${{ matrix.part }}", path: rep, retention-days: 7, if-no-files-found: ignore }
+  macos:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64, part: 1 }
+          - { runner: macos-15, arch: arm64, part: 2 }
+          - { runner: macos-15-intel, arch: x86_64, part: 3 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Engine of the last release
+        run: |
+          mkdir eng && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsengine-0.59.17-macos-${{ matrix.arch }}.tar.gz | tar -xz -C eng
+          system_profiler SPDisplaysDataType SPHardwareDataType | head -40
+      - name: Suite
+        timeout-minutes: 330
+        run: |
+          export CQ_REGRESSION_BIN=$(dirname "$(find "$PWD/eng" -name conquerorsengine -type f | head -1)") CQ_PROCESS_TIMEOUT=600 CQ_TEST_METAL=1
+          python3 -u Tools/Tests/regression.py --clean --report rep metal_smoke linux_smoke || true
+          python3 -u Tools/Tests/regression.py --clean --report rep --shard ${{ matrix.part }}/3 || true
+          cat rep/summary.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-macos-${{ matrix.part }}", path: rep, retention-days: 7, if-no-files-found: ignore }
