@@ -69,7 +69,7 @@ jobs:
           sudo tee /usr/local/bin/qemu-system-x86_64 > /dev/null <<'EOF'
           #!/bin/bash
           args=()
-          for a in "$@"; do [ "$a" = host ] && [ "$last" = -cpu ] && a=host,-avx2; args+=("$a"); last=$a; done
+          for a in "$@"; do case "$last $a" in "-cpu host"*) a="$a,-avx2,-avx512f";; esac; args+=("$a"); last=$a; done   # (host,kvm=on,...)
           exec /usr/bin/qemu-system-x86_64 "${args[@]}"
           EOF
           sudo chmod +x /usr/local/bin/qemu-system-x86_64
