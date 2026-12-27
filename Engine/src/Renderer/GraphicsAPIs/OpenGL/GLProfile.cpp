@@ -335,6 +335,8 @@ namespace Conqueror::GLProfile
                 case GL_FRAMEBUFFER_SRGB: case GL_DEPTH_CLAMP: case GL_POLYGON_OFFSET_LINE: case GL_POLYGON_OFFSET_POINT:
                 case GL_POLYGON_SMOOTH: case GL_CLIP_DISTANCE0:
                     return true;
+                case GL_DEBUG_OUTPUT: case GL_DEBUG_OUTPUT_SYNCHRONOUS:
+                    return s_Info.Major == 3 && s_Info.Minor < 2;   // from OpenGL ES 3.2 on
                 default:
                     return false;
             }
@@ -1095,6 +1097,17 @@ namespace Conqueror::GLProfile
             CQ_LOAD(glViewport); CQ_LOAD(glGetTexLevelParameteriv); CQ_LOAD(glCopyTexSubImage2D);
 #undef CQ_LOAD
         }
+
+        // Android gives an address for functions its context does not have too, and calling them does nothing: the replacements below and the callers that ask
+        // whether the function is there never noticed (in OpenGL ES 3.1 the depth of the last frame and SSAO's history were not copied). These came with 3.2;
+        // the others are only called after a look at the version
+        void RemoveES32Functions()
+        {
+            glad_glCopyImageSubData = nullptr;
+            glad_glColorMaski = nullptr;
+            glad_glDebugMessageInsert = nullptr;
+            glad_glGetObjectLabel = nullptr;
+        }
     }
 
     // ══════════════════════════════════════════ General
@@ -1783,6 +1796,8 @@ namespace Conqueror::GLProfile
         }
         s_Info.Major = major;
         s_Info.Minor = minor;
+        if (s_Info.ES && major == 3 && minor < 2)
+            RemoveES32Functions();
         s_Info.Description = version ? version : "?";
         // If the profile request is a lower version (e.g. --gl=3.3 compat on a 4.6 driver), test the
         // requested path anyway
@@ -1901,9 +1916,13 @@ namespace Conqueror::GLProfile
             if (!glad_glColorMaski)
                 glad_glColorMaski = &S_ColorMaskiES;
             glad_glTexImage2DMultisample = &S_TexImage2DMultisampleES;
-            Load(o_QueryCounterEXT, getProc, "glQueryCounterEXT");
-            Load(o_GetQueryObjectui64vEXT, getProc, "glGetQueryObjectui64vEXT");
-            s_Info.TimerQueries = o_QueryCounterEXT != nullptr;
+            // The extension decides, not the address: Android gives one for every function it knows, also when the driver does not have it
+            if (HasExtension("GL_EXT_disjoint_timer_query") || HasExtension("GL_EXT_disjoint_timer_query_webgl2"))
+            {
+                Load(o_QueryCounterEXT, getProc, "glQueryCounterEXT");
+                Load(o_GetQueryObjectui64vEXT, getProc, "glGetQueryObjectui64vEXT");
+            }
+            s_Info.TimerQueries = o_QueryCounterEXT != nullptr && o_GetQueryObjectui64vEXT != nullptr;
             glad_glQueryCounter = &S_QueryCounterES;
             glad_glGetQueryObjectui64v = &S_GetQueryObjectui64vES;
             glad_glGetQueryObjectiv = &S_GetQueryObjectivES;

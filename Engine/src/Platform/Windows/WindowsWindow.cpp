@@ -261,7 +261,7 @@ namespace Conqueror
             glfwWindowHint(GLFW_MAXIMIZED, props.Maximized ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
             // Debug context: always in a Debug build, with CQ_GL_DEBUG=1 in the others (to see the driver warnings)
-            #if defined(CQ_DEBUG)
+            #if defined(CQ_DEBUG_BUILD)
                 glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
             #else
                 if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))

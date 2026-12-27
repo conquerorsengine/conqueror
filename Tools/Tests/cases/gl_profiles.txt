@@ -9,12 +9,16 @@ gpu expect_gl {matrix}
 focus Game
 wait 40
 gpu expect_shaders_ok
+# The driver's synchronous debug output (every call waits for the driver) was on in every release build until 0.59.16: "#ifdef CQ_DEBUG" saw the logging macro
+log_expect "[GL] Debug output enabled" absent
 game_region 0.1 0.1 0.9 0.9 lum mean >145
 game_region 0.1 0.1 0.9 0.9 lum mean <180
 script_errors mark
 play
 wait 180
 script_errors expect 0
+# No function was called that this version of OpenGL does not have (GLMissingStubs writes its name)
+log_expect "is not available in this graphics backend" absent
 game_region 0.1 0.1 0.9 0.9 lum mean >145
 game_region 0.1 0.1 0.9 0.9 lum mean <180
 stop

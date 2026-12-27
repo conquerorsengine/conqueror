@@ -49,7 +49,7 @@ namespace Conqueror
     void OpenGLRendererAPI::Init()
     {
         bool debugOutput = false;
-        #ifdef CQ_DEBUG
+        #ifdef CQ_DEBUG_BUILD
             debugOutput = true;
         #endif
         // In release builds too: CQ_GL_DEBUG=1 (performance / API warnings to the Log panel); CQ_GL_DEBUG=2 with the driver's info
@@ -70,6 +70,14 @@ namespace Conqueror
             if (!verbose)
                 glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, NULL, GL_FALSE);
             CQ_CORE_INFO("[GL] Debug output enabled");
+        }
+        else if (const char* version = (const char*)glGetString(GL_VERSION);
+                 GetBackend() == Backend::OpenGL && version && std::strstr(version, "Mesa") && !std::getenv("mesa_glthread"))
+        {
+            // Mesa can hand the GL calls to a thread of its own, but every value the engine reads back waits for that thread: the main thread needed 1.83 instead of
+            // 1.65 ms per frame (FPS template, Viewport, RX 580), although the draws alone took 0.15 instead of 0.42 ms. This switch keeps the thread off and
+            // costs nothing by itself (nothing is written while the debug output is off). mesa_glthread=true / false in the environment decides instead
+            glEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
         }
 
         glEnable(GL_BLEND);

@@ -93,7 +93,7 @@
 #endif
 
 // Debug break
-#ifdef CQ_DEBUG
+#ifdef CQ_DEBUG_BUILD
     #if defined(CQ_PLATFORM_WINDOWS)
         #define CQ_DEBUGBREAK() __debugbreak()
     #elif defined(CQ_PLATFORM_LINUX) || defined(CQ_PLATFORM_MACOS)

@@ -101,7 +101,7 @@ endif()
 
 # Debug/Release configurations
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    add_compile_definitions(CQ_DEBUG)
+    add_compile_definitions(CQ_DEBUG_BUILD)   # not CQ_DEBUG: Log.h has a macro of that name, so "#ifdef CQ_DEBUG" was true in release builds too
 elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
     add_compile_definitions(CQ_RELEASE)
 endif()
