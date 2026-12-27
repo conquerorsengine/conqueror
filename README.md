@@ -7,9 +7,6 @@
   </picture>
 </p>
 
-A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
-nine scripting languages plus visual scripting, and a built-in editor.
-
 <p align="center">
   <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror"></a>
   <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml/badge.svg?branch=main"></a>
@@ -22,6 +19,9 @@ nine scripting languages plus visual scripting, and a built-in editor.
   <a href="https://conquerorsengine.com/docs">Docs</a> ·
   <a href="https://conquerorsengine.com/discord">Discord</a>
 </p>
+
+A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
+nine scripting languages plus visual scripting, and a built-in editor.
 
 **Version:** 0.59.16
 
