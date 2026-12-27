@@ -60,8 +60,10 @@ More: [all features](Docs/Features.md), [graphics backends](Docs/GraphicsBackend
 | C# (`.cs`) | .NET (needs a .NET SDK) |
 | Python (`.py`) | embedded CPython |
 | Java (`.java`) | JNI (needs a JDK) |
-| C++ (`.cpp`), C (`.c`) | compiled with the system compiler |
-| Rust (`.rs`), Zig (`.zig`) | compiled with `rustc` / `zig` |
+| C++ (`.cpp`) | compiled with the system compiler |
+| C (`.c`) | compiled with the system compiler |
+| Rust (`.rs`) | compiled with `rustc` |
+| Zig (`.zig`) | compiled with `zig` |
 | Visual scripts (`.cqgraph`) | node graphs, converted to ConquerorScript |
 
 ## Platform status
