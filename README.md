@@ -89,6 +89,9 @@ Three complete games made with the engine live in `Samples/` (open the `.cqproj`
 
 ## Building from Source
 
+<details>
+<summary>Linux</summary>
+
 ```bash
 # Dependencies (Fedora)
 sudo dnf install cmake gcc-c++ mesa-libGL-devel libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel \
@@ -100,7 +103,50 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ```
 
-FreeBSD, Windows, all CMake options, running the editor and the project structure: [Building from source](Docs/BuildingFromSource.md).
+</details>
+
+<details>
+<summary>macOS</summary>
+
+```bash
+brew install cmake ninja
+git clone https://github.com/conquerorsengine/conqueror.git
+cd conqueror
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+The macOS port is still being finished. It is built and tested in CI on Apple Silicon.
+
+</details>
+
+<details>
+<summary>Windows</summary>
+
+```bash
+git clone https://github.com/conquerorsengine/conqueror.git
+cd conqueror
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
+
+Use Visual Studio 2022, or Ninja with MSVC or MinGW.
+
+</details>
+
+<details>
+<summary>FreeBSD</summary>
+
+```bash
+pkg install cmake ninja pkgconf python3 xorgproto libX11 libXrandr libXinerama libXcursor libXi libXext \
+    libxkbcommon wayland wayland-protocols evdev-proto gtk3
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+</details>
+
+CMake options, running the editor and the project structure: [Building from source](Docs/BuildingFromSource.md).
 
 ## Scripting examples
 

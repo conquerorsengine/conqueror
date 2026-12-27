@@ -1,6 +1,6 @@
 # Building from source
 
-Requirements, building on Linux, the BSDs and Windows, the CMake options, running the editor and the project structure.
+Requirements, building on Linux, macOS, the BSDs and Windows, the CMake options, running the editor and the project structure.
 
 ## Requirements
 
@@ -21,6 +21,18 @@ cd conqueror
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ```
+
+### macOS
+
+```bash
+brew install cmake ninja
+git clone https://github.com/conquerorsengine/conqueror.git
+cd conqueror
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+The macOS port is still being finished. It is built and tested in CI on Apple Silicon (Xcode); it has not been tested on a physical Mac here.
 
 ### FreeBSD (and other BSDs)
 
