@@ -43,52 +43,47 @@ Guides and generated reference pages are in [Docs/](Docs/README.md): [getting st
 
 ## Features
 
-- **Rendering:** HDR PBR forward renderer with cascaded shadows, image-based lighting, reflection probes, lightmaps, SSAO and bloom; many anti-aliasing methods and upscalers (FSR, NVIDIA Image Scaling, TAAU and more); OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends
-- **2D:** batched 2D renderer, sprite editor, tilemaps (square and hex), particles, terrain, Shader Graph
-- **Editor:** docking editor with Hierarchy, Inspector, Content Browser, Viewport, Game view, Profiler, Timeline, Animator, Audio Mixer, Terrain, Tile Palette, Sprite Editor, Shader Graph, Visual Scripting and a code editor with completion for every language; prefabs, undo/redo, play mode, project hub with templates
-- **Physics:** 3D with Jolt (or MuJoCo), 2D with Box2D
-- **Systems:** ECS, skeletal animation and animator, audio with a mixer, UI canvas, grid / hex system with A* pathfinding, multiplayer (ENet)
-- **Build pipeline** producing a standalone game folder
+- **Rendering:** a PBR renderer with shadows, reflections, lightmaps and post effects, on OpenGL, Vulkan, Direct3D and Metal
+- **2D and 3D:** sprites, tilemaps, terrain, particles and physics (Jolt and Box2D)
+- **Editor:** Hierarchy, Inspector, Content Browser, Timeline, Animator, Shader Graph and a code editor, with prefabs, undo/redo and play mode
+- **Also built in:** animation, audio, UI, A* pathfinding and multiplayer
+- **Export** your game as a standalone folder
 
-Every feature in detail: [Features](Docs/Features.md), [graphics backends](Docs/GraphicsBackends.md).
+More: [all features](Docs/Features.md), [graphics backends](Docs/GraphicsBackends.md).
 
-**Scripting** — every language talks to the engine through the same `nativebridge` function table (1,300+ functions):
+**Scripting:** write your game in any of these languages. All of them use the same engine API (1,300+ functions).
 
-| Language | Runtime |
-|----------|---------|
-| ConquerorScript (`.cqs`) | own compiler + VM with an sljit JIT |
-| LuaQ (`.luaq`) | our own Lua dialect: superset of Lua 5.4 and Luau (bitwise ops, goto, `<close>`, types, `continue`) plus classes, enums, `match`, `?.`/`??`, arrow functions, default parameters, `defer`, destructuring, spread and `async`/`await`; compiled to Luau with line numbers preserved and run on the embedded Luau VM |
-| C# (`.cs`) | .NET via hostfxr (if a .NET SDK is installed) |
-| Python (`.py`) | embedded CPython (if the development files are found) |
-| Java (`.java`) | JNI (if a JDK is found) |
-| C++ (`.cpp`) | compiled to a shared library with the system compiler, C ABI boundary |
-| C (`.c`) | real C23 (not C++), same automatic shared-library build and C ABI |
-| Rust (`.rs`) | compiled with `rustc` into a cdylib (no cargo needed); `script!` macro for Inspector fields |
-| Zig (`.zig`) | compiled with `zig build-lib` (Zig 0.14–0.17); fields and methods found by comptime reflection |
-| Visual scripts (`.cqgraph`) | node graphs transpiled to ConquerorScript |
+| Language | What it is |
+|----------|------------|
+| ConquerorScript (`.cqs`) | our own language, with its own compiler and VM |
+| LuaQ (`.luaq`) | our own Lua dialect, built on Lua 5.4 and Luau, with classes, enums, `match` and `async`/`await` |
+| C# (`.cs`) | .NET (needs a .NET SDK) |
+| Python (`.py`) | embedded CPython |
+| Java (`.java`) | JNI (needs a JDK) |
+| C++ (`.cpp`), C (`.c`) | compiled with the system compiler |
+| Rust (`.rs`), Zig (`.zig`) | compiled with `rustc` / `zig` |
+| Visual scripts (`.cqgraph`) | node graphs, converted to ConquerorScript |
 
 ## Platform status
 
-Linux (primary platform), Windows, macOS, iOS / iPadOS, Web (WebAssembly), Android, Android Automotive, Automotive Grade Linux, QNX, HarmonyOS and FreeBSD / OpenBSD / NetBSD. Some of them are built and tested in CI or an emulator but not yet run on a real device; what is tested where is in [Platform status](Docs/PlatformStatus.md).
+Linux, Windows, macOS, iOS, Android and the Web, plus a few more. Some are only tested in CI or an emulator, not on real devices yet. Details: [Platform status](Docs/PlatformStatus.md).
 
 ## Sample games
 
-Three complete games made only with the engine live in `Samples/` (open the `.cqproj` in the editor and press Play):
+Three complete games made with the engine live in `Samples/` (open the `.cqproj` in the editor and press Play):
 
 | | |
 |---|---|
-| ![Tetris](Resources/EngineImages/Samples/Tetris.png) | **[Tetris](Samples/Tetris/README.md)** — modern-guideline falling blocks: SRS rotation with wall kicks, 7-bag, hold, ghost, lock delay, T-spins, back-to-back, combos, perfect clears, effects, menus and saved best score. |
-| ![Parkour](Resources/EngineImages/Samples/Parkour.png) | **[Parkour](Samples/Parkour/README.md)** — first-person time trial with 24 levels in six themed worlds and a level-select menu: sprint, double jump, wall-run, wall-jump, slide, ledge mantle, jump pads, moving platforms, checkpoints with splits, medals and saved records. |
-| ![Ember Trail](Resources/EngineImages/Samples/EmberTrail.png) | **[Ember Trail](Samples/EmberTrail/README.md)** — original 2D pixel-art platformer: six levels in three worlds, autotiled tilemaps, dash, stomp, springs, moving and crumbling platforms, 2D-lit caves, sun shards, medals and a level-select screen. |
-
-All three are covered by the automated tests (every Parkour and Ember Trail level is completed end-to-end by a scripted autopilot; Ember Trail's solutions are found by a solver and replay tick-exact in the engine).
+| ![Tetris](Resources/EngineImages/Samples/Tetris.png) | **[Tetris](Samples/Tetris/README.md)**: modern Tetris with hold, ghost piece, T-spins and combos. |
+| ![Parkour](Resources/EngineImages/Samples/Parkour.png) | **[Parkour](Samples/Parkour/README.md)**: a first-person time trial with 24 levels. |
+| ![Ember Trail](Resources/EngineImages/Samples/EmberTrail.png) | **[Ember Trail](Samples/EmberTrail/README.md)**: a 2D pixel-art platformer with six levels. |
 
 ## Requirements
 
-- CMake 3.20 or newer and a C++23 compiler (GCC 13+, Clang 17+, MSVC 2022)
+- CMake 3.20+ and a C++23 compiler (GCC 13+, Clang 17+, MSVC 2022)
 - A GPU with OpenGL 4.6, Vulkan 1.2+, Direct3D 11 or Direct3D 12
 - Linux: X11/Wayland development packages
-- Optional: Python 3 development files, a JDK, a .NET SDK (enable those scripting languages); MuJoCo runtime for the MuJoCo physics backend
+- Optional: Python, a JDK or a .NET SDK, to use those script languages
 
 ## Building from Source
 
