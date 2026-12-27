@@ -1,0 +1,66 @@
+name: Probe players
+on: { push: { branches: ["ci/probe*"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { api: [28, 34, 36] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 1; ls -l /dev/kvm
+          mkdir m && curl -fsSL $REL/module-android-any.tar.gz | tar -xz -C m; find m -type f | head
+          bash Tools/Tests/ci/android_emulator.sh "$(dirname "$(dirname "$(find $PWD/m -path '*x86_64*' -name libconqueror.so | head -1)")")" out ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-android-${{ matrix.api }}", path: "out/*.[ptl]*", retention-days: 7, if-no-files-found: ignore }
+  foreign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { arch: [i386, armhf, riscv64, ppc64el, loong64] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run
+        run: |
+          mkdir m && curl -fsSL $REL/module-linux-extra-any.tar.gz | tar -xz -C m; find m -name "conquerorsruntime*" | head -20
+          docker run --privileged --rm tonistiigi/binfmt:latest --install all | tail -5
+          bin=$(dirname "$(find $PWD/m -path "*${{ matrix.arch }}*" -name conquerorsruntime -type f | head -1)")
+          bash Tools/Tests/ci/foreign_linux.sh ${{ matrix.arch }} "$bin" out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-foreign-${{ matrix.arch }}", path: out, retention-days: 7, if-no-files-found: ignore }
+  embedded:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri libegl-mesa0 libgles2 libxkbcommon0 xvfb xauth libgl1 libglx-mesa0 > /dev/null
+          for m in embedded-linux linux-arm64; do mkdir $m && curl -fsSL $REL/module-$m-any.tar.gz | tar -xz -C $m; done; find . -name "conquerorsruntime*" -type f
+          s=0
+          b=$(find $PWD/embedded-linux -name conquerorsruntime -type f | head -1)
+          python3 Tools/Tests/player_run.py --runtime $b --out out/embedded -- dbus-run-session -- mutter --headless --virtual-monitor 1280x720 --wayland-display cqe -- || s=1
+          b=$(find $PWD/linux-arm64 -name conquerorsruntime -type f | head -1)
+          export LD_LIBRARY_PATH=$(dirname $(dirname $b))/lib
+          python3 Tools/Tests/player_run.py --runtime $b --out out/arm64 -- xvfb-run -a -s '-screen 0 1280x720x24' || s=1
+          exit $s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe-embedded, path: out, retention-days: 7, if-no-files-found: ignore }
+  windows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { include: [ { os: windows-2022, m: windows }, { os: windows-11-arm, m: windows-arm64 } ] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run
+        shell: bash
+        run: |
+          mkdir m && curl -fsSL $REL/module-${{ matrix.m }}-any.tar.gz | tar -xz -C m; b=$(find m -name conquerorsruntime.exe | head -1); ls "$(dirname $b)"
+          s=0; for r in d3d11 d3d12; do python Tools/Tests/player_run.py --runtime $b --renderer $r --out out/$r || s=1; done; exit $s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-player-${{ matrix.m }}", path: out, retention-days: 7, if-no-files-found: ignore }
