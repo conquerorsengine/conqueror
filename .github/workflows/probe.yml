@@ -1,0 +1,31 @@
+name: Probe Mac
+on: { push: { branches: ["ci/probe*"] } }
+jobs:
+  mac:
+    name: "Mac ${{ matrix.arch }}"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    strategy: { fail-fast: false, matrix: { include: [ { runner: macos-15, arch: arm64 }, { runner: macos-15-intel, arch: x86_64 } ] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: brew install ninja || true; cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+      - name: Without Metal
+        timeout-minutes: 60
+        run: bash Tools/Tests/ci/mac_without_metal.sh build/bin out
+      - name: Metal
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: |
+          CQ_TEST_METAL=1 CQ_PROCESS_TIMEOUT=900 python3 Tools/Tests/regression.py --report out/metal metal_smoke metal_shaders_all game_window metal_lighting; s=$?
+          python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player --expect Metal || s=1
+          grep -a "Device\|Graphics backend" build/bin/Conqueror.log | tail -3; exit $s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe-mac-${{ matrix.arch }}", path: out, retention-days: 7, if-no-files-found: ignore }
+      - name: Package for a try in a virtual machine
+        if: always() && matrix.arch == 'x86_64'
+        run: rm -rf build && GITHUB_TOKEN=${{ github.token }} Tools/Release/build_macos.sh x86_64 conquerorx
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.arch == 'x86_64'
+        with: { name: dmg-x86_64, path: dist/*.dmg, retention-days: 7, if-no-files-found: ignore }
