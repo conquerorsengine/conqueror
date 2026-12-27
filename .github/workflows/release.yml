@@ -231,26 +231,52 @@ jobs:
 
 
   editor-macos:
-    name: Editor + Mac player (Apple Silicon)
+    name: Editor + Mac player (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple Silicon, runner: macos-15, arch: arm64 }
+          - { name: Intel, runner: macos-15-intel, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          brew install ninja || true
+          Tools/Release/build_macos.sh ${{ matrix.arch }} $CHANNEL
+      - name: The app from the disk image starts without anything else installed
+        run: Tools/Release/check_mac_app.sh dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-macos-${{ matrix.arch }}", path: dist, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "raw-macos-${{ matrix.arch }}", path: raw, retention-days: 3 }
+
+  # One player file for both kinds of Mac (as Unity's "Intel 64-bit + Apple silicon"): lipo keeps each half's own signature
+  module-macos:
+    name: Mac player module (Apple Silicon + Intel)
+    needs: editor-macos
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - name: Build
-        run: |
-          brew install ninja || true
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --parallel
+      - uses: actions/download-artifact@v4
+        with: { path: raw, pattern: raw-macos-*, merge-multiple: true }
       - name: Package
         run: |
-          python3 Tools/Release/package.py editor --bin build/bin --lib build/lib --host macos-arm64 --out dist --channel $CHANNEL --zip
-          python3 Tools/Release/package.py module macos --host any --out dist --add build/bin/conquerorsruntime=player/macos/bin/conquerorsruntime
-      - name: Disk image (.dmg)
-        run: |
-          VER=$(python3 -c "import sys; sys.path.insert(0, 'Tools/Release'); import package; print(package.engine_version())")
-          mkdir -p stage && tar -xzf dist/conquerorsengine-*-macos-arm64.tar.gz -C stage
-          hdiutil create -volname "Conqueror's Engine $VER" -srcfolder stage -ov -format UDZO "dist/conquerorsengine-$VER-macos-arm64.dmg"
+          cp -R raw/arm64 mac
+          find mac -type f | while IFS= read -r f; do
+            if file -b "$f" | grep -q '^Mach-O'; then lipo -create "$f" "raw/x86_64/${f#mac/}" -output both; mv both "$f"; fi
+          done
+          chmod +x mac/bin/conquerorsruntime
+          for f in mac/bin/conquerorsruntime mac/lib/libpython3.*.dylib; do
+            lipo "$f" -verify_arch arm64 x86_64
+            codesign --verify --all-architectures --verbose "$f"
+          done
+          python3 Tools/Release/package.py module macos --host any --out dist --add mac=player/macos
       - uses: actions/upload-artifact@v4
-        with: { name: dist-macos, path: dist, retention-days: 3 }
+        with: { name: dist-macos-module, path: dist, retention-days: 3 }
 
   embedded-linux:
     name: Embedded Linux player (ARM64, Wayland, OpenGL ES)
@@ -551,7 +577,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [linux-x86_64, linux-arm64, windows-x86_64, macos-arm64]
+        host: [linux-x86_64, linux-arm64, windows-x86_64, macos-arm64, macos-x86_64]
     steps:
       - uses: actions/checkout@v5
       - name: Fetch bundled toolchains (checksums verified)
@@ -584,7 +610,7 @@ jobs:
 
   publish:
     name: Publish (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ConquerorX' }})
-    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, module-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

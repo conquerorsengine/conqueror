@@ -1,6 +1,8 @@
 #include "FSR2GL.h"
 
 #include "Core/Logging/Log.h"
+#include "Core/Utils/FileSystem.h"
+#include "Core/Utils/Platform.h"
 #include "Renderer/ShaderCompiler/ShaderCompiler.h"
 
 #include <glad/glad.h>
@@ -252,23 +254,16 @@ namespace Conqueror::FSR2GL
                 return s_Dir;
             s_Done = true;
             std::error_code ec;
-            auto writable = [](const std::filesystem::path& dir) {
-                std::error_code e;
-                std::filesystem::create_directories(dir, e);
-                if (!std::filesystem::is_directory(dir, e))
-                    return false;
-                const auto probe = dir / ".cq_write_test";
-                {
-                    std::ofstream t(probe, std::ios::binary);
-                    if (!t || !(t << "1"))
-                        return false;
-                }
-                std::filesystem::remove(probe, e);
-                return true;
-            };
             const auto local = std::filesystem::current_path(ec) / "Cache" / "FSR2";
-            if (!ec && writable(local))
+            if (!ec && FileSystem::IsWritableDirectory(local.string(), true))
                 s_Dir = local;
+            else if (const std::string user = Platform::GetUserAppDataDirectory(); !user.empty())
+            {
+                // Installed read-only (/opt, Program Files, a Mac app): without a cache every start compiled the passes again
+                const auto dir = std::filesystem::path(user) / "ConquerorEngine" / "FSR2";
+                if (FileSystem::IsWritableDirectory(dir.string(), true))
+                    s_Dir = dir;
+            }
             return s_Dir;
         }
 

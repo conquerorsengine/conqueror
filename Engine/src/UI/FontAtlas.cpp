@@ -80,22 +80,8 @@ namespace Conqueror
                 return s_Dir;
             s_Done = true;
             std::error_code ec;
-            auto writable = [](const std::filesystem::path& dir) {
-                std::error_code e;
-                std::filesystem::create_directories(dir, e);
-                if (!std::filesystem::is_directory(dir, e))
-                    return false;
-                const auto probe = dir / ".cq_write_test";
-                {
-                    std::ofstream f(probe, std::ios::binary);
-                    if (!f || !(f << "1"))
-                        return false;
-                }
-                std::filesystem::remove(probe, e);
-                return true;
-            };
             const auto local = std::filesystem::current_path(ec) / "Cache" / "FontCache";
-            if (!ec && writable(local))
+            if (!ec && FileSystem::IsWritableDirectory(local.string(), true))
                 s_Dir = local;
             else
             {
@@ -103,7 +89,7 @@ namespace Conqueror
                 if (base.empty())
                     base = Platform::GetTempDirectory();
                 const auto user = std::filesystem::path(base) / "ConquerorEngine" / "FontCache";
-                if (writable(user))
+                if (FileSystem::IsWritableDirectory(user.string(), true))
                     s_Dir = user;
             }
             return s_Dir;

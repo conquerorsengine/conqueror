@@ -1212,6 +1212,25 @@ namespace Conqueror::Editor
         if (packaged)
             fs::create_directories(dataDir, ec);
 
+        // macOS: the Python library and its standard library go into the game (lib/) when the project has Python scripts; without them the
+        // player starts all the same (a weak link)
+        auto copyMacPython = [&](const fs::path& libDir) -> bool {
+            bool scripts = false;
+            for (auto it = fs::recursive_directory_iterator(o.ProjectDir / "Assets", fs::directory_options::skip_permission_denied, ec);
+                 !scripts && !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+                scripts = it->path().extension() == ".py";
+            if (!scripts)
+                return true;
+            for (const auto& entry : fs::directory_iterator(libDir, ec))
+            {
+                const std::string name = entry.path().filename().string();
+                if ((name.rfind("libpython", 0) == 0 && entry.path().extension() == ".dylib") || (name.rfind("python3.", 0) == 0 && entry.is_directory()))
+                    if (!CopyTree(entry.path(), o.OutputDir / "lib" / name, stats, error, cancel))
+                        return false;
+            }
+            return true;
+        };
+
         // 4) The executable and the engine library
         const fs::path exe = o.OutputDir / (product + (targetWindows ? ".exe" : ""));
         if (!packaged)
@@ -1234,6 +1253,8 @@ namespace Conqueror::Editor
         else if (cross || !prebuiltPlayer.empty())
         {
             // FreeBSD / OpenBSD / NetBSD / GNU Hurd / a ready player module: the player's shared libraries under lib/ (the Linux layout)
+            if (platform == "macOS" && !copyMacPython(playerLibDir))
+                return fail(error);
             for (const auto& entry : fs::directory_iterator(playerLibDir, ec))
                 if (entry.path().filename().string().find(".so") != std::string::npos)
                     if (!CopyTree(fs::canonical(entry.path(), ec), o.OutputDir / "lib" / entry.path().filename(), stats, error, cancel))
@@ -1253,6 +1274,8 @@ namespace Conqueror::Editor
             if (entry.path().extension() == ".dylib")
                 if (!CopyTree(entry.path(), o.OutputDir / entry.path().filename(), stats, error, cancel))
                     return fail(error);
+        if (!copyMacPython(o.EngineBinDir.parent_path() / "lib"))
+            return fail(error);
 #else
         {
             // The engine's shared libraries (libEngine + the built-in zlib): the game loads them from its own
