@@ -38,6 +38,17 @@ folder next to it). Edit them here; every change to the engine updates the guide
 | [Android, Android Automotive, AGL and QNX](Learn/29-Automotive.md) | Android Automotive, Automotive Grade Linux, QNX and the OpenGL / GL ES profiles. |
 | [Keyboard Shortcuts](Learn/30-Shortcuts.md) | Every editor shortcut in one place: tools, scenes, the Scene view camera, the Content Browser, the code editor, the Tile Palette. |
 
+## More
+
+| Page | Contents |
+|------|----------|
+| [Features](Features.md) | The full feature list. |
+| [Graphics backends](GraphicsBackends.md) | How the OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends work and how one is selected. |
+| [Platform status](PlatformStatus.md) | What is tested where, platform by platform. |
+| [Building from source](BuildingFromSource.md) | Requirements, building on Linux, the BSDs and Windows, CMake options, running, the project structure. |
+| [Scripting examples](ScriptingExamples.md) | The same small script in every scripting language. |
+| [Third-party libraries](ThirdPartyLibraries.md) | The libraries in `External/` and their licenses. |
+
 ## Reference (generated from the engine)
 
 These pages are produced by `Tools/Docs/gen_docs.py` from the live registries (see the script header), so they list
