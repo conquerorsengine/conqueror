@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <unordered_map>
+#include <utility>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -233,6 +234,14 @@ namespace Conqueror
     {
         bool s_DisplayOverride = false;
         ImVec2 s_OverrideSize, s_OverrideScale;
+        bool s_ClearFrame = false;
+        ImU32 s_ClearColor = 0;
+    }
+
+    void ImGuiLayer::ClearThisFrame(int styleColor)
+    {
+        s_ClearFrame = true;
+        s_ClearColor = ImGui::GetColorU32((ImGuiCol)styleColor);
     }
 
     void ImGuiLayer::OverrideNextDisplaySize(float width, float height, float fbScaleX, float fbScaleY)
@@ -452,6 +461,15 @@ namespace Conqueror
         else
             WatchPanelLayouts();
         ImGui::Render();
+        if (std::exchange(s_ClearFrame, false))
+        {
+            // The same eight bits per channel ImGui would draw
+            const ImVec4 color = ImGui::ColorConvertU32ToFloat4(s_ClearColor);
+            glDisable(GL_SCISSOR_TEST);
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glClearColor(color.x, color.y, color.z, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         // (a frame that is not shown does not exist for the tests either: they check what is on the screen)

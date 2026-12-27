@@ -4,14 +4,7 @@
 // light. u_Mode 0 = trace, 1 = temporal accumulation (reprojection), 2 = depth / normal aware spatial filter
 #type vertex
 #version 450 core
-layout(location = 0) in vec2 a_Position;
-layout(location = 1) in vec2 a_TexCoord;
-out vec2 v_UV;
-void main()
-{
-    v_UV = a_TexCoord;
-    gl_Position = vec4(a_Position, 0.0, 1.0);
-}
+#include "Include/GeometryRegionVertex.glsl"
 
 #type fragment
 #version 450 core
@@ -19,7 +12,7 @@ void main()
 #include "Include/Common.glsl"
 
 layout(location = 0) out vec4 FragColor;
-in vec2 v_UV;
+#include "Include/GeometryRegionUV.glsl"
 
 uniform int u_Mode = 0;
 uniform sampler2D u_Scene;
@@ -52,7 +45,9 @@ vec3 OctDecode(vec2 e)
 
 vec3 ViewPosition(vec2 uv, float depth)
 {
-    vec4 p = u_InvProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    // (a projection's inverse: x and y come from the place alone, z and w from the depth alone; the other products of the matrix are zeros)
+    vec3 ndc = vec3(uv, depth) * 2.0 - 1.0;
+    vec4 p = vec4(ndc.xy * vec2(u_InvProjection[0][0], u_InvProjection[1][1]), ndc.z * vec2(u_InvProjection[2][2], u_InvProjection[2][3])) + u_InvProjection[3];
     return p.xyz / p.w;
 }
 
@@ -99,7 +94,7 @@ vec4 Trace()
         float rad = sqrt(u1);
         float phi = 6.2831853 * u2;
         vec3 dir = normalize(T * (rad * cos(phi)) + B * (rad * sin(phi)) + N * sqrt(max(1.0 - u1, 0.0)));
-        vec4 dirClip = u_Projection * vec4(dir, 0.0);
+        vec4 dirClip = vec4(dir.xy * vec2(u_Projection[0][0], u_Projection[1][1]), 0.0, 0.0) + dir.z * u_Projection[2];   // (the matrix's other products are zeros)
         // Where the ray ends: 5 cm in front of the camera or at a side of the screen (x, y beyond -w .. w). Each is a distance that shrinks or grows
         // steadily along the ray, so its end is known before the first step
         vec4 side0 = vec4(startClip.w - startClip.xy, startClip.w + startClip.xy);

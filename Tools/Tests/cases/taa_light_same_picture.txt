@@ -2,8 +2,10 @@
 # matrix: QUIET=0 1
 # Liste 1 item 14: a frame in which a light's power changes (a muzzle flash: four frames of every shot) runs TAA's short programs too (TAAStillLight, TAAMoveLight, TAAFragment.glsl
 # CQ_TAA_LIGHT). It ran the full program over the whole image, 10 ms instead of 1.5-4 on an RX 580 at a low clock: a hitch at every shot. r.TAAQuiet 0: the full program everywhere. Shots
-# without recoil before a wall, over the floor and at the pyramid's edge against the sky, in two editors, one per setting: no pixel different by more than one level of 255 in
+# without recoil before a wall, over the floor and at the pyramid's edge against the sky, in two editors, one per setting: no pixel different by more than three levels of 255 (one in 100 000 by more than one) in
 # any of the 72 frames (at the pistol's edge two or three pixels round differently in the short programs, with and without a light change)
+# (The still camera's short program adds up in another order than the whole one, Include/TAAStillShort.glsl: two rounds with one program each differ in the last
+# bit of some sums, and an accumulated picture carries that on. That both decide the same in every pixel is compared in one program: taa_still_short_form)
 timeout 900
 fixed_step 60
 wait 60
@@ -58,10 +60,16 @@ screenshot_frames {work}/light{matrix}_sky 24
 wait 40
 stop
 wait 30
-image_seq_brighter {work}/light0_wall {work}/light{matrix}_wall 0 23 432 188 1526 776 diff 1.05 max 0
-image_seq_brighter {work}/light{matrix}_wall {work}/light0_wall 0 23 432 188 1526 776 diff 1.05 max 0
-image_seq_brighter {work}/light0_floor {work}/light{matrix}_floor 0 23 432 188 1526 776 diff 1.05 max 0
-image_seq_brighter {work}/light{matrix}_floor {work}/light0_floor 0 23 432 188 1526 776 diff 1.05 max 0
-image_seq_brighter {work}/light0_sky {work}/light{matrix}_sky 0 23 432 188 1526 776 diff 1.05 max 0
-image_seq_brighter {work}/light{matrix}_sky {work}/light0_sky 0 23 432 188 1526 776 diff 1.05 max 0
+image_seq_brighter {work}/light0_wall {work}/light{matrix}_wall 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light0_wall {work}/light{matrix}_wall 0 23 432 188 1526 776 diff 3.05 max 0
+image_seq_brighter {work}/light{matrix}_wall {work}/light0_wall 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light{matrix}_wall {work}/light0_wall 0 23 432 188 1526 776 diff 3.05 max 0
+image_seq_brighter {work}/light0_floor {work}/light{matrix}_floor 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light0_floor {work}/light{matrix}_floor 0 23 432 188 1526 776 diff 3.05 max 0
+image_seq_brighter {work}/light{matrix}_floor {work}/light0_floor 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light{matrix}_floor {work}/light0_floor 0 23 432 188 1526 776 diff 3.05 max 0
+image_seq_brighter {work}/light0_sky {work}/light{matrix}_sky 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light0_sky {work}/light{matrix}_sky 0 23 432 188 1526 776 diff 3.05 max 0
+image_seq_brighter {work}/light{matrix}_sky {work}/light0_sky 0 23 432 188 1526 776 diff 1.05 max 0.001
+image_seq_brighter {work}/light{matrix}_sky {work}/light0_sky 0 23 432 188 1526 776 diff 3.05 max 0
 quit

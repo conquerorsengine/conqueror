@@ -472,7 +472,7 @@ namespace Conqueror
         glm::vec2 m_BackgroundShareJitterUV{ 0.0f };
         uint64_t m_BackgroundBeforeFrame = ~0ull;
         bool HasBackgroundBefore() const { return m_BackgroundBefore.Texture && m_BackgroundBeforeFrame + 1 == m_FrameIndex && m_HasPrevViewProj; }
-        void ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure);
+        void ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure, uint32_t regions);
         void ExchangeBackgroundInDisplayHistories(Shader& composite, float exposure);
         void KeepBackgroundImage();
         uint32_t m_BackgroundFramebuffer = 0;
@@ -660,10 +660,22 @@ namespace Conqueror
         static inline bool s_TAAUPlain = true;
         static inline bool s_TAAURawFrames = true;
         static constexpr int kDepthTileSize = 16;
+        RenderTarget m_RegionRects, m_RegionWhole;   // the rectangles of the regions with something drawn in them; does that cover half of the picture? (GeometryRegions.cqsh)
+        bool m_GeometryRegionsReady = false;
+        // The GPU's answer to that question, some frames old, without ever waiting for it. As long as it is yes, the passes are the one triangle they would be
+        // anyway, without the work for the rectangles; every 16th frame asks again. An old answer costs time, never a different picture
+        uint32_t m_FilledQuery = 0;
+        bool m_FilledAsked = false, m_PictureFilled = false;
+        uint32_t m_FilledFrames = 0;
         RenderTarget m_DepthTiles[2];   // the nearest depth of every 4 x 4 and 16 x 16 block (DepthTiles.cqsh, the first look of the SSGI and SSR rays)
         bool m_DepthTilesUsable = true;
         uint32_t m_DepthTilesOf = 0;    // the depth they were made from in this drawing (SSAO and the rays share them), 0: none yet
         uint32_t RunDepthTiles(uint32_t depth);
+        // A pass that does nothing where nothing was drawn: the target is cleared to what it writes there (background, all colour attachments bound) and it is
+        // drawn over the other regions only (GeometryRegionVertex.glsl; the shader is bound, unit 14 holds the map). The whole image without the map
+        void DrawWhereGeometry(Shader& shader, const RenderTarget& target, float background, int attachments = 1);
+        void DrawRegions(Shader& shader, const RenderTarget& target, bool geometry);   // the regions with something drawn, or the others
+        bool HasGeometryRegions() const;
         int m_GIHistoryIndex = 0;
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)

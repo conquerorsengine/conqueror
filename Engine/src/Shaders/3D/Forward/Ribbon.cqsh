@@ -33,6 +33,7 @@ layout(location = 0) out vec4 FragColor;
 uniform sampler2D u_Texture;
 uniform int u_HasTexture = 0;
 uniform int u_Additive = 0;
+uniform float u_AdditiveAlpha = 1.0;   // over the AR camera picture 0.01: the scene's alpha tells that something lies over it (Renderer3D::SetSceneBlend)
 uniform float u_Emissive = 1.0;
 
 void main()
@@ -45,7 +46,7 @@ void main()
     if (CQ_Frame.FeatureFlags.x == 1)
         rgb = SRGBToLinear(rgb) * u_Emissive;
     if (u_Additive == 1)
-        FragColor = vec4(rgb * c.a, 1.0);
+        FragColor = vec4(rgb * c.a, u_AdditiveAlpha);
     else
         FragColor = vec4(rgb, c.a);
 }

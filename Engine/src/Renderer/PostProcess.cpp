@@ -214,6 +214,7 @@ namespace Conqueror
         LoadShader("CloudDome", "Engine/src/Shaders/PostProcess/CloudDome.cqsh");
         LoadShader("CloudNoise", "Engine/src/Shaders/PostProcess/CloudNoise.cqsh");
         LoadShader("SceneFX", "Engine/src/Shaders/PostProcess/SceneFX.cqsh");
+        LoadShader("SceneFXCopy", "Engine/src/Shaders/PostProcess/SceneFXCopy.cqsh");
         LoadShader("TAA", "Engine/src/Shaders/PostProcess/TAA.cqsh");
         // OWN-1: TAA in a frame without events, the camera still / moving (Include/TAAFragment.glsl)
         LoadShader("TAAStill", "Engine/src/Shaders/PostProcess/TAAStill.cqsh");
@@ -225,11 +226,18 @@ namespace Conqueror
         LoadShader("TAAMovePlain", "Engine/src/Shaders/PostProcess/TAAMovePlain.cqsh");
         LoadShader("TAAMoveNear", "Engine/src/Shaders/PostProcess/TAAMoveNear.cqsh");
         LoadShader("TAAMoveRegions", "Engine/src/Shaders/PostProcess/TAAMoveRegions.cqsh");
+        LoadShader("TAAPicture", "Engine/src/Shaders/PostProcess/TAAPicture.cqsh");
         LoadShader("TAAMoveCells", "Engine/src/Shaders/PostProcess/TAAMoveCells.cqsh");
         // The same frames when a light's power changed in them (a muzzle flash)
         LoadShader("TAAStillLight", "Engine/src/Shaders/PostProcess/TAAStillLight.cqsh");
         LoadShader("TAAStillPlainLight", "Engine/src/Shaders/PostProcess/TAAStillPlainLight.cqsh");
         LoadShader("TAAMoveLight", "Engine/src/Shaders/PostProcess/TAAMoveLight.cqsh");
+        LoadShader("TAAStillReactive", "Engine/src/Shaders/PostProcess/TAAStillReactive.cqsh");
+        LoadShader("TAAMoveReactive", "Engine/src/Shaders/PostProcess/TAAMoveReactive.cqsh");
+        LoadShader("TAAMovePlainReactive", "Engine/src/Shaders/PostProcess/TAAMovePlainReactive.cqsh");
+        LoadShader("TAAMoveReactiveCheck", "Engine/src/Shaders/PostProcess/TAAMoveReactiveCheck.cqsh");
+        LoadShader("TAAStillReactiveLight", "Engine/src/Shaders/PostProcess/TAAStillReactiveLight.cqsh");
+        LoadShader("TAAMoveReactiveLight", "Engine/src/Shaders/PostProcess/TAAMoveReactiveLight.cqsh");
         LoadShader("TAAMovePlainLight", "Engine/src/Shaders/PostProcess/TAAMovePlainLight.cqsh");
         LoadShader("Stabilize", "Engine/src/Shaders/PostProcess/Stabilize.cqsh");
         LoadShader("RejectMix", "Engine/src/Shaders/PostProcess/RejectMix.cqsh");
@@ -249,6 +257,7 @@ namespace Conqueror
         LoadShader("AutoExposure", "Engine/src/Shaders/PostProcess/AutoExposure.cqsh");
         LoadShader("SSGI", "Engine/src/Shaders/PostProcess/SSGI.cqsh");
         LoadShader("DepthTiles", "Engine/src/Shaders/PostProcess/DepthTiles.cqsh");
+        LoadShader("GeometryRegions", "Engine/src/Shaders/PostProcess/GeometryRegions.cqsh");
         LoadShader("SSGIFilter", "Engine/src/Shaders/PostProcess/SSGIFilter.cqsh");
 
         s_Default = new PostProcessStack();
@@ -320,9 +329,10 @@ namespace Conqueror
     {
         auto it = s_Shaders.find(name);
         const std::string_view wanted(name);
-        if (it == s_Shaders.end() && (wanted == "TAAMoveCheck" || wanted == "TAAMoveCheckLight"))   // (only r.TAAMoveRegions 2 asks for them: twice the size of the others)
+        // (only r.TAAMoveRegions 2 and r.TAARegions 2 ask for these: twice the size of the others)
+        if (it == s_Shaders.end() && (wanted == "TAAMoveCheck" || wanted == "TAAMoveCheckLight" || wanted == "TAAStillCheck"))
         {
-            LoadShader(name, wanted == "TAAMoveCheck" ? "Engine/src/Shaders/PostProcess/TAAMoveCheck.cqsh" : "Engine/src/Shaders/PostProcess/TAAMoveCheckLight.cqsh");
+            LoadShader(name, wanted == "TAAMoveCheck" ? "Engine/src/Shaders/PostProcess/TAAMoveCheck.cqsh" : wanted == "TAAStillCheck" ? "Engine/src/Shaders/PostProcess/TAAStillCheck.cqsh" : "Engine/src/Shaders/PostProcess/TAAMoveCheckLight.cqsh");
             it = s_Shaders.find(name);
         }
         return it != s_Shaders.end() ? it->second : nullptr;
@@ -2596,7 +2606,7 @@ namespace Conqueror
             ssao->SetInt("u_Sets", aoSets);
             BindTexture(0, GetSceneDepthTexture());
             CQ_PROFILE_GPU("SSAO Samples");
-            PostProcess::DrawFullscreenQuad();
+            DrawWhereGeometry(*ssao, aoSource, 1.0f);
         }
 
         EnsureTarget(m_AOBlur, aoSource.Width, aoSource.Height, GL_R8);
@@ -2663,7 +2673,7 @@ namespace Conqueror
         }
         BindTexture(0, aoSource.Texture);
         BindTexture(1, GetSceneDepthTexture());
-        PostProcess::DrawFullscreenQuad();
+        DrawWhereGeometry(*blur, m_AOBlur, 1.0f);
         Renderer::GetStats().PostProcessPasses += 2;
         m_AOValid = true;
         m_AOHasFrame = true;

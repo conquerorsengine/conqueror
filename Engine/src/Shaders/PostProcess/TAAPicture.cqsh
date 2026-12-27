@@ -1,0 +1,67 @@
+#language GLSL
+// The AR camera picture under TAA. It is a finished picture that changes in every frame (and has been drawn with the frame's sub-pixel offset, taken out here): accumulating it cannot make it
+// better, resampling its history only made it softer, and on a phone it is most of the screen. Its pixels are taken as they are: over the regions that hold
+// nothing else (TAARegions.cqsh, TAAMoveRegions.cqsh, u_Test 0), and over the others pixel by pixel after TAA (u_Test 1), so that the picture looks the same up to a pixel
+// from an object. The outputs are those of TAAFragment.glsl
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+#include "Include/TAARegionBits.glsl"
+layout(location = 0) out vec4 FragColor;
+layout(location = 1) out vec4 StateOut;
+layout(location = 2) out vec4 CoverageOut;
+layout(location = 3) out vec4 DisplayOut;
+uniform sampler2D u_Current;
+uniform sampler2D u_Image;             // the camera picture (sRGB), drawn into the scene with u_JitterUV
+uniform float u_InvExposure = 1.0;
+uniform sampler2D u_Depth;
+uniform sampler2D u_Scene;             // a: what the transparent surfaces leave of the picture
+uniform sampler2D u_CoverageHistory;   // r: the share of a surface
+uniform sampler2D u_TranslucencyLayer; // the particles of this frame (TAA: WithTranslucency)
+uniform int u_HasTranslucency = 0;
+uniform int u_Test = 0;
+uniform mat4 u_InvViewProj;            // jittered (drawn this frame), as in TAA
+uniform mat4 u_PrevViewProj;
+uniform vec2 u_JitterUV;
+
+float Least(vec4 v) { return min(min(v.x, v.y), min(v.z, v.w)); }
+float Most(vec4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }
+
+// A surface or something transparent in the pixel's 3x3, or a surface in the history there (a line thinner than a pixel is missed by some of the jittered frames)
+bool OnlyPicture(vec2 texel)
+{
+    vec2 at = gl_FragCoord.xy;
+#define CQ_MIN4(s, comp) min(min(Least(textureGather(s, (at - 0.5) * texel, comp)), Least(textureGather(s, (at + vec2(0.5, -0.5)) * texel, comp))), \
+                             min(Least(textureGather(s, (at + vec2(-0.5, 0.5)) * texel, comp)), Least(textureGather(s, (at + 0.5) * texel, comp))))
+    if (CQ_MIN4(u_Depth, 0) < 1.0 || CQ_MIN4(u_Scene, 3) < 0.999)
+        return false;
+    vec4 world = u_InvViewProj * vec4(at * texel * 2.0 - 1.0, 1.0, 1.0);
+    vec4 before = u_PrevViewProj * (world / world.w);
+    vec2 from = at * texel - ((at * texel - u_JitterUV) - (before.xy / before.w * 0.5 + 0.5));
+    if (before.w <= 0.0 || any(lessThan(from, vec2(0.0))) || any(greaterThan(from, vec2(1.0))))
+        return true;
+    return max(max(Most(textureGather(u_CoverageHistory, from - 0.5 * texel, 0)), Most(textureGather(u_CoverageHistory, from + vec2(0.5, -0.5) * texel, 0))),
+               max(Most(textureGather(u_CoverageHistory, from + vec2(-0.5, 0.5) * texel, 0)), Most(textureGather(u_CoverageHistory, from + 0.5 * texel, 0)))) < 0.049;
+}
+
+void main()
+{
+    if (CQ_OtherRegion() || (u_Test == 1 && !OnlyPicture(1.0 / vec2(textureSize(u_Depth, 0)))))
+        discard;
+    else   // (Direct3D's discard alone does not end the program)
+    {
+        vec2 uv = gl_FragCoord.xy / vec2(textureSize(u_Current, 0));
+        vec3 offset = pow(texture(u_Image, uv).rgb, vec3(2.2)) - pow(texture(u_Image, uv - u_JitterUV).rgb, vec3(2.2));
+        vec3 colour = max(texelFetch(u_Current, ivec2(gl_FragCoord.xy), 0).rgb + offset * u_InvExposure, vec3(0.0));
+        FragColor = vec4(colour, 1.0 / max(abs(u_InvViewProj[2][3] + u_InvViewProj[3][3]), 1e-8));
+        // No motion share, no shadow, the full history age, not still; the mean luminance as TAA keeps it
+        StateOut = vec4(0.0, 0.99 + 2.0 * 16.0, 0.0, clamp(dot(colour, vec3(0.25, 0.5, 0.25)) / (1.0 + dot(colour, vec3(0.2126, 0.7152, 0.0722))), 0.0, 0.999));
+        CoverageOut = vec4(0.0);
+        vec4 layer = u_HasTranslucency == 1 ? texelFetch(u_TranslucencyLayer, ivec2(gl_FragCoord.xy), 0) : vec4(0.0, 0.0, 0.0, 1.0);
+        DisplayOut = vec4(max(colour * clamp(layer.a, 0.0, 1.0) + layer.rgb, vec3(0.0)), FragColor.a);
+    }
+}

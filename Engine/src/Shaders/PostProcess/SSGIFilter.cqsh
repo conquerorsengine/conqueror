@@ -12,6 +12,8 @@ uniform sampler2D u_GNormal;
 uniform sampler2D u_Source;       // the accumulated light
 uniform mat4 u_InvProjection;
 uniform vec2 u_Texel;             // the source texture's texel size
+uniform sampler2D u_RegionDepth;  // the nearest depth of every 16x16 pixel region (DepthTiles.cqsh)
+uniform int u_Regions = 0;        // 1: a group with no surface in its regions has nothing to read (an AR app's camera picture, the open sky)
 
 const int kSide = 43;
 const float kNothing = 1e9;     // the view space z of the sky and of unlit surfaces: such a place weighs nothing
@@ -37,8 +39,19 @@ void main()
 {
     // Place j lies j / 2 texels from the centre of the group's first pixel; pixel i's sample k is place 2 i + 3 k
     ivec2 origin = ivec2(gl_WorkGroupID.xy) * 16;
+    bool nothing = u_Regions == 1;
+    if (nothing)
+    {
+        vec2 toRegions = u_Texel * vec2(textureSize(u_Depth, 0)) / 16.0;
+        ivec2 last = textureSize(u_RegionDepth, 0) - 1;
+        ivec2 lo = clamp(ivec2((vec2(origin) + 0.5) * toRegions), ivec2(0), last), hi = clamp(ivec2((vec2(origin) + 15.5) * toRegions), ivec2(0), last);
+        for (int y = lo.y; y <= hi.y; ++y)
+            for (int x = lo.x; x <= hi.x; ++x)
+                nothing = nothing && texelFetch(u_RegionDepth, ivec2(x, y), 0).r >= 1.0;
+    }
+    int places = nothing ? 0 : kSide * kSide;   // (the barrier below must be reached either way)
     vec2 first = (vec2(origin) - 2.5) * u_Texel, step = 0.5 * u_Texel, corner = 0.015625 / vec2(textureSize(u_Depth, 0));   // (SSGI.cqsh Corner)
-    for (int e = int(gl_LocalInvocationIndex); e < kSide * kSide; e += 256)
+    for (int e = int(gl_LocalInvocationIndex); e < places; e += 256)
     {
         int row = e / kSide;
         vec2 uv = first + vec2(e - row * kSide, row) * step;
@@ -52,6 +65,11 @@ void main()
     barrier();
 
     ivec2 pixel = origin + ivec2(gl_LocalInvocationID.xy);
+    if (nothing)
+    {
+        imageStore(u_Output, pixel, vec4(0.0));
+        return;
+    }
     int centre = (int(gl_LocalInvocationID.y) * 2 + 6) * kSide + int(gl_LocalInvocationID.x) * 2 + 6;
     uvec4 own = g_Places[centre];
     float z = uintBitsToFloat(own.x);

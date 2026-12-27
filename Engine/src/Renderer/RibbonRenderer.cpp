@@ -143,6 +143,7 @@ namespace Conqueror
         bool hasTex = params.Texture && params.Texture->GetRendererID();
         st->RibbonShader->SetInt("u_HasTexture", hasTex ? 1 : 0);
         st->RibbonShader->SetInt("u_Additive", params.Additive ? 1 : 0);
+        st->RibbonShader->SetFloat("u_AdditiveAlpha", Renderer3D::GetBackgroundImage() ? 0.01f : 1.0f);
         st->RibbonShader->SetFloat("u_Emissive", params.Emissive);
         if (hasTex)
             params.Texture->Bind(0);

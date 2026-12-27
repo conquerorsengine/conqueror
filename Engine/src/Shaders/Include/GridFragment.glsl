@@ -55,6 +55,7 @@ uniform int u_HasExact = 0;
 uniform sampler2D u_ExactDepth;
 uniform int u_ExactRadius = 2;          // the output pixels around a pixel whose samples are compared with the scene's depth (1.5 internal pixels, rounded up)
 uniform int u_ExactFactor = 3;
+uniform int u_LoopOne = 1;               // 1, set by the C++ side: not known at compile time, so the loop is not unrolled
 uniform vec2 u_ExactJitter = vec2(0.0);  // the exact depth's offset this frame (output pixels; for accumulation while still): the image shifts by +offset
 uniform vec2 u_ProjZ = vec2(-1.0, -0.2);  // the projection's (2,2), (3,2) elements: distance = (3,2) / (z_ndc + (2,2))
 layout(location = 1) out vec2 CoverageOut;   // composite: this frame's accumulated coverage (this attachment is masked while drawing into the scene)
@@ -82,6 +83,26 @@ float GridLines(vec2 uv, vec2 deriv, vec2 toPixels, float pixelWidth)
     return mix(g.x, 1.0, g.y);
 }
 
+// The grid lies in a plane, and 1 / distance (along the view direction) of a plane is a linear function of the place on the screen: a sample's own point on
+// the grid takes two multiply-adds instead of a ray of its own (the ends of the ray, their two divides, the direction's length). g_PullAlong: how much a metre
+// along the pixel's ray changes that distance
+uniform vec3 u_PlaneInvW = vec3(0.0);
+float g_PullAlong = 1.0;
+
+float PlaneInvW(vec2 ndc)
+{
+    return dot(u_PlaneInvW, vec3(ndc, 1.0));
+}
+
+// Is the grid in front of the scene there (1), given its 1 / distance (iw; not above 0: beyond the horizon) and moved toward the camera by the pull
+vec4 GridShown(vec4 iw, float pull, vec4 sceneDepth)
+{
+    vec4 pulled = iw / (1.0 - pull * g_PullAlong * iw);
+    vec4 gridDepth = (u_ProjZ.y * pulled - u_ProjZ.x) * 0.5 + 0.5;
+    vec4 shown = step(gridDepth, sceneDepth) * vec4(greaterThan(iw, vec4(0.0)));
+    return max(shown, vec4(greaterThanEqual(sceneDepth, vec4(1.0))));   // (1.0: sky)
+}
+
 // Composite: the share of the grid that stays in front of the scene's objects in this pixel (0..1). The scene was drawn with jitter this
 // frame: the sample c in the scene texture shows the unjittered (c - jitter) position; the pixel's unjittered position falls at uv + jitter
 // in the texture. Each of the 4 samples around it is tested, as when it used to be drawn into the scene, with the depth where its own ray
@@ -102,14 +123,7 @@ float SceneCoverageAt(vec2 fragCoord, float pull)
         float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
         float sceneDepth = texelFetch(u_SceneDepth, t, 0).r;
         vec2 ndc = (vec2(t) + 0.5) / vec2(sz) * 2.0 - 1.0 - u_JitterNDC;
-        vec4 n4 = u_InvViewProjection * vec4(ndc, -1.0, 1.0);
-        vec4 m4 = u_InvViewProjection * vec4(ndc, 0.0, 1.0);
-        vec3 n = n4.xyz / n4.w;
-        vec3 d = m4.xyz / m4.w - n;
-        float tt = abs(d.y) < 1e-8 ? -1.0 : -n.y / d.y;
-        vec4 pc = u_ViewProjection * vec4(n + tt * d - normalize(d) * pull, 1.0);
-        bool shown = tt >= 0.0 && pc.z / pc.w * 0.5 + 0.5 <= sceneDepth;
-        cover += sceneDepth >= 1.0 || shown ? w : 0.0;   // (1.0: sky)
+        cover += w * GridShown(vec4(PlaneInvW(ndc)), pull, vec4(sceneDepth)).x;
     }
     return cover;
 }
@@ -122,40 +136,39 @@ float LinearDistance(float depth)
 // 355: coverage from the exact depth: every sample of the pixel cuts the ground plane with its own ray, and the grid point (with
 // the same pull-forward margin) is visible if it is in front of that sample's depth. No accumulation: identical frame to frame
 // while the camera is still, this frame itself while moving. range: the nearest / farthest distance of the pixel's samples (1e30: sky)
-// The ends of the ray are a linear function of the NDC before the projective divide: two multiply-adds per sample with the
-// columns of the inverse matrix. Only the point's z / w is needed for the comparison (the 3rd / 4th row of the matrix)
-float SampleCover(ivec2 ip, int s, float pull, inout vec2 range)
-{
-    ivec2 sub = ivec2(s % u_ExactFactor, s / u_ExactFactor);
-    float sceneDepth = texelFetch(u_ExactDepth, ip * u_ExactFactor + sub, 0).r;
-    float sampleDistance = LinearDistance(sceneDepth);
-    range = vec2(min(range.x, sampleDistance), max(range.y, sampleDistance));
-    vec4 rowZ = vec4(u_ViewProjection[0][2], u_ViewProjection[1][2], u_ViewProjection[2][2], u_ViewProjection[3][2]);
-    vec4 rowW = vec4(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3], u_ViewProjection[3][3]);
-    vec2 ndc = (vec2(ip) + (vec2(sub) + 0.5) / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0;
-    vec4 xy = u_InvViewProjection[0] * ndc.x + u_InvViewProjection[1] * ndc.y + u_InvViewProjection[3];
-    vec4 n4 = xy - u_InvViewProjection[2];
-    vec3 n = n4.xyz / n4.w;
-    vec3 d = xy.xyz / xy.w - n;
-    float tt = abs(d.y) < 1e-8 ? -1.0 : -n.y / d.y;
-    vec4 p = vec4(n + tt * d - normalize(d) * pull, 1.0);
-    bool shown = tt >= 0.0 && dot(rowZ, p) / dot(rowW, p) * 0.5 + 0.5 <= sceneDepth;
-    return sceneDepth >= 1.0 || shown ? 1.0 : 0.0;   // (1.0: sky)
-}
-
+// The usual nine samples are read with four gathers (they overlap in the middle)
 float ExactCoverage(ivec2 ip, float pull, out vec2 range)
 {
-    range = vec2(1e30, 0.0);
-    float cover = 0.0;
-    int samples = u_ExactFactor * u_ExactFactor;
-    // A loop with a fixed end for the usual factor: its reads are side by side. One after the other (an end known only at run time, a sample left early) the pixels waited for each
-    CQ_BRANCH if (samples == 9)
-        for (int s = 0; s < 9; ++s)
-            cover += SampleCover(ip, s, pull, range);
+    vec2 perSample = 2.0 / (float(u_ExactFactor) * u_OutputSize);
+    // The first sample's place, in NDC
+    vec2 ndc = (vec2(ip) + 0.5 / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0;
+    float iw = PlaneInvW(ndc);
+    vec2 slope = u_PlaneInvW.xy * perSample;
+    float cover = 0.0, nearest = 1.0, farthest = 0.0;
+    ivec2 first = ip * u_ExactFactor;
+    CQ_BRANCH if (u_ExactFactor == 3)
+    {
+        vec2 texel = 1.0 / vec2(textureSize(u_ExactDepth, 0)), at = vec2(first) + 1.0;
+        // Each gather's own samples (own: not in one before) are added at once: few values are kept, so that Intel's compiler can run 16 pixels together
+#define CQ_SAMPLES(across, up, own) { vec4 depths = textureGather(u_ExactDepth, (at + vec2(across, up)) * texel, 0); \
+        cover += dot(GridShown(iw + slope.x * (across + vec4(0.0, 1.0, 1.0, 0.0)) + slope.y * (up + vec4(1.0, 1.0, 0.0, 0.0)), pull, depths), own); \
+        nearest = min(nearest, min(min(depths.x, depths.y), min(depths.z, depths.w))); farthest = max(farthest, max(max(depths.x, depths.y), max(depths.z, depths.w))); }
+        CQ_SAMPLES(0.0, 0.0, vec4(1.0))
+        CQ_SAMPLES(1.0, 0.0, vec4(0.0, 1.0, 1.0, 0.0))
+        CQ_SAMPLES(0.0, 1.0, vec4(1.0, 1.0, 0.0, 0.0))
+        CQ_SAMPLES(1.0, 1.0, vec4(0.0, 1.0, 0.0, 0.0))
+    }
     else
-        for (int s = 0; s < samples; ++s)
-            cover += SampleCover(ip, s, pull, range);
-    return cover / float(samples);
+        for (int s = 0; s < u_ExactFactor * u_ExactFactor; ++s)
+        {
+            ivec2 sub = ivec2(s % u_ExactFactor, s / u_ExactFactor);
+            float sceneDepth = texelFetch(u_ExactDepth, first + sub, 0).r;
+            cover += GridShown(vec4(iw + dot(slope, vec2(sub))), pull, vec4(sceneDepth)).x;
+            nearest = min(nearest, sceneDepth);
+            farthest = max(farthest, sceneDepth);
+        }
+    range = vec2(LinearDistance(nearest), LinearDistance(farthest));
+    return cover / float(u_ExactFactor * u_ExactFactor);
 }
 
 vec2 ExactAccumulate(float c)
@@ -197,12 +210,13 @@ bool ExactMatchesScene(vec2 fragCoord, vec2 own)
     vec2 uv = fragCoord / u_OutputSize;
     vec2 p = (uv + u_JitterNDC * 0.5) * vec2(sz) - 0.5;
     ivec2 b = ivec2(floor(p));
-    float sceneNear = 1e30;
+    float nearestDepth = 1.0;
     for (int k = 0; k < 4; ++k)
     {
         ivec2 t = clamp(b + ivec2(k & 1, k >> 1), ivec2(0), sz - 1);
-        sceneNear = min(sceneNear, LinearDistance(texelFetch(u_SceneDepth, t, 0).r));
+        nearestDepth = min(nearestDepth, texelFetch(u_SceneDepth, t, 0).r);
     }
+    float sceneNear = LinearDistance(nearestDepth);
     float farLimit = sceneNear * 0.97 - 0.01;
     bool nearOk = sceneNear >= own.x * 0.97 - 0.01;
     bool farOk = own.y >= farLimit;
@@ -244,7 +258,7 @@ vec2 TemporalCoverage(vec3 world, float pull)
     vec2 px = gl_FragCoord.xy;
     float c = SceneCoverageAt(px, pull);
     float lo = c, hi = c;
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4 * u_LoopOne; ++k)
     {
         vec2 o = k == 0 ? vec2(1.0, 0.0) : k == 1 ? vec2(-1.0, 0.0) : k == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
         float v = SceneCoverageAt(px + o, pull);
@@ -395,11 +409,12 @@ void main()
     // The distance to the two axes in pixels
     vec2 axisPx = abs(coord) / max(sqrt(dFdx(coord) * dFdx(coord) + dFdy(coord) * dFdy(coord)), vec2(1e-12));
 #ifdef CQ_GRID_COMPOSITE
-    vec4 below = texelFetch(u_Below, ivec2(gl_FragCoord.xy), 0);
-    CoverageOut = vec2(0.0);
-    FragColor = below;
+    // Nothing is written where there is no line: the final image is there already, and the coverage is cleared to 0 (EditorGrid.cpp)
+    // (The rest in the else: Direct3D's discard alone does not end the program)
     CQ_BRANCH if (fade < 0.002)
-        return;
+        discard;
+    else
+    {
 #endif
 
     // LOD. The cell of level k is u_BaseSize * 10^k; its visibility depends only on that cell's pixel
@@ -432,7 +447,9 @@ void main()
     // is read. The lines lie still on the plane, so a line's own history (its surroundings within 1.5 pixels included) is always there; a count of 0
     // marks a pixel without one
     CQ_BRANCH if (!g_NearLine && min(axisPx.x, axisPx.y) >= 4.0)
-        return;
+        discard;
+    else
+    {
 #endif
     vec3 color = mix(u_MinorColor, u_MajorColor, clamp(majorness, 0.0, 1.0));
     // On the dark grey ground of the 2D view the same opacity stays too bright (since blending is in linear
@@ -465,6 +482,7 @@ void main()
     // returns to the scene depth it goes on from there), otherwise from the scene depth
     bool exactHere = false;
     float exactCover = 0.0;
+    g_PullAlong = dot(vec3(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3]), normalize(dir));
     CQ_BRANCH if (u_HasExact == 1)
     {
         vec2 own;
@@ -479,7 +497,10 @@ void main()
     float cover = coverage.x;
     CoverageOut = coverage;
     float a = alpha * cover;
+    vec4 below = texelFetch(u_Below, ivec2(gl_FragCoord.xy), 0);
     FragColor = a < 0.002 ? below : vec4(LinearToSRGB(mix(SRGBToLinear(below.rgb), SRGBToLinear(color), a)), below.a);
+    }
+    }
 #else
     if (alpha < 0.002)
         discard;

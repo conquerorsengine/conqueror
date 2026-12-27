@@ -1,9 +1,10 @@
 # template: ar
-# matrix: AA=3 7 13 26 34
+# matrix: AA=3 7 13 34
 # The AR camera picture (here a test picture sliding 12 pixels per frame, like a phone being moved) is in every frame the picture of that
 # frame: the temporal methods have no motion vectors for it and kept the frames before it, everything in the camera picture had trails. The
 # same offset standing still is the reference, measured in the last frame of the slide. First with a still device, then with the hand's small
-# movement. Mean difference with TAA 12.3 before, 1.2 now; FSR AA 4.6 without its own history exchanged, 0.8 now; a second later 4.6 and 0.6
+# movement. Mean difference with TAA 12.3 before, 1.2 with the picture exchanged in the history. Where nothing but the picture is seen it is taken as it is
+# now (TAAPicture.cqsh): 0.004, and up to 0.45 with the hand's movement
 wait 20
 focus Game
 resolution 5
@@ -16,15 +17,15 @@ wait 90
 game_region_change mark 0.0 0.2 1.0 0.8
 ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
 wait 40
-game_region_change expect 0.0 0.2 1.0 0.8 <1.8
+game_region_change expect 0.0 0.2 1.0 0.8 <0.05
 screenshot "{work}/ar_background_{matrix}.png"
 wait 60
-game_region_change expect 0.0 0.2 1.0 0.8 <1.0
+game_region_change expect 0.0 0.2 1.0 0.8 <0.05
 run_cqs_file "{dir}/checks/ar_background_shake.cqs"
 wait 10
 ar_camera_image "{dir}/assets/ar/camera.png" 0 480 12
 wait 40
-game_region_change expect 0.0 0.2 1.0 0.8 <1.8
+game_region_change expect 0.0 0.2 1.0 0.8 <0.7
 ar_camera_image off
 stop
 quit

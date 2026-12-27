@@ -41,8 +41,9 @@ The TAA pass also shows which of its three programs ran: `TAA program: still (TA
 `TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with a widening field of view or the TAA
 debug view. In a frame in which a light changes, such as a muzzle flash, the first two run with that change in them (`TAAStillLight`,
 `TAAMoveLight`), at about the same cost. Particles cost TAA nothing extra: their layer is laid over the finished image. Water and moving
-transparent objects need the full program only where they are, in the 16x16 pixel regions they reach (`TAA program: full (TAA),
-near water or a transparent object`); `r.TAAQuiet 0` runs the full program over the whole image to compare. The still program
+transparent objects need a program that also reads their coverage, only in the 16x16 pixel regions they reach (`TAA program: near
+water or a transparent object (TAAReactive)`). While the camera moves, the regions among them without an edge or a moving object
+run a much shorter one (`TAAMovePlainReactive`). `r.TAAQuiet 0` runs the full program over the whole image to compare. The still program
 runs only in the regions a moving object reaches (the object, its shadow, its occlusion); the rest of the image runs its shorter
 form, `TAA program: still, plain regions (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the
 regions. Together they are the `TAA` row; `r.TAARegions 0` turns the split off to compare.
@@ -50,6 +51,13 @@ regions. Together they are the `TAA` row; `r.TAARegions 0` turns the split off t
 The `SSGI` row (bounce light) contains `SSGI rays`, `SSGI accumulation` and `SSGI filter`. The filter exists in two versions with the same image; the
 engine times both in the first seconds and keeps the one that is faster on this graphics card. The report's `SSGI filter:` line shows the choice and both
 times, `r.SSGIFilterGroups` sets one by hand.
+
+`SSAO`, `SSGI`, `SSR` and the pass that lays them over the scene run only in the 16x16 pixel regions something was drawn in: the open sky costs
+them nothing, and neither does the camera picture of an augmented reality app, which is most of its screen. `r.GeometryRegions 0` runs them over
+the whole image to compare; the image is the same.
+
+The camera picture itself is taken as it is by TAA and by the methods that use Temporal Stability: it is a finished picture without jagged edges, so
+averaging it over several frames would only cost time and sharpness. Your objects in front of it are anti-aliased as usual.
 
 The `Opaque` row is the scene's surfaces. In frames without reflection or light probes, traced GI or a lightmap, opaque materials with
 the standard shading model run a program less than half as long; objects a point, spot or area light reaches run it with the light loops.

@@ -1,7 +1,7 @@
 #include "Include/Common.glsl"
 
 layout(location = 0) out float FragAO;
-in vec2 v_UV;
+#include "Include/GeometryRegionUV.glsl"
 
 uniform sampler2D u_Depth;
 uniform mat4 u_Projection;
@@ -23,13 +23,16 @@ uniform int u_Sets = 1;
 uniform sampler2D u_Tiles;
 uniform int u_HasTiles = 0;
 
+// (a projection's inverse: x and y come from the place alone, z and w from the depth alone; the other products of the matrix are zeros)
 vec3 ViewPos(vec2 uv)
 {
-    float d = SampleDepth(u_Depth, uv);
-    vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-    vec4 v = u_InvProjection * clip;
+    vec3 ndc = vec3(uv, SampleDepth(u_Depth, uv)) * 2.0 - 1.0;
+    vec4 v = vec4(ndc.xy * vec2(u_InvProjection[0][0], u_InvProjection[1][1]), ndc.z * vec2(u_InvProjection[2][2], u_InvProjection[2][3])) + u_InvProjection[3];
     return v.xyz / v.w;
 }
+
+// A view space vector's clip space x, y and w: the products of a perspective matrix that are not zero
+vec3 ClipXYW(vec3 v) { return vec3(v.xy * vec2(u_Projection[0][0], u_Projection[1][1]) + v.z * u_Projection[2].xy, -v.z); }
 
 vec3 ReconstructNormal(vec2 uv, vec3 p)
 {
@@ -73,7 +76,7 @@ void main()
     float noise = InterleavedGradientNoise(gl_FragCoord.xy + 5.588238 * float(u_NoiseFrame)) * 6.2831853;
     float radius = u_Radius;
     float occlusion = 0.0;
-    vec3 centreClip = (u_Projection * vec4(p, 1.0)).xyw;
+    vec3 centreClip = ClipXYW(p);
     // Liste 4 item 2: what does not depend on the sample is computed once. The view space z of a depth d is (a d + b) / (c d + e): a projection's z and w do
     // not depend on the place on screen
     vec4 toZ = vec4(2.0 * u_InvProjection[2][2], u_InvProjection[3][2] - u_InvProjection[2][2], 2.0 * u_InvProjection[2][3], u_InvProjection[3][3] - u_InvProjection[2][3]);
@@ -99,15 +102,14 @@ void main()
     vec3 tangent = normalize(rnd - n * dot(rnd, n));
     vec3 bitangent = cross(n, tangent);
     // The sphere's axes in clip space: a sample's clip position is a sum of three products, not two matrices per sample
-    mat3 axes = mat3((u_Projection * vec4(tangent * radius, 0.0)).xyw, (u_Projection * vec4(bitangent * radius, 0.0)).xyw, (u_Projection * vec4(n * radius, 0.0)).xyw);
-    vec3 axesZ = vec3(tangent.z, bitangent.z, n.z) * radius;
+    mat3 axes = mat3(ClipXYW(tangent * radius), ClipXYW(bitangent * radius), ClipXYW(n * radius));
     for (int i = 0; i < 16; ++i)
     {
         float scale = float(i + 1) / 16.0;
         scale = mix(0.1, 1.0, scale * scale);
         vec3 k = KERNEL[i] * scale;
-        float sampleZ = p.z + dot(axesZ, k);
         vec3 clip = centreClip + axes * k;
+        float sampleZ = -clip.z;
         // 0.59.3: no "continue" in this nested loop. On the Windows ARM64 runner (WARP, Microsoft's software renderer) the pixel shader JIT
         // (d3d10warp PixelJITProcessor::ExecuteJIT) crashed the editor with an access violation on this loop; the same conditions as nested ifs
         // (CI diagnosis: without the continue, with one set or with 4 samples the editor lives)

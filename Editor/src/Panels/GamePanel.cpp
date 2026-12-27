@@ -562,6 +562,7 @@ namespace Conqueror::Editor
         }
         else
         {
+            SkipPanelBackground("Game");
             visible = ImGui::Begin("Game", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs);
         }
         ImGui::PopStyleVar();

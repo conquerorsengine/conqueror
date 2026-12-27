@@ -41,7 +41,7 @@ namespace Conqueror
         struct StateGuard
         {
             GLint Draw = 0;
-            GLint Viewport[4] = { 0, 0, 0, 0 };
+            GLint Viewport[4] = { 0, 0, 0, 0 }, ScissorBox[4] = { 0, 0, 0, 0 };
             GLboolean DepthTest = GL_FALSE, Scissor = GL_FALSE, Blend = GL_FALSE, Cull = GL_FALSE, OffsetFill = GL_FALSE, DepthMask = GL_TRUE;
             GLint DepthFunc = GL_LESS;
             GLint PolygonMode[2] = { GL_FILL, GL_FILL };
@@ -54,6 +54,7 @@ namespace Conqueror
             {
                 glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &Draw);
                 glGetIntegerv(GL_VIEWPORT, Viewport);
+                glGetIntegerv(GL_SCISSOR_BOX, ScissorBox);
                 DepthTest = glIsEnabled(GL_DEPTH_TEST);
                 Scissor = glIsEnabled(GL_SCISSOR_TEST);
                 Blend = glIsEnabled(GL_BLEND);
@@ -83,6 +84,7 @@ namespace Conqueror
                 glPolygonMode(GL_FRONT_AND_BACK, (GLenum)PolygonMode[0]);
                 set(GL_DEPTH_TEST, DepthTest);
                 set(GL_SCISSOR_TEST, Scissor);
+                glScissor(ScissorBox[0], ScissorBox[1], ScissorBox[2], ScissorBox[3]);
                 set(GL_BLEND, Blend);
                 set(GL_CULL_FACE, Cull);
                 set(GL_POLYGON_OFFSET_FILL, OffsetFill);
@@ -246,7 +248,7 @@ namespace Conqueror
     }
 
     bool ExactDepth::Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                            bool wide, bool withRange)
+                            bool wide, bool withRange, const glm::ivec4* only)
     {
         if (!view || width == 0 || height == 0 || !EnsureTargets(width, height))
             return false;
@@ -271,7 +273,14 @@ namespace Conqueror
             CQ_PROFILE_GPU("Exact Depth");
             const float one = 1.0f;
             glClearBufferfv(GL_DEPTH, 0, &one);
+            if (only)
+            {
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(only->x * m_Factor, only->y * m_Factor, only->z * m_Factor, only->w * m_Factor);
+            }
             drew = Renderer3D::RenderGeometryDepth(view, viewProj);
+            if (only)
+                glDisable(GL_SCISSOR_TEST);
         }
         if (drew && withRange)
             DrawRange(projection, wide);

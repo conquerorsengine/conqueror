@@ -342,7 +342,10 @@ namespace Conqueror::Editor
         // 1. Draw the scene into this view's HDR target (with the view-specific draw mode). If the grid was drawn over the final image
         // last frame, the opaque draws are recorded: the part of the grid behind the objects is found from them with exact depth (355)
         m_PostStack.SetWantDepthReplay(m_GridComposited);
-        m_PostStack.BeginScene(width, height);
+        {
+            CQ_PROFILE_SAMPLE("SceneView.BeginScene", Rendering);
+            m_PostStack.BeginScene(width, height);
+        }
         // The HDR pipeline is linear (the exact sRGB curve; it comes back one to one with LinearToSRGB at the output)
         // In the 2D view a plain grey background like the Unity Scene view; in 3D the environment's background colour (drawn over the sky)
         // With the Skybox off, the same Unity Scene grey in 3D too (it used to stay almost black)
@@ -530,6 +533,7 @@ namespace Conqueror::Editor
         // drawn if the scene did not defer it this frame
         if (m_Context)
         {
+            CQ_PROFILE_SAMPLE("SceneView.Grid", Rendering);
             const auto& spec = m_Framebuffer->GetSpecification();
             m_GridComposited = EditorGrid::RenderDeferred(m_Framebuffer->GetColorAttachmentRendererID(0), std::min(width, spec.Width),
                                                           std::min(height, spec.Height), m_PostStack.GetSceneDepthTexture(),
@@ -540,6 +544,7 @@ namespace Conqueror::Editor
         // tone mapping (like the Unity gizmos); the scene depth is copied into this buffer, the line behind objects is hidden
         if (m_Context && (DebugDraw::HasDeferred() || NavAgents::HasDeferredDebug()))
         {
+            CQ_PROFILE_SAMPLE("SceneView.Lines", Rendering);
             const auto& spec = m_Framebuffer->GetSpecification();
             const uint32_t w = std::min(width, spec.Width), h = std::min(height, spec.Height);
             m_PostStack.CopySceneDepthTo(m_Framebuffer->GetRendererID(), w, h);
@@ -586,6 +591,7 @@ namespace Conqueror::Editor
         // when growing / turning
         if (m_Context)
         {
+            CQ_PROFILE_SAMPLE("SceneView.Icons", Rendering);
             RenderCommand::SetViewport(0, 0, width, height);
             m_Context->RenderEditorIcons(m_EditorCamera, GetViewportBounds());
         }
@@ -596,6 +602,7 @@ namespace Conqueror::Editor
     void ViewportPanel::OnImGuiRender()
     {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0, 0 });
+        SkipPanelBackground("Viewport");
         const bool visible = ImGui::Begin("Viewport", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar();
         m_TabVisible = visible;

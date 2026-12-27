@@ -1,7 +1,9 @@
+#include "Include/ControlFlow.glsl"
 #include "Include/GatherCompat.glsl"
 // TAARegions.cqsh (the camera still) and TAAMoveRegions.cqsh (CQ_TAA_MOVING 1): the fragment stage
 layout(location = 0) out vec4 Region;   // r: 1 drawn by the whole program (0.5: a short one, moving camera), g: a moving object is in reach (a motion flag or an offset may be stored here)
-                                        // b: water or a moving transparent object in reach: drawn by the full program (TAA.cqsh)
+                                        // b: water or a moving transparent object in reach (TAAMoveReactive.cqsh, TAAStillReactive.cqsh; 0.5: in a region that
+                                        // is plain otherwise, TAAMovePlainReactive.cqsh), a: only the AR camera picture (0.4: perhaps some of it)
 uniform vec2 u_Texel;             // 1 / the image's size (every texture here has that size)
 uniform mat4 u_InvViewProj;       // jittered (drawn this frame), as in TAA
 uniform sampler2D u_Depth;
@@ -10,6 +12,7 @@ uniform sampler2D u_Velocity;     // w: 0 where no object was drawn, 1 .. 3 on o
 uniform sampler2D u_CoverageHistory;   // g > 0.5: a stored sub-pixel offset
 uniform sampler2D u_Reactive;     // r > 0.003: a pixel covered by water or a moving transparent object (TAA: reactiveNow, over 3x3 pixels)
 uniform int u_HasReactive = 0;
+uniform int u_SplitReactive = 0;  // 1: there is a short program for the plain ones of those regions
 uniform int u_HasMotionFlag = 0;
 uniform int u_HasVelocity = 0;
 uniform int u_HasCoverageHistory = 0;
@@ -27,6 +30,10 @@ uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 // 1, set by the C++ side: not known at compile time, so the loops are not unrolled
 uniform int u_LoopOne = 1;
 uniform float u_AOReach = 1.2;
+uniform int u_HasPicture = 0;     // 1: the AR camera picture is the background
+uniform sampler2D u_Scene;        // a: what the transparent surfaces leave of it (camera still; TAAMoveCells.cqsh looks at it while it moves)
+uniform sampler2D u_RegionDepth;  // the nearest depth of the region and the pixels around it (DepthTiles.cqsh)
+uniform int u_HasRegionDepth = 0;
 #ifdef CQ_TAA_MOVING
 uniform mat4 u_PrevViewProj;      // the previous frame's unjittered matrix
 uniform float u_SlideLimit = 0.0;   // as in TAA
@@ -72,6 +79,31 @@ float LargestG(sampler2D s, vec2 first)
         m = max(m, CQ_ROW(1));
     return max(max(m.x, m.y), max(m.z, m.w));
 }
+
+#ifndef CQ_TAA_MOVING
+// The smallest value of the depth / of the picture's share there
+float LeastDepth(vec2 first)
+{
+    vec4 m = vec4(1e9);
+#define s u_Depth
+    for (int j = 0; j < 9 * u_LoopOne; ++j)
+        m = min(m, min(min(min(CQ_AT(0, 0), CQ_AT(1, 0)), min(CQ_AT(2, 0), CQ_AT(3, 0))),
+                       min(min(min(CQ_AT(4, 0), CQ_AT(5, 0)), min(CQ_AT(6, 0), CQ_AT(7, 0))), CQ_AT(8, 0))));
+#undef s
+    return min(min(m.x, m.y), min(m.z, m.w));
+}
+
+float LeastShare(vec2 first)
+{
+    vec4 m = vec4(1e9);
+#define s u_Scene
+    for (int j = 0; j < 9 * u_LoopOne; ++j)
+        m = min(m, min(min(min(CQ_AT(0, 3), CQ_AT(1, 3)), min(CQ_AT(2, 3), CQ_AT(3, 3))),
+                       min(min(min(CQ_AT(4, 3), CQ_AT(5, 3)), min(CQ_AT(6, 3), CQ_AT(7, 3))), CQ_AT(8, 3))));
+#undef s
+    return min(min(m.x, m.y), min(m.z, m.w));
+}
+#endif
 
 bool RayHitsBox(vec3 p, vec3 inv, vec3 lo, vec3 hi)
 {
@@ -198,9 +230,11 @@ bool Plain(vec2 lowPixel, float nearest, float farthest, bool edge, out bool mar
 void main()
 {
     vec2 lowPixel = floor(gl_FragCoord.xy) * 16.0;
-    if (u_HasReactive == 1 && LargestR(u_Reactive, lowPixel) > 0.0029)
+    float somePicture = u_HasPicture == 1 ? 0.4 : 0.0;
+    bool reactive = u_HasReactive == 1 && LargestR(u_Reactive, lowPixel) > 0.0029;
+    if (reactive && u_SplitReactive == 0)
     {
-        Region = vec4(1.0, 1.0, 1.0, 0.0);
+        Region = vec4(1.0, 1.0, 1.0, somePicture);
         return;
     }
     bool reached = false;
@@ -243,10 +277,49 @@ void main()
         reach = ShadowReaches(lowPixel, nearest, farthest);
     bool marksNear = false;
     bool plain = !reached && reach < 2 && Plain(lowPixel, nearest, farthest, edge, marksNear);
-    Region = vec4(plain ? 0.5 * float(reach) : 1.0, marksNear || (!plain && (reached || reach > 0)) ? 1.0 : 0.0, 0.0, 0.0);
+    // Nothing but the AR camera picture, in the history too: TAAPicture.cqsh takes it as it is (a: 1)
+    if (u_HasPicture == 1 && plain && !reactive && nearest >= 1.0
+        && LargestCell(CQ_CELL(1.0, 1.0, 2), CQ_CELL(3.0, 1.0, 2), CQ_CELL(1.0, 3.0, 2), CQ_CELL(3.0, 3.0, 2)) < 0.2)
+    {
+        Region = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    // (a pixel of the sky beside a surface makes an edge)
+    Region = vec4(plain ? 0.5 * float(reach) : 1.0, marksNear || (!plain && (reached || reach > 0)) ? 1.0 : 0.0, 0.0, edge || nearest >= 1.0 ? somePicture : 0.0);
+    // Something transparent moves over it: a pixel without a usable history gets a motion flag there
+    if (reactive)
+        Region.rgb = vec3(1.0, 1.0, plain && reach == 0 ? 0.5 : 1.0);
 #else
     if (!reached && u_ShadowBoxCount > 0)
         reached = ShadowReaches(lowPixel);
     Region = reached ? vec4(1.0, 1.0, 0.0, 0.0) : vec4(0.0);
+    // Nothing but the AR camera picture, in the history too: TAAPicture.cqsh takes it as it is
+    CQ_BRANCH if (u_HasPicture == 1 && !reached)
+    {
+        // (every look at all the region's pixels costs as much as a read over the whole image: only what is not known already)
+        float nearest = u_HasRegionDepth == 1 ? texelFetch(u_RegionDepth, ivec2(gl_FragCoord.xy), 0).r : LeastDepth(lowPixel);
+        bool picture = nearest >= 1.0;
+        CQ_BRANCH if (picture)
+        {
+            // A few pixels first: a transparent surface mostly covers many of them
+            ivec2 low = ivec2(lowPixel), last = textureSize(u_Scene, 0) - 1;
+            float share = min(min(texelFetch(u_Scene, min(low + ivec2(3, 4), last), 0).a, texelFetch(u_Scene, min(low + ivec2(12, 3), last), 0).a),
+                              min(texelFetch(u_Scene, min(low + ivec2(4, 12), last), 0).a, texelFetch(u_Scene, min(low + ivec2(11, 11), last), 0).a));
+            picture = share >= 0.999;
+            CQ_BRANCH if (picture)
+                picture = LeastShare(lowPixel) >= 0.999;
+        }
+        CQ_BRANCH if (picture)
+        {
+            // Regions that were nothing but the picture in the frame before left no share of a surface in the history
+            bool clean = u_Chained == 1;
+            ivec2 last = textureSize(u_RegionsBefore, 0) - 1;
+            for (int k = 0; k < 9 * u_LoopOne && clean; ++k)
+                clean = texelFetch(u_RegionsBefore, clamp(ivec2(gl_FragCoord.xy) + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), last), 0).a > 0.5;
+            CQ_BRANCH if (!clean)
+                picture = LargestR(u_CoverageHistory, lowPixel) < 0.049;
+        }
+        Region.a = picture ? 1.0 : somePicture;
+    }
 #endif
 }

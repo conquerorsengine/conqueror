@@ -1,6 +1,7 @@
 // The vertex stage of the TAA and TAAU programs that draw a frame together, drawn without vertex buffers. u_Regions 0: one triangle over the image; 1: over
 // the 16x16 pixel regions the map gives the value u_RegionValue (2: marked, 0: not marked; TAARegions.cqsh, TAAUPlainRegions.cqsh and
-// TAAMoveRegions.cqsh, which also has 1: within reach of a moving object's shadow; 3: water or a moving transparent object in reach, the map's b).
+// TAAMoveRegions.cqsh, which also has 1: within reach of a moving object's shadow; 3: water or a moving transparent object in reach, the map's b; 6: the
+// same in an otherwise plain region, b 0.5).
 // The program costs nothing where it is not needed: a triangle over the whole image that drops the unmarked pixels started it there
 // all the same (RX 580: 0.25 ms of 0.34 with 6 % of the image marked).
 // Eight regions of a row have two rectangles: the first run of the program's regions, and from the second run to the last (v_RegionBits tells the fragment
@@ -11,6 +12,7 @@
 uniform sampler2D u_RegionMask;
 uniform int u_Regions = 0;
 uniform int u_RegionValue = 2;
+uniform int u_PictureRegions = 0;   // 1: the map's a marks regions with nothing but the AR camera picture: 4 (TAAPicture.cqsh); 0.4: 5, those that may hold some of it
 uniform vec2 u_Texel;
 flat out uint v_RegionBits;   // bit k: the region k of its eight is this program's
 
@@ -19,7 +21,9 @@ bool CQ_RegionMine(ivec2 place, ivec2 size)
     if (place.x >= size.x || place.y >= size.y)
         return false;
     vec4 region = texelFetch(u_RegionMask, place, 0);
-    return (region.b > 0.5 ? 3 : int(region.r * 2.0 + 0.5)) == u_RegionValue;
+    if (u_PictureRegions == 1 && (region.a > 0.5 || u_RegionValue == 5))
+        return u_RegionValue == (region.a > 0.5 ? 4 : region.a > 0.2 ? 5 : 0);
+    return (region.b > 0.75 ? 3 : region.b > 0.25 ? 6 : int(region.r * 2.0 + 0.5)) == u_RegionValue;
 }
 
 void main()

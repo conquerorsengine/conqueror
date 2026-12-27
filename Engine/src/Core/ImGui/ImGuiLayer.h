@@ -38,6 +38,8 @@ namespace Conqueror
         static bool ConsumeSkipPresent();
         // This frame is not sent to the screen (until the layout settles while the editor opens)
         static void RequestSkipPresent();
+        // This frame starts by clearing the window with that style colour (ImGuiCol) instead of a rectangle a background window lays over all of it
+        static void ClearThisFrame(int styleColor);
         // Panels and popups that changed their width by themselves right after they appeared (each is also in the log)
         static const std::vector<std::string>& GetLayoutJumps();
         static void ClearLayoutJumps();

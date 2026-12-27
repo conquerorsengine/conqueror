@@ -1,0 +1,86 @@
+// The rectangles Include/GeometryRegionVertex.glsl draws, once per frame from the nearest depth of every 16x16 pixel region (DepthTiles.cqsh).
+// u_Step 0, one texel per eight regions of a row (the lower half for the regions with something drawn in or right beside them, the upper half for the others):
+//   r, g: the first and the second run of regions, 16 * first + (last + 1); b: the height: 1, 8 for a block of 8x8 that is wholly of the kind (in its first
+//   row; 0 in the others); a: how many of the eight have something drawn in them.
+// u_Step 1, one texel: 1 if at least half of the picture has something drawn in it. The passes are then one triangle over the image: by regions they took 0.86
+// instead of 0.74 ms (indirect light) and 0.64 instead of 0.57 (occlusion) in a room that fills the picture, and 0.21 instead of 0.35 with a chair on a
+// camera picture (RX 580, 1280 x 720)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+void main() { gl_Position = vec4(a_Position, 0.0, 1.0); }
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 Out;
+uniform sampler2D u_RegionDepth;   // step 1: the first step's texels
+uniform int u_Step = 0;
+uniform int u_LoopOne = 1;
+
+bool Mine(ivec2 place, ivec2 size, bool drawn)
+{
+    return place.x < size.x && place.y < size.y && (texelFetch(u_RegionDepth, place, 0).r < 1.0) == drawn;
+}
+
+// The shares (a) of a block of 2x2 texels of the first step, 0 outside its lower half
+vec4 Four(ivec2 at, ivec2 rows)
+{
+    vec4 inside = vec4(1.0, at.x + 1 < rows.x ? 1.0 : 0.0, at.y < rows.y ? 1.0 : 0.0, at.y + 1 < rows.y ? 1.0 : 0.0);
+    return vec4(texelFetch(u_RegionDepth, at, 0).a, texelFetch(u_RegionDepth, at + ivec2(1, 0), 0).a,
+                texelFetch(u_RegionDepth, at + ivec2(0, 1), 0).a, texelFetch(u_RegionDepth, at + ivec2(1, 1), 0).a)
+           * vec4(inside.z, inside.y * inside.z, inside.w, inside.y * inside.w);
+}
+
+void main()
+{
+    ivec2 size = textureSize(u_RegionDepth, 0), at = ivec2(gl_FragCoord.xy);
+    if (u_Step == 1)
+    {
+        // Sixteen reads at a time: one after another, each waiting for the one before, they took 0.1 ms in this one pixel
+        ivec2 rows = ivec2(size.x, size.y / 2);
+        float drawn = 0.0;
+        for (int y = 0; y < rows.y * u_LoopOne; y += 8)
+            for (int x = 0; x < rows.x; x += 2)
+                drawn += dot(Four(ivec2(x, y), rows) + Four(ivec2(x, y + 2), rows) + Four(ivec2(x, y + 4), rows) + Four(ivec2(x, y + 6), rows), vec4(1.0));
+        if (drawn < 0.5 * float(rows.x * rows.y))
+            discard;   // (the target was cleared to 0; a query asks whether this pixel was drawn)
+        Out = vec4(1.0);
+        return;
+    }
+    bool drawn = at.y < size.y;
+    ivec2 first = ivec2(8 * at.x, drawn ? at.y : at.y - size.y);
+    int from[2] = int[2](8, 8), to[2] = int[2](0, 0), run = -1, count = 0, inPicture = 0;   // the two runs: their first region and the one behind the last
+    bool before = false;
+    for (int x = 0; x < 8; ++x)
+    {
+        bool mine = Mine(first + ivec2(x, 0), size, drawn);
+        if (first.x + x < size.x)
+            ++inPicture;
+        if (mine)
+        {
+            ++count;
+            run = before ? run : min(run + 1, 1);
+            from[run] = min(from[run], x);
+            to[run] = x + 1;
+        }
+        before = mine;
+    }
+    int height = 1;
+    if (count == 8)
+    {
+        ivec2 block = ivec2(first.x, first.y / 8 * 8);
+        // (the nearest and the farthest of the 64: the reads do not wait for each other)
+        float nearest = 1.0, farthest = 0.0;
+        for (int y = 0; y < 8; ++y)
+            for (int x = 0; x < 8; ++x)
+            {
+                float depth = texelFetch(u_RegionDepth, min(block + ivec2(x, y), size - 1), 0).r;
+                nearest = min(nearest, depth);
+                farthest = max(farthest, depth);
+            }
+        if (block.y + 8 <= size.y && (drawn ? farthest < 1.0 : nearest >= 1.0))
+            height = first.y == block.y ? 8 : 0;   // the first row draws the block
+    }
+    Out = vec4(float(16 * from[0] + to[0]), float(16 * from[1] + to[1]), float(height), float(count) / float(max(inPicture, 1)) * 255.0) / 255.0;
+}

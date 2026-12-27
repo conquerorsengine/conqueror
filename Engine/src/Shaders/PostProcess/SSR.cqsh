@@ -4,14 +4,7 @@
 // the reflected colour x confidence, a confidence (edge / distance / roughness fade); so the mean stays correct
 #type vertex
 #version 450 core
-layout(location = 0) in vec2 a_Position;
-layout(location = 1) in vec2 a_TexCoord;
-out vec2 v_UV;
-void main()
-{
-    v_UV = a_TexCoord;
-    gl_Position = vec4(a_Position, 0.0, 1.0);
-}
+#include "Include/GeometryRegionVertex.glsl"
 
 #type fragment
 #version 450 core
@@ -20,7 +13,7 @@ void main()
 
 layout(location = 0) out vec4 FragColor;
 layout(location = 1) out float HitDistance;   // mode 0: the distance from the surface to the reflected point (0 = no hit)
-in vec2 v_UV;
+#include "Include/GeometryRegionUV.glsl"
 
 uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;

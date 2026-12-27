@@ -2209,7 +2209,7 @@ namespace Conqueror
     {
         const GLenum source = additive ? GL_ONE : GL_SRC_ALPHA, destination = additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA;
         if (GetBackgroundImage())
-            glBlendFuncSeparate(source, destination, GL_ZERO, destination);
+            glBlendFuncSeparate(source, destination, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
         else
             glBlendFunc(source, destination);
     }

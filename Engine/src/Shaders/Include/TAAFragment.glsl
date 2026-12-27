@@ -80,7 +80,7 @@ uniform int u_HasVelocity = 0;
 // makes a variant of a program with the uniforms of loop bounds and ifs replaced by their values), so the loops are not unrolled: unrolled, the
 // compiler fetched all the samples of a loop at once (the Lanczos-3 history sample's 36 texels above all) and the program needed all 256 vector
 // registers. The same arithmetic in the same order. The still program is small enough: there the loops are unrolled
-#if defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL
+#if defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL && !defined(CQ_TAA_STILL_SHORT)
 const int cqLoopOne = 1;
 #else
 int cqLoopOne = 1;
@@ -125,7 +125,12 @@ uniform int u_HasTranslucency = 0;      // 397: the particles are not in u_Curre
 #define u_LightingChanged 0
 #define u_LightingFreeze 0
 #endif
+// CQ_TAA_REACTIVE: water or a moving transparent object is in reach (the full program drew those regions: 7 ms for most of a 1280 x 720 picture, RX 580)
+#ifdef CQ_TAA_REACTIVE
+#define u_HasReactive 1
+#else
 #define u_HasReactive 0
+#endif
 #define u_EditRestart 0
 #define u_HistoryCarry 0
 #define u_MinifyHold 0
@@ -387,12 +392,12 @@ float AxisDepth(int k)
     return texture(u_Depth, v_UV + ((k & 2) == 0 ? vec2(side, 0.0) : vec2(0.0, side)) * u_Texel).r;
 }
 
-// The view distance from a depth buffer value (clip space w)
-float ViewW(vec2 uv, float depth)
-{
-    vec4 w = u_InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    return 1.0 / max(abs(w.w), 1e-8);
-}
+// The view distance from a depth buffer value (clip space w): 1 / (u_InvViewProj * vec4(uv * 2 - 1, depth * 2 - 1, 1)).w, put together from the far plane on. The
+// product subtracts two almost equal numbers there: with another order of the same sums a far surface was up to a thousandth nearer or farther (on Vulkan
+// in two programs that should give the same). Here nothing is lost. place: ViewWPlace(uv), nothing but the rounding of the inverted matrix
+float ViewWPlace(vec2 uv) { return dot(uv * 2.0 - 1.0, vec2(u_InvViewProj[0][3], u_InvViewProj[1][3])) + (u_InvViewProj[2][3] + u_InvViewProj[3][3]); }
+float ViewWAt(float place, float depth) { return 1.0 / max(abs(place - 2.0 * u_InvViewProj[2][3] * (1.0 - depth)), 1e-8); }
+float ViewW(vec2 uv, float depth) { return ViewWAt(ViewWPlace(uv), depth); }
 
 // The depth's change per step on the surface of the sample at uv (depth d), 0 when it is not a plane there (the depth buffer is linear in
 // screen space on a plane). Both neighbours with the same change are that plane; otherwise the neighbour towards the pixel (side), then the
@@ -690,6 +695,16 @@ bool FollowLight(inout vec3 historyLin, ivec2 hn, ivec2 histSize, vec3 curLinSum
 bool FollowLight(inout vec3 historyLin, ivec2 hn, ivec2 histSize, vec3 curLinSum, int particleSamples) { return false; }
 #endif
 
+// The spread of the nine colours is the difference of two sums that are almost the same in a smooth sky: only the last bits of the sums are left of it, and two
+// programs that add up in another order get another spread (r.TAARegions 2 showed up to 0.7 % of the colour, none with this). The check of the two (CQ_TAA_CHECK)
+// sums the distances from the middle pixel instead, there the last bits do not matter; the programs that draw do without the nine subtractions
+#if defined(CQ_TAA_CHECK) && defined(CQ_TAA_STILL_SHORT)
+vec3 g_Middle = vec3(0.0);
+#define CQ_TAA_MIDDLE g_Middle
+#else
+#define CQ_TAA_MIDDLE 0.0
+#endif
+
 void ResolveTAA()
 {
 #if !(defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL)
@@ -743,8 +758,8 @@ void ResolveTAA()
         currentSum += raw * w.x;
         narrowSum += raw * w.y;
         vec3 c = RGBToYCoCg(raw);
-        m1 += c;
-        m2 += c * c;
+        m1 += c - CQ_TAA_MIDDLE;
+        m2 += (c - CQ_TAA_MIDDLE) * (c - CQ_TAA_MIDDLE);
         nmin = min(nmin, c);
         nmax = max(nmax, c);
         maxCurL = max(maxCurL, Luminance(raw));
@@ -874,6 +889,7 @@ void ResolveTAA()
     // chosen.
     vec3 boxMean = m1 / 9.0;
     vec3 boxSigma = sqrt(max(m2 / 9.0 - boxMean * boxMean, vec3(0.0)));
+    boxMean += CQ_TAA_MIDDLE;
     float centerDepth = texture(u_Depth, v_UV).r;
     vec2 velocity;
     vec4 prevClip;
@@ -2113,8 +2129,55 @@ void ResolveTAA()
     }
 }
 
-#ifdef CQ_TAA_CHECK
+#if (defined(CQ_TAA_CHECK) && !defined(CQ_TAA_STILL_SHORT)) || defined(CQ_TAA_REACTIVE)
 uniform int u_RegionValue;   // (TAARegionVertex.glsl)
+#endif
+#ifdef CQ_TAA_REACTIVE
+// The coverage of water or a moving transparent object, as in ResolveTAA: the largest of the 3x3
+float ReactiveNow()
+{
+    ivec2 last = textureSize(u_Reactive, 0) - 1, at = clamp(ivec2(v_UV * vec2(last + 1)), ivec2(0), last);
+    float r = 0.0;
+    for (int k = 0; k < 9 * cqLoopOne; ++k)
+        r = max(r, texelFetch(u_Reactive, clamp(at + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), last), 0).r);
+    return r;
+}
+#endif
+#if defined(CQ_TAA_REACTIVE) && !defined(CQ_TAA_PLAIN) && !CQ_TAA_CAMERA_STILL
+// In a region TAAMovePlainReactive.cqsh has drawn: a covered pixel whose history does not show the surface behind (it has just come into view). That program
+// has no path for it (a hair stricter than its own test: such a pixel may be drawn again without need, never the other way round)
+bool LeftOver()
+{
+    cqLoopOne = min(textureSize(u_Depth, 0).x, 1);
+    if (ReactiveNow() <= 0.003)
+        return false;
+    float closestDepth = 1.0;
+    vec2 closestUV = v_UV;
+    for (int k = 0; k < 9 * cqLoopOne; ++k)
+    {
+        float dep = texture(u_Depth, SampleUV(k)).r;
+        if (dep < closestDepth)
+        {
+            closestDepth = dep;
+            closestUV = SampleUV(k);
+        }
+    }
+    bool sky = closestDepth >= 1.0;
+    vec2 at = sky ? v_UV : closestUV;
+    vec4 world = u_InvViewProj * vec4(at * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+    vec4 prevClip = u_PrevViewProj * (world / world.w);
+    vec2 velocity = (at - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+    // (the nearest texel and its neighbours: the short program looks half a pixel further along the surface's slope)
+    ivec2 last = textureSize(u_History, 0) - 1, hn = ivec2(floor((v_UV - velocity) * vec2(last + 1)));
+    float off = 0.0, least = 1e9;
+    for (int k = 0; k < 9 * cqLoopOne; ++k)
+    {
+        float w = abs(texelFetch(u_History, clamp(hn + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), last), 0).a);
+        off = max(off, abs(w - prevClip.w));
+        least = min(least, w);
+    }
+    return sky ? least < 0.51 * ViewW(v_UV, 1.0) : off > 0.95 * (0.03 * prevClip.w + 0.02);
+}
 #endif
 #ifdef CQ_TAA_PLAIN
 // Liste 1 item 14: the plain pixels of a frame in which the camera moves (TAAMoveRegions.cqsh leaves their 16x16 regions unmarked): no moving object, no stored
@@ -2122,6 +2185,9 @@ uniform int u_RegionValue;   // (TAARegionVertex.glsl)
 // (without a surface's share in the history). This is what ResolveTAA comes to for such a pixel, the same arithmetic step by step: whoever changes
 // the one changes the other (test taa_plain_same_picture). The history is sampled first, while few values are in use: the whole program needs all of
 // its 128 registers (AMD), so its reads wait for each other in only two groups of pixels
+// CQ_TAA_REACTIVE: water or a moving transparent object covers some of the pixels; the history of the surface behind it is kept as it is, and what covers it is
+// laid over the shown image. g_LeftOver: a covered pixel without such a history, TAAMoveReactive.cqsh draws it afterwards
+bool g_LeftOver = false;
 void ResolvePlain()
 {
     cqLoopOne = min(textureSize(u_Depth, 0).x, 1);   // (see ResolveTAA)
@@ -2240,6 +2306,12 @@ void ResolvePlain()
     const vec3 historyBeforeLight = historyLin;
     bool freezeHistory = u_LightingFreeze == 1 && (sky ? storedW > 0.5 * ViewW(v_UV, 1.0) : sameSurface);
     vec3 curLinSum = vec3(0.0);
+#endif
+#ifdef CQ_TAA_REACTIVE
+    const vec3 historyBehind = historyLin;
+    float reactiveNow = ReactiveNow();
+    bool keepBehind = reactiveNow > 0.003 && (sky ? storedW > 0.5 * ViewW(v_UV, 1.0) : sameSurface);
+    g_LeftOver = reactiveNow > 0.003 && !keepBehind;
 #endif
     vec3 rawHistory = RGBToYCoCg(Compress(historyLin));
     // Its low frequencies there, where the view direction turns (clipTrust below)
@@ -2480,15 +2552,36 @@ void ResolvePlain()
         }
     }
 #endif
+#ifdef CQ_TAA_REACTIVE
+    if (keepBehind)
+    {
+        // (as in ResolveTAA: the kept history + the low frequencies of what covers it; a dense one as this frame shows it)
+        FragColor = vec4(historyBehind, closestW);
+        StateOut = vec4(0.0, stateBefore.yzw);
+        vec3 histBox = vec3(0.0);
+        vec2 foot = v_UV - u_JitterUV - velocity;
+        for (int k = 0; k < 9 * cqLoopOne; ++k)
+            histBox += RGBToYCoCg(Compress(max(texture(u_History, foot + vec2(k % 3 - 1, k / 3 - 1) * u_Texel).rgb, vec3(0.0))));
+        vec3 shown = max(YCoCgToRGB(mix(rawHistory + mean - histBox / 9.0, RGBToYCoCg(current), smoothstep(0.3, 0.8, reactiveNow))), vec3(0.0));
+        float shownL = Luminance(shown);
+        if (shownL > 0.995)
+            shown *= 0.995 / shownL;
+        DisplayOut = vec4(Expand(shown), closestW);
+    }
+#endif
     DisplayOut = WithTranslucency(DisplayOut);
 }
+#endif
+
+#ifdef CQ_TAA_STILL_SHORT
+#include "Include/TAAStillShort.glsl"
 #endif
 
 #if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0 && !defined(CQ_TAA_PLAIN)
 uniform sampler2D u_RegionMask;   // TAARegions.cqsh: one texel per 16x16 pixels, 1: a moving object is in reach
 #endif
 
-#if defined(CQ_TAA_REGION) && (CQ_TAA_REGION == 1 || defined(CQ_TAA_PLAIN))
+#if defined(CQ_TAA_REGION) && (CQ_TAA_REGION == 1 || defined(CQ_TAA_PLAIN) || defined(CQ_TAA_RECTANGLES))
 #define CQ_TAA_BY_REGIONS 1   // drawn with Include/TAARegionVertex.glsl
 #include "Include/TAARegionBits.glsl"
 #endif
@@ -2498,7 +2591,7 @@ void DrawPixel()
 #ifdef CQ_TAA_REGION
     v_UV = gl_FragCoord.xy * u_Texel;
 #endif
-#if defined(CQ_TAA_CHECK)
+#if defined(CQ_TAA_CHECK) && !defined(CQ_TAA_STILL_SHORT)
     // r.TAAMoveRegions 2: the short form beside the whole one. The history goes on with the whole one's values; shown darker where they agree, magenta where
     // they do not (compared in one program: in two the compiler rounds the same sums differently in the last bit, and an accumulated image carries that on)
     ResolveTAA();
@@ -2506,13 +2599,22 @@ void DrawPixel()
     ResolvePlain();
     bool same = all(lessThanEqual(abs(FragColor - colour), 1e-4 * abs(colour) + 1e-5)) && all(lessThanEqual(abs(StateOut - state), 1e-4 * abs(state) + 1e-5))
                 && all(lessThanEqual(abs(CoverageOut - coverage), vec4(1e-4)));
+#ifdef CQ_TAA_REACTIVE
+    // (the shown image is another one than the history here)
+    same = g_LeftOver || (same && all(lessThanEqual(abs(DisplayOut - shown), 1e-3 * abs(shown) + 1e-4)));
+#endif
     FragColor = colour;
     StateOut = state;
     CoverageOut = coverage;
-    // (near a moving object a little green: which of the two short programs draws there)
-    DisplayOut = same ? vec4(shown.rgb * (u_RegionValue == 1 ? vec3(0.15, 0.35, 0.15) : vec3(0.25)), shown.a) : vec4(1.0, 0.0, 1.0, shown.a);
+    // (near a moving object a little green, under water or a moving transparent object a little blue: which of the short programs draws there)
+    DisplayOut = same ? vec4(shown.rgb * (u_RegionValue == 1 ? vec3(0.15, 0.35, 0.15) : u_RegionValue == 6 ? vec3(0.15, 0.15, 0.35) : vec3(0.25)), shown.a) : vec4(1.0, 0.0, 1.0, shown.a);
 #elif defined(CQ_TAA_PLAIN)
     ResolvePlain();   // (drawn over its regions only: Include/TAARegionVertex.glsl)
+#elif defined(CQ_TAA_REACTIVE) && !CQ_TAA_CAMERA_STILL
+    if (u_RegionValue == 6 && !LeftOver())
+        discard;
+    else
+        ResolveTAA();
 #else
 #if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
     // The whole program draws this region (the resolve in the else: Direct3D's discard alone does not end the program)
@@ -2520,7 +2622,25 @@ void DrawPixel()
         discard;
     else
 #endif
+#if defined(CQ_TAA_STILL_SHORT) && defined(CQ_TAA_CHECK)
+    {
+        // r.TAARegions 2: the same for the still camera's short form (Include/TAAStillShort.glsl)
+        g_Middle = SampleYCoCg(4);
         ResolveTAA();
+        vec4 colour = FragColor, state = StateOut, coverage = CoverageOut, shown = DisplayOut;
+        ResolveStill();
+        bool same = all(lessThanEqual(abs(FragColor - colour), 1e-4 * abs(colour) + 1e-5)) && all(lessThanEqual(abs(StateOut - state), 1e-4 * abs(state) + 1e-5))
+                    && all(lessThanEqual(abs(CoverageOut - coverage), vec4(1e-4)));
+        FragColor = colour;
+        StateOut = state;
+        CoverageOut = coverage;
+        DisplayOut = same ? vec4(shown.rgb * 0.25, shown.a) : vec4(1.0, 0.0, 1.0, shown.a);
+    }
+#elif defined(CQ_TAA_STILL_SHORT)
+        ResolveStill();
+#else
+        ResolveTAA();
+#endif
 #endif
 }
 

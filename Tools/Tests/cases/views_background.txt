@@ -1,0 +1,38 @@
+# template: fps
+# The window is cleared with its background colour instead of painting two rectangles over the whole screen below the Viewport (Liste 4 item 2). Wherever a view's
+# picture does not reach (toolbars, the borders of a docked, a floating and a resized window, an empty dock space) that colour has to show: no pixel of an earlier
+# frame, no black. Checked with checks/views_background.py on screenshots of the whole window.
+# check: python3 {dir}/checks/views_background.py {work}
+timeout 200
+fixed_step 60
+wait_until 3000 layout_settled
+wait 10
+random_seed 7
+render_setting Post.CloudWindSpeed 0
+render_setting Post.AutoExposure 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+focus Viewport
+camera 9 4 -9 -0.6 1.0 0
+wait 40
+screenshot {work}/docked.png
+wait 5
+focus Game
+wait 20
+screenshot {work}/game.png
+wait 5
+focus Viewport
+wait 5
+window_float Viewport 420 190 700 420
+wait 20
+screenshot {work}/floating.png
+wait 5
+window_size Viewport 520 330
+wait 20
+screenshot {work}/smaller.png
+wait 5
+camera 9 4 -9 -0.6 30 0
+wait 20
+screenshot {work}/sky.png
+wait 5
+quit

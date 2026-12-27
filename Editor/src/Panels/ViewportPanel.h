@@ -13,6 +13,7 @@
 #include "Scene/Components.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <cmath>
@@ -21,6 +22,16 @@
 
 namespace Conqueror::Editor
 {
+    // Before a view's Begin: docked in the editor's main window it draws no background of its own, the window was cleared with that colour already
+    // (EditorLayer::SetupDockspace). The dock state is the frame before's; a window that floats draws its background. (ImGuiWindowFlags_NoBackground would
+    // take the border along)
+    inline void SkipPanelBackground(const char* name)
+    {
+        const ImGuiWindow* window = ImGui::FindWindowByName(name);
+        if (window && window->DockIsActive && window->DockNode && ImGui::DockNodeGetRootNode(window->DockNode)->IsDockSpace() && window->Viewport == ImGui::GetMainViewport())
+            ImGui::SetNextWindowBgAlpha(0.0f);
+    }
+
     // The panel's image. While the size changes (until a new frame is drawn) the previous frame is not stretched: since the
     // vertical field of view is fixed it is fitted to the height, the extra width is cropped from the middle, the missing width
     // stays dark. Objects show at their size in the next frame (when pressing Play / opening the editor, the first image was

@@ -2394,7 +2394,11 @@ namespace Conqueror::Editor
             window_flags |= ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
         }
 
-        if (dockspace_flags & ImGuiDockNodeFlags_PassthruCentralNode)
+        // The window is cleared with its background colour, no rectangle over the whole screen (every one of them costs a slow graphics card with shared
+        // memory about as much as copying the finished image; the views leave out theirs too: SkipPanelBackground)
+        if (opt_fullscreen)
+            ImGuiLayer::ClearThisFrame(ImGuiCol_WindowBg);
+        if (opt_fullscreen || (dockspace_flags & ImGuiDockNodeFlags_PassthruCentralNode))
             window_flags |= ImGuiWindowFlags_NoBackground;
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));

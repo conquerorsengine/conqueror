@@ -3,7 +3,7 @@
 #include "Include/AOUpsample.glsl"
 
 layout(location = 0) out float FragAO;
-in vec2 v_UV;
+#include "Include/GeometryRegionUV.glsl"
 uniform sampler2D u_AO;        // half resolution
 uniform sampler2D u_Depth;     // full resolution
 uniform vec2 u_TexelSize;

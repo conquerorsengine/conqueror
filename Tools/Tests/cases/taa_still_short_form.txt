@@ -1,0 +1,65 @@
+# template: fps
+# matrix: AA=3 12 13 31
+# While the camera stands still the 16x16 pixel regions no moving object reaches are drawn by a short form of TAA (TAAStillPlain.cqsh, Include/TAAStillShort.glsl),
+# the others by the whole program (TAAStill.cqsh). r.TAARegions 2 runs both in the plain regions: darker where the colour, the state and the coverage agree,
+# magenta where not. Under the bridge beside the sliding targets right after arriving and a second later, after strafing (the history is still soft), after a
+# shot without recoil (light, smoke, a bullet hole), a target falling, the edges against the sky and the pyramid's gaps, for TAA, TXAA, TSAA and TSSAA: no
+# magenta pixel (at most two of the 13 to 26 million of a part: a decision exactly on its limit) in the 196 frames, and the short form draws at least half of
+# the picture in each part. (Two rounds with one program each differ in the last bits of some sums, which an accumulated picture carries on:
+# taa_regions_same_image)
+# check: python3 -I {dir}/checks/taa_check_picture.py {work} rect=432,188,1526,776 least=0.5 allowed=2 bright=99 still{matrix}_early still{matrix}_late still{matrix}_stopped still{matrix}_shot still{matrix}_fall still{matrix}_sky still{matrix}_pyramid
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing {matrix}
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAARegions 2
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+entity move Player 1.5 0.9 -2.3
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 2
+screenshot_frames {work}/still{matrix}_early 40
+wait 90
+screenshot_frames {work}/still{matrix}_late 20
+wait 24
+key_down D
+wait 24
+key_up D
+wait 14
+screenshot_frames {work}/still{matrix}_stopped 40
+wait 44
+script set Player@FirstPersonShooter fireInput bool true
+wait 1
+script set Player@FirstPersonShooter fireInput bool false
+screenshot_frames {work}/still{matrix}_shot 24
+wait 28
+script call "Target 0" OnShot Player -12.0 1.45 -27.0
+entity move Player -10.2 0.9 -24.0
+wait 2
+script set Player@FirstPersonShooter yaw float 31
+script set Player@FirstPersonShooter pitch float -5
+screenshot_frames {work}/still{matrix}_fall 32
+wait 36
+entity move Player 0 0.9 -11.8
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float 14
+wait 2
+screenshot_frames {work}/still{matrix}_sky 20
+wait 24
+entity move Player 2 0.9 4
+script set Player@FirstPersonShooter yaw float 20
+script set Player@FirstPersonShooter pitch float 2
+wait 2
+screenshot_frames {work}/still{matrix}_pyramid 20
+wait 24
+stop
+wait 10
+quit

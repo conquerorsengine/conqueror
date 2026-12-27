@@ -29,8 +29,9 @@ namespace Conqueror
         // conversion. Returns false (and the textures keep no valid data) if the view recorded nothing, the targets cannot be created
         // (size limit) or the view is in wireframe. Saves and restores the GL state it touches. wide: also fill WideTexture()
         // (the nearest / farthest over the 5x5 pixels around each). withRange false: only DepthTexture() (the editor grid finds the range itself, and only where a line needs it)
+        // only: the output pixels asked for (x, y, width, height); the depth of the others stays "nothing there"
         bool Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                    bool wide = false, bool withRange = true);
+                    bool wide = false, bool withRange = true, const glm::ivec4* only = nullptr);
         // RangeTexture() / ShareTexture() of the depth Render left (for a caller that asked for the depth alone)
         bool RenderRange(const glm::mat4& projection, bool wide = false);
         void Release();

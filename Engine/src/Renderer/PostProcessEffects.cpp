@@ -165,12 +165,16 @@ namespace Conqueror
         ReleaseCloudDome(m_CloudDome);
         m_CloudDomeValid = false;
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
-                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
+                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_RegionRects, &m_RegionWhole, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
                           &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_TAACells, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_TAAUPlainRegions, &m_FogDelta, &m_BackgroundBefore, &m_BackgroundShare,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
+        if (m_FilledQuery)
+            glDeleteQueries(1, &m_FilledQuery);
+        m_FilledQuery = 0;
+        m_FilledAsked = m_PictureFilled = false;
         m_StabValid = false;
         if (m_VelocityFramebuffer)
             glDeleteFramebuffers(1, &m_VelocityFramebuffer);
@@ -254,8 +258,93 @@ namespace Conqueror
             PostProcess::DrawFullscreenQuad();
             Renderer::GetStats().PostProcessPasses++;
         }
+        // The rectangles of the passes that are drawn only where something is (GeometryRegions.cqsh)
+        auto rectangles = PostProcess::GetShader("GeometryRegions");
+        if (m_FilledAsked)
+        {
+            GLuint ready = 0, filled = 0;
+            glGetQueryObjectuiv(m_FilledQuery, GL_QUERY_RESULT_AVAILABLE, &ready);
+            if (ready)
+            {
+                glGetQueryObjectuiv(m_FilledQuery, GL_QUERY_RESULT, &filled);
+                m_PictureFilled = filled != 0;
+                m_FilledAsked = false;
+            }
+        }
+        const bool usable = ConsoleSystem::Overrides().GeometryRegions != 0 && Valid(rectangles);
+        m_GeometryRegionsReady = usable && !m_PictureFilled;
+        if (usable && (!m_PictureFilled || ++m_FilledFrames % 16 == 0))
+        {
+            CQ_PROFILE_GPU("Geometry Regions");
+            EnsureTarget(m_RegionRects, (m_DepthTiles[1].Width + 7) / 8, 2 * m_DepthTiles[1].Height, GL_RGBA8);
+            EnsureTarget(m_RegionWhole, 1, 1, GL_RGBA8);
+            rectangles->Bind();
+            rectangles->SetInt("u_RegionDepth", 0);
+            rectangles->SetInt("u_LoopOne", 1);
+            for (int step = 0; step < 2; ++step)
+            {
+                const RenderTarget& target = step == 0 ? m_RegionRects : m_RegionWhole;
+                glBindFramebuffer(GL_FRAMEBUFFER, target.Framebuffer);
+                glViewport(0, 0, (GLsizei)target.Width, (GLsizei)target.Height);
+                rectangles->SetInt("u_Step", step);
+                BindTexture(0, step == 0 ? m_DepthTiles[1].Texture : m_RegionRects.Texture);
+                // The one pixel of step 1 is drawn only if the answer is yes: a query can tell
+                const bool ask = step == 1 && !m_FilledAsked;
+                if (step == 1)
+                {
+                    const float no[4] = {};
+                    glClearBufferfv(GL_COLOR, 0, no);
+                }
+                if (ask)
+                {
+                    if (!m_FilledQuery)
+                        glGenQueries(1, &m_FilledQuery);
+                    glBeginQuery(GL_ANY_SAMPLES_PASSED, m_FilledQuery);
+                }
+                PostProcess::DrawFullscreenQuad();
+                if (ask)
+                {
+                    glEndQuery(GL_ANY_SAMPLES_PASSED);
+                    m_FilledAsked = true;
+                }
+                Renderer::GetStats().PostProcessPasses++;
+            }
+        }
         m_DepthTilesOf = depth;
         return m_DepthTiles[1].Texture;
+    }
+
+    bool PostProcessStack::HasGeometryRegions() const
+    {
+        return m_DepthTilesOf != 0 && m_DepthTilesOf == GetSceneDepthTexture() && m_GeometryRegionsReady;
+    }
+
+    void PostProcessStack::DrawRegions(Shader& shader, const RenderTarget& target, bool geometry)
+    {
+        const bool regions = HasGeometryRegions();
+        shader.SetInt("u_Regions", regions ? 1 : 0);
+        shader.SetInt("u_RegionRects", 14);
+        shader.SetInt("u_RegionWhole", 13);
+        shader.SetFloat2("u_PixelUV", glm::vec2(1.0f / (float)target.Width, 1.0f / (float)target.Height));
+        BindTexture(14, regions ? m_RegionRects.Texture : 0);
+        BindTexture(13, regions ? m_RegionWhole.Texture : 0);
+        if (regions)
+        {
+            shader.SetInt("u_RegionValue", geometry ? 1 : 0);
+            shader.SetFloat2("u_RegionTexel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+        }
+        PostProcess::DrawWithoutBuffers(regions ? PostProcess::RegionVertices(m_DepthTiles[1].Width, m_DepthTiles[1].Height) : 3);
+    }
+
+    void PostProcessStack::DrawWhereGeometry(Shader& shader, const RenderTarget& target, float background, int attachments)
+    {
+        if (HasGeometryRegions())
+        {
+            const float value[4] = { background, background, background, background };
+            for (int i = 0; i < attachments; ++i)
+                glClearBufferfv(GL_COLOR, i, value);
+        }
+        DrawRegions(shader, target, true);
     }
 
     void PostProcessStack::RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time)
@@ -337,7 +426,7 @@ namespace Conqueror
                 shader->SetInt("u_Mode", 0);
                 {
                     CQ_PROFILE_GPU("SSGI rays");
-                    PostProcess::DrawFullscreenQuad();
+                    DrawWhereGeometry(*shader, m_GITemp, 0.0f);
                 }
                 // 2) Temporal accumulation (with the previous frames)
                 const int next = 1 - m_GIHistoryIndex;
@@ -348,7 +437,7 @@ namespace Conqueror
                 BindTexture(4, m_GIHistory[m_GIHistoryIndex].Texture);
                 {
                     CQ_PROFILE_GPU("SSGI accumulation");
-                    PostProcess::DrawFullscreenQuad();
+                    DrawWhereGeometry(*shader, m_GIHistory[next], 0.0f);
                 }
                 // In a debug view (wireframe) this frame's accumulation is only shown, the history stays at the last lit frame
                 // (275)
@@ -374,6 +463,10 @@ namespace Conqueror
                     filter->SetInt("u_Source", 3);
                     filter->SetMat4("u_InvProjection", glm::inverse(projection));
                     filter->SetFloat2("u_Texel", texel);
+                    const bool regions = HasGeometryRegions();
+                    filter->SetInt("u_Regions", regions ? 1 : 0);
+                    filter->SetInt("u_RegionDepth", 4);
+                    BindTexture(4, regions ? m_DepthTiles[1].Texture : 0);
                     BindTexture(3, m_GIHistory[next].Texture);
                     glBindImageTexture(0, m_GI.Texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
                     glDispatchCompute((halfW + 15) / 16, (halfH + 15) / 16, 1);
@@ -385,7 +478,7 @@ namespace Conqueror
                     glBindFramebuffer(GL_FRAMEBUFFER, m_GI.Framebuffer);
                     shader->SetInt("u_Mode", 2);
                     BindTexture(3, m_GIHistory[next].Texture);
-                    PostProcess::DrawFullscreenQuad();
+                    DrawWhereGeometry(*shader, m_GI, 0.0f);
                 }
                 if (timed)
                     s_FilterWay.End();
@@ -463,7 +556,7 @@ namespace Conqueror
                     glNamedFramebufferDrawBuffers(m_SSR.Framebuffer, 2, traceBuffers);
                     glBindFramebuffer(GL_FRAMEBUFFER, m_SSR.Framebuffer);
                     shader->SetInt("u_Mode", 0);
-                    PostProcess::DrawFullscreenQuad();
+                    DrawWhereGeometry(*shader, m_SSR, 0.0f, 2);
                 }
                 // 2) Temporal accumulation (like Unreal r.SSR.Temporal, the Unity HDRP SSR accumulation). When it was left to
                 // TAA alone, the TAA history could not hold the reflection while the camera walked, and the TV screen / shiny
@@ -475,7 +568,7 @@ namespace Conqueror
                 BindTexture(3, m_SSR.Texture);
                 BindTexture(4, m_SSRHistory[m_SSRHistoryIndex].Texture);
                 BindTexture(5, m_SSRHit.Texture);
-                PostProcess::DrawFullscreenQuad();
+                DrawWhereGeometry(*shader, m_SSRHistory[next], 0.0f);
                 BindTexture(3, 0);
                 BindTexture(4, 0);
                 BindTexture(5, 0);
@@ -807,7 +900,25 @@ namespace Conqueror
         BindTexture(7, giDone ? m_GI.Texture : 0);
         BindTexture(8, giDone ? GetSceneAlbedoTexture() : 0);
         BindTexture(9, indirectTex);
-        PostProcess::DrawFullscreenQuad();
+        // Without clouds and fog the colour stays what it is where nothing was drawn: a copy there, first (its rectangles may go over a region with something
+        // in it, the composite's over an empty one, where it writes the same colour)
+        auto copy = PostProcess::GetShader("SceneFXCopy");
+        if (!cloudsDone && !fogDone && Valid(copy) && HasGeometryRegions())
+        {
+            copy->Bind();
+            copy->SetInt("u_Scene", 0);
+            DrawRegions(*copy, out, false);
+            combine->Bind();
+            DrawRegions(*combine, out, true);
+        }
+        else
+        {
+            combine->SetInt("u_Regions", 0);
+            combine->SetInt("u_RegionRects", 14);
+            combine->SetFloat2("u_PixelUV", glm::vec2(1.0f / (float)out.Width, 1.0f / (float)out.Height));
+            BindTexture(14, 0);
+            PostProcess::DrawWithoutBuffers(3);
+        }
         Renderer::GetStats().PostProcessPasses++;
         m_Source = out.Texture;
         m_AOApplied = ao;
@@ -840,7 +951,11 @@ namespace Conqueror
         BindTexture(0, m_Source);
         BindTexture(1, GetSceneDepthTexture());
         BindTexture(2, m_AOBlur.Texture);
-        PostProcess::DrawFullscreenQuad();
+        combine->SetInt("u_Regions", 0);
+        combine->SetInt("u_RegionRects", 14);
+        combine->SetFloat2("u_PixelUV", glm::vec2(1.0f / (float)out.Width, 1.0f / (float)out.Height));
+        BindTexture(14, 0);
+        PostProcess::DrawWithoutBuffers(3);
         Renderer::GetStats().PostProcessPasses++;
         m_Source = out.Texture;
         m_AOApplied = true;
@@ -1098,6 +1213,8 @@ namespace Conqueror
         const std::shared_ptr<Shader> fullShader = shader;
         std::shared_ptr<Shader> plainShader;   // set with TAAStill / TAAMove
         std::shared_ptr<Shader> nearShader;    // set with TAAMove
+        std::shared_ptr<Shader> reactiveShader;   // set with both: water or a moving transparent object in reach
+        std::shared_ptr<Shader> plainReactiveShader;   // the same in otherwise plain regions, the camera moving
         bool movingRegions = false;
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
@@ -1115,18 +1232,22 @@ namespace Conqueror
                 if (Valid(quietShader))
                 {
                     shader = quietShader;
+                    reactiveShader = PostProcess::GetShader(stillQuiet ? (light ? "TAAStillReactiveLight" : "TAAStillReactive") : (light ? "TAAMoveReactiveLight" : "TAAMoveReactive"));
                     taaProgramLabel = stillQuiet ? (light ? "TAA program: still, a light changed (TAAStillLight)" : "TAA program: still (TAAStill)")
                                                  : (light ? "TAA program: moving, a light changed (TAAMoveLight)" : "TAA program: moving (TAAMove)");
                     // The regions no moving object reaches run the plain program (TAARegions.cqsh). A moving camera needs most of the paths at the edges
                     // of the surfaces too: a map of its own (TAAMoveRegions.cqsh) and a short form of the resolve written for the rest
+                    // (without a history the whole program starts one)
                     if (stillQuiet)
-                        plainShader = PostProcess::GetShader(light ? "TAAStillPlainLight" : "TAAStillPlain");
+                        plainShader = light ? PostProcess::GetShader("TAAStillPlainLight") : m_HistoryValid ? PostProcess::GetShader(ConsoleSystem::Overrides().TAARegions == 2 ? "TAAStillCheck" : "TAAStillPlain") : nullptr;
                     else if (m_TAAVariant == 0 && m_HistoryValid && m_HasPrevViewProj && m_TAACoverageValid && ConsoleSystem::Overrides().TAAMoveRegions != 0)
                     {
                         const bool check = ConsoleSystem::Overrides().TAAMoveRegions == 2;
                         plainShader = PostProcess::GetShader(check ? (light ? "TAAMoveCheckLight" : "TAAMoveCheck") : (light ? "TAAMovePlainLight" : "TAAMovePlain"));
                         // (beside a moving object the whole program draws these few frames)
                         nearShader = light ? quietShader : PostProcess::GetShader(check ? "TAAMoveCheck" : "TAAMoveNear");
+                        // (not in the few frames of a light change)
+                        plainReactiveShader = light ? nullptr : PostProcess::GetShader(check ? "TAAMoveReactiveCheck" : "TAAMovePlainReactive");
                         movingRegions = true;
                     }
                 }
@@ -1157,8 +1278,6 @@ namespace Conqueror
         // exists
         const uint32_t normals = GetSceneNormalTexture();
         const bool coverageHistory = m_TAACoverageValid && m_HistoryValid && m_HasPrevViewProj;
-        if (m_HistoryValid)
-            ExchangeBackgroundInHistory(prev, coverageHistory, camera, settings.Exposure);
         // The screen rectangles of moving objects (the extra ones merge into the last rectangle)
         static std::vector<glm::vec4> s_Rects;
         {
@@ -1251,6 +1370,11 @@ namespace Conqueror
             shader = fullShader;
             taaProgramLabel = "TAA program: full (TAA)";
         }
+        // The regions with nothing but the AR camera picture take it as it is (TAAPicture.cqsh)
+        auto pictureShader = PostProcess::GetShader("TAAPicture");
+        const bool picture = regions && coverageHistory && ConsoleSystem::Overrides().TAAMoveRegions != 2 && Renderer3D::GetBackgroundImage() != 0 && Valid(pictureShader);
+        const uint32_t pictureShare = m_TranslucencyDone ? m_TranslucencyBefore.Texture : GetSceneColorTexture();   // its alpha: Renderer3D::SetSceneBlend
+        const bool splitReactive = regions && movingRegions && reactiveForTAA && Valid(plainReactiveShader) && Valid(reactiveShader);
         const RenderTarget& regionsBefore = m_TAARegions[m_HistoryIndex];
         RenderTarget& regionsNow = m_TAARegions[1 - m_HistoryIndex];
         if (regions && movingRegions)
@@ -1268,6 +1392,9 @@ namespace Conqueror
             BindTexture(0, GetSceneDepthTexture());
             BindTexture(1, prev.Texture);
             BindTexture(2, m_TAACoverage[m_HistoryIndex].Texture);
+            cellShader->SetInt("u_HasPicture", picture ? 1 : 0);
+            cellShader->SetInt("u_Scene", 3);
+            BindTexture(3, picture ? pictureShare : 0);
             PostProcess::DrawFullscreenQuad();
             Renderer::GetStats().PostProcessPasses++;
         }
@@ -1306,6 +1433,7 @@ namespace Conqueror
             regionShader->SetInt("u_RegionsBefore", 4);
             regionShader->SetInt("u_Reactive", 6);
             regionShader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
+            regionShader->SetInt("u_SplitReactive", splitReactive ? 1 : 0);
             BindTexture(6, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
             regionShader->SetInt("u_Chained", chained ? 1 : 0);
             regionShader->SetInt("u_HasMotionFlag", flagAlone ? 1 : 0);
@@ -1322,6 +1450,16 @@ namespace Conqueror
                 regionShader->SetInt("u_Cells", 5);
                 BindTexture(5, m_TAACells.Texture);
             }
+            else
+            {
+                regionShader->SetInt("u_Scene", 5);
+                BindTexture(5, picture ? pictureShare : 0);
+                const bool tiles = picture && m_DepthTilesOf != 0 && m_DepthTilesOf == GetSceneDepthTexture();
+                regionShader->SetInt("u_RegionDepth", 7);
+                regionShader->SetInt("u_HasRegionDepth", tiles ? 1 : 0);
+                BindTexture(7, tiles ? m_DepthTiles[1].Texture : 0);
+            }
+            regionShader->SetInt("u_HasPicture", picture ? 1 : 0);
             setMovingObjects(regionShader);
             BindTexture(0, m_TAACoverage[m_HistoryIndex].Texture);
             BindTexture(1, hasVelocity ? m_Velocity.Texture : 0);
@@ -1332,6 +1470,8 @@ namespace Conqueror
             Renderer::GetStats().PostProcessPasses++;
         }
         m_TAARegionsChained = regions;
+        if (m_HistoryValid)
+            ExchangeBackgroundInHistory(prev, coverageHistory, camera, settings.Exposure, picture ? regionsNow.Texture : 0);
         glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
         glViewport(0, 0, next.Width, next.Height);
         const auto draw = [&](const std::shared_ptr<Shader>& shader, int regionValue, const char* label)
@@ -1393,7 +1533,7 @@ namespace Conqueror
             shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
             shader->SetInt("u_Variant", m_TAAVariant);
-            if (regionValue > 0 || ConsoleSystem::Overrides().TAAMoveRegions == 2)
+            if (regionValue > 0 || ConsoleSystem::Overrides().TAAMoveRegions == 2 || ConsoleSystem::Overrides().TAARegions == 2)
                 setMovingObjects(shader);
             shader->SetInt("u_GNormal", 3);
             shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
@@ -1439,25 +1579,70 @@ namespace Conqueror
             BindTexture(8, prevDepth ? m_PrevDepth : 0);
             BindTexture(9, m_TAACoverage[m_HistoryIndex].Texture);
             shader->SetInt("u_RegionMask", 13);
-            shader->SetInt("u_Regions", regions ? 1 : 0);
             BindTexture(13, regions ? regionsNow.Texture : 0);
             CQ_PROFILE_GPU(label);
             // Over the regions the map gives them, or the image. TAAStillPlain covers the image and leaves the marked regions out itself
             shader->SetInt("u_RegionValue", regionValue);
-            if (regionValue == 0 && !movingRegions)
-                PostProcess::DrawFullscreenQuad();
-            else
-                PostProcess::DrawWithoutBuffers(regions ? PostProcess::RegionVertices(regionsNow.Width, regionsNow.Height) : 3);
+            if (regions)
+                shader->SetInt("u_PictureRegions", picture ? 1 : 0);
+            const bool overImage = !regions || (regionValue == 0 && !movingRegions && !picture);
+            shader->SetInt("u_Regions", overImage ? 0 : 1);
+            PostProcess::DrawWithoutBuffers(!overImage ? PostProcess::RegionVertices(regionsNow.Width, regionsNow.Height) : 3);
             Renderer::GetStats().PostProcessPasses++;
         };
+        const auto drawPicture = [&](int regionValue)
+        {
+            pictureShader->Bind();
+            pictureShader->SetInt("u_Current", 0);
+            pictureShader->SetInt("u_Depth", 1);
+            pictureShader->SetInt("u_Scene", 2);
+            pictureShader->SetInt("u_CoverageHistory", 3);
+            pictureShader->SetInt("u_TranslucencyLayer", 4);
+            pictureShader->SetInt("u_RegionMask", 5);
+            pictureShader->SetInt("u_Image", 6);
+            pictureShader->SetFloat("u_InvExposure", 1.0f / std::max(1e-4f, std::exp2(settings.Exposure)));
+            pictureShader->SetInt("u_HasTranslucency", separateTranslucency ? 1 : 0);
+            pictureShader->SetInt("u_Test", regionValue == 5 ? 1 : 0);
+            pictureShader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            pictureShader->SetMat4("u_PrevViewProj", m_PrevViewProj);
+            pictureShader->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
+            pictureShader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+            pictureShader->SetInt("u_Regions", 1);
+            pictureShader->SetInt("u_PictureRegions", 1);
+            pictureShader->SetInt("u_RegionValue", regionValue);
+            BindTexture(0, taaInput);
+            BindTexture(1, GetSceneDepthTexture());
+            BindTexture(2, pictureShare);
+            BindTexture(3, m_TAACoverage[m_HistoryIndex].Texture);
+            BindTexture(4, separateTranslucency ? m_TranslucencyHistory[ni].Texture : 0);
+            BindTexture(5, regionsNow.Texture);
+            BindTexture(6, Renderer3D::GetBackgroundImage());
+            CQ_PROFILE_GPU("TAA program: the AR camera picture (TAAPicture)");
+            PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(regionsNow.Width, regionsNow.Height));
+            Renderer::GetStats().PostProcessPasses++;
+        };
+        if (picture)
+            drawPicture(4);
         // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them
         if (regions && reactiveForTAA)
-            draw(fullShader, 3, "TAA program: full (TAA), near water or a transparent object");
+        {
+            const bool shortForm = reactiveShader && Valid(reactiveShader);
+            draw(shortForm ? reactiveShader : fullShader, 3, shortForm ? "TAA program: near water or a transparent object (TAAReactive)" : "TAA program: full (TAA), near water or a transparent object");
+            if (splitReactive)
+            {
+                draw(plainReactiveShader, 6, "TAA program: moving, water or a transparent object over plain regions (TAAMovePlainReactive)");
+                // Its pixels without a history of the surface behind (a check runs both programs everywhere)
+                if (ConsoleSystem::Overrides().TAAMoveRegions != 2)
+                    draw(reactiveShader, 6, "TAA program: moving, what the short program leaves there (TAAMoveReactive)");
+            }
+        }
         draw(shader, 2, taaProgramLabel);
         if (regions && movingRegions)
             draw(nearShader, 1, "TAA program: moving, near a moving object (TAAMoveNear)");
         if (regions)
             draw(plainShader, 0, movingRegions ? "TAA program: moving, plain regions (TAAMovePlain)" : "TAA program: still, plain regions (TAAStillPlain)");
+        if (picture)
+            drawPicture(5);
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         if (m_DeferredSSRTexture && !taaDebug)
@@ -1471,7 +1656,7 @@ namespace Conqueror
         m_TAAResolved = true;
     }
 
-    void PostProcessStack::ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure)
+    void PostProcessStack::ExchangeBackgroundInHistory(RenderTarget& history, bool hasCoverage, const RenderCamera& camera, float exposure, uint32_t regions)
     {
         const uint32_t image = Renderer3D::GetBackgroundImage();
         auto shader = PostProcess::GetShader("BackgroundHistory");
@@ -1499,6 +1684,9 @@ namespace Conqueror
         shader->SetInt("u_Share", 3);
         shader->SetFloat2("u_ShareJitterUV", m_BackgroundShareJitterUV);
         BindTexture(3, m_BackgroundShare.Texture);
+        shader->SetInt("u_HasRegions", regions && hasCoverage ? 1 : 0);
+        shader->SetInt("u_Regions", 4);
+        BindTexture(4, regions);
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses++;
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);

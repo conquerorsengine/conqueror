@@ -1,0 +1,19 @@
+#language GLSL
+// The scene effects composite (SceneFX.cqsh) where nothing was drawn and neither clouds nor fog lie over it: the colour as it is
+#type vertex
+#version 450 core
+#include "Include/GeometryRegionVertex.glsl"
+
+#type fragment
+#version 450 core
+layout(location = 0) out vec4 FragColor;
+#include "Include/GeometryRegionUV.glsl"
+uniform sampler2D u_Scene;
+
+void main()
+{
+    vec3 color = texture(u_Scene, v_UV).rgb;
+    if (any(isnan(color)) || any(isinf(color)))
+        color = vec3(0.0);
+    FragColor = vec4(color, 1.0);
+}

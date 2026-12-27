@@ -34,6 +34,8 @@ namespace Conqueror
         DeferredGrid s_Deferred;
         uint32_t s_BelowTexture = 0;        // a copy of the final image (the grid is blended over it in linear space)
         uint32_t s_BelowWidth = 0, s_BelowHeight = 0;
+        uint32_t s_BelowSource = 0;         // the final image it was copied from and the part that was (GetLastBelowTexture copies the rest)
+        glm::ivec4 s_BelowRect{ 0 };
         // The exact depth of the last composite and its projection: GetLastExactRange (an automation measure) finds the range from it
         ExactDepth* s_LastExact = nullptr;
         glm::mat4 s_LastExactProjection{ 1.0f };
@@ -63,6 +65,39 @@ namespace Conqueror
             glDeleteFramebuffers(2, h.Framebuffer);
             glDeleteTextures(2, h.Texture);
             h = CoverageHistory{};
+        }
+
+        // The distance where the grid has faded out (GridFragment.glsl: fadeEnd)
+        float FadeEnd(const RenderCamera& camera)
+        {
+            const float set = EditorGrid::Settings().FadeDistance;
+            return set > 0.0f ? set : std::max(150.0f, std::abs(camera.Position.y) * 80.0f);
+        }
+
+        // The part of the image (x, y, width, height) the grid can be in. invW: 1 / distance of the ground plane as a linear function of the place on the
+        // screen (u_PlaneInvW). It is negative above the horizon, and smaller than 1 / fadeEnd only beyond the grid's end: along the view direction a point
+        // is never farther away than along its own ray
+        glm::ivec4 VisiblePart(const glm::vec3& invW, float fadeEnd, uint32_t width, uint32_t height)
+        {
+            const glm::ivec2 size((int)width, (int)height);
+            if (invW == glm::vec3(0.0f))   // the camera lies in the plane
+                return glm::ivec4(0, 0, size);
+            glm::ivec2 from(0), to = size;
+            for (int i = 0; i < 2; ++i)
+            {
+                // Along this axis, with the other one where the value is largest: slope * ndc + rest > 0
+                const double slope = invW[i], rest = (double)invW.z + std::abs((double)invW[1 - i]) - 0.999 / (double)fadeEnd;
+                if (std::abs(slope) + rest <= 0.0)
+                    return glm::ivec4(0);
+                if (std::abs(slope) < 1e-9)
+                    continue;
+                const double pixel = std::clamp((-rest / slope * 0.5 + 0.5) * size[i], -8.0, size[i] + 8.0);
+                if (slope > 0.0)
+                    from[i] = std::max((int)std::floor(pixel) - 2, 0);
+                else
+                    to[i] = std::min((int)std::ceil(pixel) + 2, size[i]);
+            }
+            return to.x > from.x && to.y > from.y ? glm::ivec4(from, to - from) : glm::ivec4(0);
         }
 
         bool EnsureShader()
@@ -224,7 +259,20 @@ namespace Conqueror
             s_BelowWidth = width;
             s_BelowHeight = height;
         }
-        glCopyImageSubData(colorTexture, GL_TEXTURE_2D, 0, 0, 0, 0, s_BelowTexture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)width, (GLsizei)height, 1);
+        const RenderCamera& camera = s_Deferred.Camera;
+        const glm::mat4 viewProj = camera.Projection * camera.View;
+        // The plane y = 0 seen by the camera: (x, z, 1) / w is a linear function of the place on the screen, its last row is 1 / w (GridFragment.glsl)
+        const glm::dmat3 plane(glm::dvec3(viewProj[0][0], viewProj[0][1], viewProj[0][3]), glm::dvec3(viewProj[2][0], viewProj[2][1], viewProj[2][3]),
+                               glm::dvec3(viewProj[3][0], viewProj[3][1], viewProj[3][3]));
+        const glm::dmat3 onPlane = std::abs(glm::determinant(plane)) > 1e-12 ? glm::inverse(plane) : glm::dmat3(0.0);
+        const glm::vec3 planeInvW((float)onPlane[0][2], (float)onPlane[1][2], (float)onPlane[2][2]);
+        // Every pass below works in this part of the image only
+        const glm::ivec4 part = VisiblePart(planeInvW, FadeEnd(camera), width, height);
+        const bool somewhere = part.z > 0;
+        if (somewhere)
+            glCopyImageSubData(colorTexture, GL_TEXTURE_2D, 0, part.x, part.y, 0, s_BelowTexture, GL_TEXTURE_2D, 0, part.x, part.y, 0, part.z, part.w, 1);
+        s_BelowSource = colorTexture;
+        s_BelowRect = part;
 
         // The coverage history (per view). Those of unused views (a closed / resized Viewport) are dropped
         ++s_CompositeFrame;
@@ -268,11 +316,9 @@ namespace Conqueror
         // invisible texture
         glNamedFramebufferTexture(h.Framebuffer[h.Write], GL_COLOR_ATTACHMENT0, colorTexture, 0);
         const int write = h.Write, read = 1 - h.Write;
-        const float cleared[2] = { 1.0f, 0.0f };
+        const float cleared[2] = { 0.0f, 0.0f };   // no line there (GridFragment.glsl writes only where one is)
         glClearTexImage(h.Texture[write], 0, GL_RG, GL_FLOAT, cleared);
 
-        const RenderCamera& camera = s_Deferred.Camera;
-        const glm::mat4 viewProj = camera.Projection * camera.View;
         // A longer accumulation if the camera does not move (16 jitter positions); short while turning / walking (the edge
         // settles into its new place fast)
         bool still = h.Valid;
@@ -304,7 +350,7 @@ namespace Conqueror
         bool exact = false;
         glm::vec2 exactJitter(0.0f);   // the exact depth's sample offset (in output pixels)
         int exactRadius = 1;           // the surroundings compared with the scene's depth (output pixels)
-        if (view)
+        if (view && somewhere)
         {
             if (!h.Exact)
                 h.Exact = std::make_unique<ExactDepth>();
@@ -340,7 +386,10 @@ namespace Conqueror
             exactRadius = std::clamp((int)std::ceil(1.5f * (float)width / (float)sceneW), 1, 5);
             // Liste 4 item 2: the range pass (every pixel's 9 samples, then its neighbours') took 4.7 ms on an Intel HD 620. The grid shader finds the
             // range itself now, only where a line is drawn and only as far as the comparison needs it
-            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, false, false);
+            // (the pixels around a pixel are compared too)
+            const glm::ivec2 from = glm::max(glm::ivec2(part) - exactRadius - 1, glm::ivec2(0));
+            const glm::ivec4 around(from, glm::min(glm::ivec2(part.x + part.z, part.y + part.w) + exactRadius + 1, glm::ivec2(width, height)) - from);
+            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, false, false, &around);
         }
         s_LastExact = exact ? h.Exact.get() : nullptr;
         s_LastExactProjection = camera.Projection;
@@ -366,6 +415,7 @@ namespace Conqueror
         // sample count in the texture's g channel)
         s_CompositeShader->SetInt("u_CoverageStill", still ? 1 : 0);
         s_CompositeShader->SetFloat("u_CoverageFeedback", 0.85f);
+        s_CompositeShader->SetInt("u_LoopOne", 1);
         glBindTextureUnit(0, sceneDepth);
         glBindTextureUnit(1, s_BelowTexture);
         glBindTextureUnit(2, h.Texture[read]);
@@ -374,7 +424,12 @@ namespace Conqueror
         s_CompositeShader->SetInt("u_Below", 1);
         s_CompositeShader->SetInt("u_CoverageHistory", 2);
         s_CompositeShader->SetInt("u_ObjectVelocity", 3);
-        s_CompositeShader->SetInt("u_HasObjectVelocity", objectVelocity ? 1 : 0);
+        // Nothing drawn into the velocity buffer in this frame (an editor scene at rest): its nine reads per pixel are left out
+        static std::vector<glm::vec4> s_Moved;
+        const bool nothingMoved = view && Renderer3D::GetVelocityRects(view, s_Moved) && s_Moved.empty();
+        s_CompositeShader->SetInt("u_HasObjectVelocity", objectVelocity && !nothingMoved ? 1 : 0);
+        s_CompositeShader->SetFloat3("u_PlaneInvW", planeInvW);
+        s_CompositeShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(camera.Projection));
         s_CompositeShader->SetInt("u_HasExact", exact ? 1 : 0);
         if (exact)
         {
@@ -383,15 +438,23 @@ namespace Conqueror
             s_CompositeShader->SetInt("u_ExactRadius", exactRadius);
             s_CompositeShader->SetInt("u_ExactFactor", h.Exact->Factor());
             s_CompositeShader->SetFloat2("u_ExactJitter", exactJitter);
-            s_CompositeShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(camera.Projection));
         }
+        if (somewhere)
         {
             DrawBufferGuard writtenOnly(0x3);
+            const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+            GLint box[4] = { 0, 0, 0, 0 };
+            glGetIntegerv(GL_SCISSOR_BOX, box);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(part.x, part.y, part.z, part.w);
             glBindVertexArray(s_EmptyVAO);
             glDrawArrays(GL_TRIANGLES, 0, 3);
             glBindVertexArray(0);
+            glScissor(box[0], box[1], box[2], box[3]);
+            if (!scissor)
+                glDisable(GL_SCISSOR_TEST);
+            Renderer::GetStats().DrawCalls++;
         }
-        Renderer::GetStats().DrawCalls++;
         if (exact)
         {
             glBindTextureUnit(4, 0);
@@ -413,6 +476,21 @@ namespace Conqueror
     {
         width = s_BelowWidth;
         height = s_BelowHeight;
+        // Around the part the grid can be in the final image still is what lies below it
+        if (s_BelowTexture && s_BelowSource)
+        {
+            const auto copy = [](int x, int y, int w, int h) {
+                if (w > 0 && h > 0)
+                    glCopyImageSubData(s_BelowSource, GL_TEXTURE_2D, 0, x, y, 0, s_BelowTexture, GL_TEXTURE_2D, 0, x, y, 0, w, h, 1);
+            };
+            const glm::ivec4 r = s_BelowRect;
+            const int w = (int)s_BelowWidth, h = (int)s_BelowHeight;
+            copy(0, 0, w, r.y);
+            copy(0, r.y + r.w, w, h - r.y - r.w);
+            copy(0, r.y, r.x, r.w);
+            copy(r.x + r.z, r.y, w - r.x - r.z, r.w);
+            s_BelowSource = 0;
+        }
         return s_BelowTexture;
     }
 

@@ -4,11 +4,7 @@
 // Temporal AA: reprojection from depth, YCoCg neighbourhood clipping, tone-mapped blending (Karis)
 #type vertex
 #version 450 core
-layout(location = 0) in vec2 a_Position;
-void main()
-{
-    gl_Position = vec4(a_Position, 0.0, 1.0);
-}
+#include "Include/TAARegionVertex.glsl"
 
 #type fragment
 #version 450 core
@@ -16,4 +12,5 @@ void main()
 #define CQ_TAA_LIGHT 1
 #define CQ_TAA_CAMERA_STILL 1
 #define CQ_TAA_REGION 0
+#define CQ_TAA_RECTANGLES 1   // over the image (it leaves the marked regions out itself), or with an AR camera picture over its regions
 #include "Include/TAAFragment.glsl"

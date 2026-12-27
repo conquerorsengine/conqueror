@@ -1,6 +1,7 @@
 #include "Scene/MeshRendererMaterial.h"
 #include "Core/Utils/ShellCompat.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
+#include "Renderer/Utilities/Renderer3D/Renderer3D.h"
 #include "VideoPlayer.h"
 #include "Core/Assets/SimpleAsset.h"
 #include "Scene/Scene.h"
@@ -753,7 +754,7 @@ namespace Conqueror
                 glDisable(GL_DEPTH_TEST);
                 glDepthMask(GL_FALSE);
                 glEnable(GL_BLEND);
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                Renderer3D::SetSceneBlend();
                 DrawBufferGuard colourOnly(0x1);   // the plane's shader writes the colour only
                 s_PlaneShader->Bind();
                 it->second->Texture->Bind(0);
@@ -762,6 +763,7 @@ namespace Conqueror
                 glBindVertexArray(s_PlaneVao);
                 glDrawArrays(GL_TRIANGLES, 0, 3);
                 glBindVertexArray(0);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
                 glDepthMask(depthMask);
                 if (depthTest) glEnable(GL_DEPTH_TEST);
                 if (!blend) glDisable(GL_BLEND);

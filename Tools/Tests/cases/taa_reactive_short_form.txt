@@ -1,0 +1,181 @@
+# template: fps
+# Liste 2: water or a moving transparent object (the plane an augmented reality app shows growing on the floor) over otherwise plain regions is drawn by a short
+# form of native TAA (TAAMovePlainReactive.cqsh) while the camera moves; the whole program took 6.5 ms for most of a 1280 x 720 picture on an RX 580.
+# r.TAAMoveRegions 2 runs both there: darker where the colour, the state, the coverage and the shown image agree, magenta where not. Strafing and walking over
+# a lake, then over a transparent floor that slides, and turning fast enough to uncover floor behind the pyramid: no magenta pixel in any frame, and the short
+# forms have at least a quarter of the picture
+# check: python3 -I {dir}/checks/taa_check_picture.py {work} rect=432,188,1526,776 least=0.25 check_lake check_lakewalk check_glass check_glassturn
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAAMoveRegions 2
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity create Lake 0 0.15 -14
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 14 12
+entity move Player 0 0.9 -6
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -22
+wait 40
+key_down D
+wait 6
+screenshot_frames {work}/check_lake 24
+wait 28
+key_up D
+key_down W
+wait 4
+screenshot_frames {work}/check_lakewalk 24
+wait 28
+key_up W
+entity delete Lake
+create_primitive plane Glass 0 0.2 -14
+entity scale Glass 8 1 8
+comp set Glass MeshRenderer Color 0.4 0.7 1 0.4
+entity move Player 0 0.9 -6
+wait 20
+key_down A
+screenshot_frames {work}/check_glass 24
+entity move Glass 0.00 0.2 -14
+wait 1
+entity move Glass 0.02 0.2 -14
+wait 1
+entity move Glass 0.04 0.2 -14
+wait 1
+entity move Glass 0.06 0.2 -14
+wait 1
+entity move Glass 0.08 0.2 -14
+wait 1
+entity move Glass 0.10 0.2 -14
+wait 1
+entity move Glass 0.12 0.2 -14
+wait 1
+entity move Glass 0.14 0.2 -14
+wait 1
+entity move Glass 0.16 0.2 -14
+wait 1
+entity move Glass 0.18 0.2 -14
+wait 1
+entity move Glass 0.20 0.2 -14
+wait 1
+entity move Glass 0.22 0.2 -14
+wait 1
+entity move Glass 0.24 0.2 -14
+wait 1
+entity move Glass 0.26 0.2 -14
+wait 1
+entity move Glass 0.28 0.2 -14
+wait 1
+entity move Glass 0.30 0.2 -14
+wait 1
+entity move Glass 0.32 0.2 -14
+wait 1
+entity move Glass 0.34 0.2 -14
+wait 1
+entity move Glass 0.36 0.2 -14
+wait 1
+entity move Glass 0.38 0.2 -14
+wait 1
+entity move Glass 0.40 0.2 -14
+wait 1
+entity move Glass 0.42 0.2 -14
+wait 1
+entity move Glass 0.44 0.2 -14
+wait 1
+entity move Glass 0.46 0.2 -14
+wait 1
+entity move Glass 0.48 0.2 -14
+wait 1
+entity move Glass 0.50 0.2 -14
+wait 1
+key_up A
+screenshot_frames {work}/check_glassturn 24
+entity move Glass 0.52 0.2 -14
+script set Player@FirstPersonShooter yaw float 0
+wait 1
+entity move Glass 0.54 0.2 -14
+script set Player@FirstPersonShooter yaw float 4
+wait 1
+entity move Glass 0.56 0.2 -14
+script set Player@FirstPersonShooter yaw float 8
+wait 1
+entity move Glass 0.58 0.2 -14
+script set Player@FirstPersonShooter yaw float 12
+wait 1
+entity move Glass 0.60 0.2 -14
+script set Player@FirstPersonShooter yaw float 16
+wait 1
+entity move Glass 0.62 0.2 -14
+script set Player@FirstPersonShooter yaw float 20
+wait 1
+entity move Glass 0.64 0.2 -14
+script set Player@FirstPersonShooter yaw float 24
+wait 1
+entity move Glass 0.66 0.2 -14
+script set Player@FirstPersonShooter yaw float 28
+wait 1
+entity move Glass 0.68 0.2 -14
+script set Player@FirstPersonShooter yaw float 32
+wait 1
+entity move Glass 0.70 0.2 -14
+script set Player@FirstPersonShooter yaw float 36
+wait 1
+entity move Glass 0.72 0.2 -14
+script set Player@FirstPersonShooter yaw float 40
+wait 1
+entity move Glass 0.74 0.2 -14
+script set Player@FirstPersonShooter yaw float 44
+wait 1
+entity move Glass 0.76 0.2 -14
+script set Player@FirstPersonShooter yaw float 48
+wait 1
+entity move Glass 0.78 0.2 -14
+script set Player@FirstPersonShooter yaw float 52
+wait 1
+entity move Glass 0.80 0.2 -14
+script set Player@FirstPersonShooter yaw float 56
+wait 1
+entity move Glass 0.82 0.2 -14
+script set Player@FirstPersonShooter yaw float 52
+wait 1
+entity move Glass 0.84 0.2 -14
+script set Player@FirstPersonShooter yaw float 48
+wait 1
+entity move Glass 0.86 0.2 -14
+script set Player@FirstPersonShooter yaw float 44
+wait 1
+entity move Glass 0.88 0.2 -14
+script set Player@FirstPersonShooter yaw float 40
+wait 1
+entity move Glass 0.90 0.2 -14
+script set Player@FirstPersonShooter yaw float 36
+wait 1
+entity move Glass 0.92 0.2 -14
+script set Player@FirstPersonShooter yaw float 32
+wait 1
+entity move Glass 0.94 0.2 -14
+script set Player@FirstPersonShooter yaw float 28
+wait 1
+entity move Glass 0.96 0.2 -14
+script set Player@FirstPersonShooter yaw float 24
+wait 1
+entity move Glass 0.98 0.2 -14
+script set Player@FirstPersonShooter yaw float 20
+wait 1
+entity move Glass 1.00 0.2 -14
+script set Player@FirstPersonShooter yaw float 16
+wait 1
+entity move Glass 1.02 0.2 -14
+script set Player@FirstPersonShooter yaw float 12
+wait 1
+wait 6
+stop
+quit

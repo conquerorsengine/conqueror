@@ -100,6 +100,7 @@ namespace Conqueror
         static uint32_t GetBackgroundImage();
         // The blending of a transparent surface / line in the scene. Over the AR camera picture the scene's alpha keeps the part of the
         // picture that is still seen (1: nothing in front of it), for PostProcessStack::KeepBackgroundImage
+        // and TAAPicture.cqsh. Something additive leaves all of it: its shader writes an alpha of 0.01, enough to tell that it is there
         static void SetSceneBlend(bool additive = false);
         static void DrawEnvironment();          // skybox / procedural sky
         static void EndScene();                 // draws the transparent queue, closes the frame

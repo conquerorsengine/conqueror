@@ -1,0 +1,14 @@
+#language GLSL
+// TAAStill.cqsh for the regions with water or a moving transparent object in reach (the reactive mask is read)
+// The full program drew them: 7.0 ms where a plane an augmented reality app shows on the floor grew over a 1280 x 720 picture (RX 580)
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_TAA_QUIET 1
+#define CQ_TAA_REACTIVE 1
+#define CQ_TAA_CAMERA_STILL 1
+#define CQ_TAA_REGION 1
+#include "Include/TAAFragment.glsl"
