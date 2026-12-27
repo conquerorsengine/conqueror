@@ -9,7 +9,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "PostProcess.h"
 #include "ExactDepth.h"
-#include "BoxMerge.h"
+#include "ShadowBoxes.h"
 #include "Core/Profiling/FrameProfiler.h"
 #include "Core/Tiering/QualitySettings.h"
 #include "Core/Logging/Log.h"
@@ -78,8 +78,6 @@ namespace Conqueror
 
         // The stack whose scene is being drawn right now (for the Temporal AA jitter)
         PostProcessStack* s_Current = nullptr;
-
-        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes);   // below (merges the shadow boxes)
 
         // The SMAA T2x jitter and the SMAA subsample indices. SMAA.hlsl: jitters { (0.25, -0.25), (-0.25, 0.25) } with
         // subsampleIndices { (1, 1, 1, 0), (2, 2, 2, 0) } in D3D texture space (y down); since y is up in OpenGL texture space
@@ -2117,31 +2115,6 @@ namespace Conqueror
 
     namespace
     {
-        // Reduces the world boxes of moving shadow casters (min, max pairs) to at most maxBoxes boxes: at every step the pair whose
-        // union adds the least volume merges (parts of the same object, its place in this and the previous frame). Merging all of
-        // them into a single box would make the whole arena between distant targets and the weapon a "shadow volume" (the same as the
-        // merging in TAA)
-        void MergeShadowBoxes(std::vector<glm::vec4>& minMax, size_t maxBoxes)
-        {
-            if (minMax.size() <= maxBoxes * 2)
-                return;
-            static BoxMerge s_Boxes;
-            s_Boxes.Clear();
-            for (size_t i = 0; i + 1 < minMax.size(); i += 2)
-                s_Boxes.Add(glm::vec3(minMax[i]), glm::vec3(minMax[i + 1]));
-            while (s_Boxes.Count() > maxBoxes)
-            {
-                const auto [a, b] = s_Boxes.Cheapest();
-                s_Boxes.Join(a, b, false);
-            }
-            minMax.clear();
-            for (size_t i = 0; i < s_Boxes.Count(); ++i)
-            {
-                minMax.push_back(glm::vec4(s_Boxes.Lo(i), 0.0f));
-                minMax.push_back(glm::vec4(s_Boxes.Hi(i), 0.0f));
-            }
-        }
-
         // The methods using temporal accumulation (the TAA pass)
         bool UsesTemporalAA(AntiAliasingMode aa)
         {
@@ -4363,6 +4336,8 @@ namespace Conqueror
                     maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
                     maskShader->SetFloat3("u_TowardSun", towardSun);
                     maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
+                    // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
+                    maskShader->SetFloat("u_ShadowPixels", 0.5f * (float)outH * std::abs(m_FinalProjection[1][1]));
                     BindTexture(0, GetSceneDepthTexture());
                     BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
                     BindTexture(2, normals);
@@ -4466,7 +4441,7 @@ namespace Conqueror
                     const auto placeOf = [&](int i) { return glm::vec2((float)((i & 1) * m_Width), (float)((i >> 1) * m_Height)); };
                     CQ_PROFILE_GPU("Raw Frame");
                     const glm::vec2 first = placeOf(m_RawNext);
-                    const bool objects = m_FinalHasVelocity && motionTiles;
+                    const bool objects = (m_FinalHasVelocity || shadowMask) && motionTiles;   // (m_RawVelocity also says how long a moving shadow's samples hold)
                     const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
                     if (objects)
                     {
@@ -4491,14 +4466,14 @@ namespace Conqueror
                     rawShader->SetInt("u_MotionTiles", 2);
                     rawShader->SetInt("u_HasMotionTiles", motionTiles ? 1 : 0);
                     rawShader->SetInt("u_Velocity", 3);
-                    rawShader->SetInt("u_HasVelocity", objects ? 1 : 0);
+                    rawShader->SetInt("u_HasVelocity", m_FinalHasVelocity ? 1 : 0);
                     rawShader->SetInt("u_Mask", 4);
                     rawShader->SetInt("u_HasMask", internalMask ? 1 : 0);
                     rawShader->SetInt("u_HasReactive", taauReactive ? 1 : 0);
                     BindTexture(0, taauInput);
                     BindTexture(1, GetSceneDepthTexture());
                     BindTexture(2, motionTiles);
-                    BindTexture(3, objects ? m_Velocity.Texture : 0);
+                    BindTexture(3, m_FinalHasVelocity ? m_Velocity.Texture : 0);
                     BindTexture(4, internalMask ? m_TAAUMask.Texture : 0);
                     PostProcess::DrawFullscreenQuad();
                     Renderer::GetStats().PostProcessPasses++;
@@ -4586,7 +4561,7 @@ namespace Conqueror
                 exactHist = true;
                 // The pixels near an object that moves by itself, over the ones above
                 auto movesShader = PostProcess::GetShader("ExactHistMoves");
-                if (rawReady(rawCount) && (m_FinalHasVelocity || taauReactive) && motionTiles && Valid(movesShader))
+                if (rawReady(rawCount) && (m_FinalHasVelocity || shadowMask || taauReactive) && motionTiles && Valid(movesShader))
                 {
                     CQ_PROFILE_GPU("Exact History Objects");
                     movesShader->Bind();

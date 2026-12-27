@@ -37,15 +37,18 @@ const float kRawThere = 0.75;     // output pixels: samples this near to each ot
 const float kRawLeast = 0.005;    // a surface that covers a small part of the pixel has few samples near the pixel's middle, but they are nearer to its colour than the history
 #ifdef CQ_RAW_MOVES
 bool g_Moves = false;             // a surface of the pixel moves by itself
+const float kRawShadow = 16000.0; // u_RawVelocity.x from here on: ground a moving shadow reaches (16384 + 1024 times the frames its sample holds), y is its distance (its a is 0)
 const float kRawMoves = 0.05;     // output pixels a frame: an object that keeps its place on the screen (the weapon while the player stands) has a history nobody resamples
 
 // Whose are the samples of the surface at this distance in this frame: 1 of something that stands still, -1 of an object that moves by itself, 0 of neither (in reach of a moving shadow, just
 // uncovered). The one of the 3x3 nearest to the pixel counts. 0 too where two of them meet at this distance: at the edge of a moving
 // shadow (it reaches a little further than its volume), and where an object touches the ground, the depth cannot tell whose part of the pixel is whose (the flat foot of a moving target had
 // gaps, made of the ground's samples)
+// 2: still ground in reach of a moving shadow that slides slowly on the screen (RawFrame.cqsh); moved.x is then for how many frames its samples hold
 float RawOwner(float own, float slack, vec2 at, ivec2 last, out vec2 moved)
 {
-    float least = 1e9, owner = 0.0;
+    float least = 1e9, leastShadow = 1e9, owner = 0.0;
+    ivec2 shadow = ivec2(-1);
     float lowest = 2.0, highest = -2.0;
     ivec2 c = ivec2(floor(at)), t = c;
     for (int k = 0; k < 9; ++k)
@@ -73,11 +76,34 @@ float RawOwner(float own, float slack, vec2 at, ivec2 last, out vec2 moved)
             owner = sign(a);
             t = n;
         }
+        if (a == 0.0 && dot(d, d) < leastShadow)
+        {
+            leastShadow = dot(d, d);
+            shadow = n;
+        }
+    }
+    if (lowest == 0.0 && shadow.x >= 0 && u_RawZoom[0].z > 0.0)   // (the edge of the reach: ground on both sides)
+    {
+        float frames = texelFetch(u_RawVelocity, shadow + ivec2(u_RawPlace[0].zw), 0).x;
+        if (frames > kRawShadow)
+        {
+            moved = vec2((frames - 16384.0) / 1024.0, 0.0);
+            return 2.0;
+        }
     }
     if (lowest != highest)
         owner = 0.0;
     moved = owner < 0.0 ? texelFetch(u_RawVelocity, t + ivec2(u_RawPlace[0].zw), 0).xy : vec2(0.0);
     return owner;
+}
+#endif
+
+#ifdef CQ_RAW_MOVES
+// The distance of a sample in reach of a moving shadow (0: none, or the shadow moves too fast)
+float RawShadowFar(ivec2 t)
+{
+    vec2 v = texelFetch(u_RawVelocity, t, 0).xy;
+    return v.x > kRawShadow ? v.y : 0.0;
 }
 #endif
 
@@ -157,11 +183,14 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         float slack = 0.03 * own + 0.02 + (mixed ? 0.0 : 2.5 * (r.y - r.x));
         bool moves = false;
         vec2 moved = vec2(0.0);
+        float holds = 0.0;   // in reach of a moving shadow: the number of frames that show it at its place
         if (!sky)
         {
             float owner = RawOwner(own, slack, (v_UV + u_JitterUV) * inSize, ivec2(inSize) - 1, moved);
             if (owner == 0.0)
                 return false;
+            if (owner > 1.5)
+                holds = moved.x;
             moves = owner < 0.0;
             if (moves && length(moved / u_OutTexel) < kRawMoves)
                 return false;
@@ -199,6 +228,10 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         {
             if (moves && (u_RawZoom[k].z == 0.0 || u_RawZoom[k].y != float(k)))
                 break;
+#ifdef CQ_RAW_MOVES
+            if (holds > 0.0 && u_RawZoom[k].y >= holds)
+                break;
+#endif
             float w = moves ? p.z : dot(u_RawRows[k * 3 + 2], p);
             if (w <= 0.0)
                 continue;
@@ -219,6 +252,15 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             vec4 c0 = texelFetch(u_RawFrames, t, 0), c1 = texelFetch(u_RawFrames, t + ivec2(1, 0), 0);
             vec4 c2 = texelFetch(u_RawFrames, t + ivec2(0, 1), 0), c3 = texelFetch(u_RawFrames, t + ivec2(1, 1), 0);
             vec4 far4 = vec4(c0.a, c1.a, c2.a, c3.a) * (moves ? -1.0 : 1.0);
+#ifdef CQ_RAW_MOVES
+            if (holds > 0.0 && u_RawZoom[k].z > 0.0)
+            {
+                if (far4.x == 0.0) far4.x = RawShadowFar(t);
+                if (far4.y == 0.0) far4.y = RawShadowFar(t + ivec2(1, 0));
+                if (far4.z == 0.0) far4.z = RawShadowFar(t + ivec2(0, 1));
+                if (far4.w == 0.0) far4.w = RawShadowFar(t + ivec2(1, 1));
+            }
+#endif
             vec4 off = abs(far4 - w);
 #ifdef CQ_RAW_MOVES
             // An object at this distance was seen here: thinner than a sample (that foot) this frame may have missed it

@@ -22,7 +22,7 @@ uniform sampler2D u_MotionTiles;   // MotionTiles.cqsh
 uniform int u_HasMotionTiles = 0;
 uniform sampler2D u_Velocity;      // Velocity.cqsh: xy this frame's place - the last one's (uv, x > 5000 none), z 1 exact, w 2 / 3 an uncovered / a new area
 uniform int u_HasVelocity = 0;
-uniform sampler2D u_Mask;          // MovingShadowMask.cqsh: r in reach of a moving object's shadow, g what particles, water and moving transparent objects cover
+uniform sampler2D u_Mask;          // MovingShadowMask.cqsh: r in reach of a moving object's shadow (1 - the frames its samples hold / 20), g what particles, water and moving transparent objects cover
 uniform int u_HasMask = 0;
 uniform int u_HasReactive = 0;     // its g: covered by something transparent
 uniform vec2 u_First;     // the first pixel of its place
@@ -43,7 +43,14 @@ void main()
         bool object = v.x < 5000.0 && v.z > 0.9 && v.w < 2.5;
         if (object)
             RawVelocity = v.xy;
-        w = object ? -w : v.x < 5000.0 || v.w > 1.5 || u_HasMask == 0 || texelFetch(u_Mask, t, 0).r > 0.5 ? 0.0 : w;
+        bool none = v.x < 5000.0 || v.w > 1.5 || u_HasMask == 0;
+        float shadow = none ? 0.0 : texelFetch(u_Mask, t, 0).r;
+        // In reach of a moving shadow: no sample of still ground, but the shadow slides so slowly on the screen that the last frames show it in its place, as many as the mask says. The
+        // distance goes where an object has its motion (Include/RawFrames.glsl, RawOwner)
+        float frames = floor((1.0 - shadow) * 20.0 + 0.5);
+        if (!object && shadow > 0.5 && frames >= 4.0)
+            RawVelocity = vec2(16384.0 + 1024.0 * frames, w);
+        w = object ? -w : none || shadow > 0.5 ? 0.0 : w;
         if (u_HasReactive == 1 && texelFetch(u_Mask, t, 0).g > 0.003)
             w = kRawCovered;   // its colour is not the surface's
     }
