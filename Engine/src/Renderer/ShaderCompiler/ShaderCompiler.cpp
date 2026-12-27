@@ -311,7 +311,9 @@ namespace Conqueror
 
         std::vector<std::unique_ptr<glslang::TShader>> shaders;
         glslang::TProgram program;
-        const EShMessages messages = (EShMessages)(EShMsgSpvRules | EShMsgDefault);
+        // Without EShMsgVulkanRules glslang keeps "OpenGL" next to the Vulkan client and takes OpenGL's table of built-in names for both: when a program had been
+        // compiled with OpenGL's rules first, gl_VertexIndex was unknown afterwards
+        const EShMessages messages = (EShMessages)(EShMsgSpvRules | (vulkanRelaxed ? EShMsgVulkanRules : EShMsgDefault));
         std::vector<std::string> names;
         names.reserve(sources.size());
 

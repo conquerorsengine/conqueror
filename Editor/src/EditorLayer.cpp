@@ -9708,6 +9708,14 @@ namespace Conqueror::Editor
                         files.push_back(entry.path().generic_string());
                 std::sort(files.begin(), files.end());
                 if (files.empty()) { err = "no shaders found under Engine/src/Shaders"; return false; }
+                if (direct3D11)
+                {
+                    // A program compiled with OpenGL's rules first, as after a start with an empty shader cache: the translation for Direct3D must not depend on the order
+                    std::map<ShaderStage, std::vector<uint32_t>> spirv;
+                    std::string log;
+                    if (!ShaderCompiler::CompileToSPIRV({ { ShaderStage::Vertex, "#version 450 core\nvoid main() { gl_Position = vec4(float(gl_VertexID)); }\n" } }, "order", spirv, log))
+                    { err = "the first program could not be compiled: " + log; return false; }
+                }
                 for (const auto& f : files)
                 {
                     auto shader = Shader::Create(f);

@@ -4,6 +4,8 @@
 # on the Windows runner (Direct3D 11 + FXC) and on macOS (Metal) the same command runs in the CI smoke tests
 # direct3d11: and stays within Direct3D 11's registers (GLEmu::FitsDirect3D11), asked on every back end: the resolve program of TAA with an upscaler had 17 samplers for a
 # while (Liste 1 item 14, the map of the regions in its vertex stage), which only the Windows runner would have seen
+# A program is compiled with OpenGL's rules first there: with a filled shader cache nothing else was, and the test passed although gl_VertexIndex was unknown on
+# every machine that started with an empty cache
 wait 60
 gpu compile_all_shaders direct3d11
 gpu expect_shaders_ok
