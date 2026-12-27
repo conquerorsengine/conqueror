@@ -7,8 +7,7 @@
   </picture>
 </p>
 
-A 2D/3D game engine and editor written in C++23, with OpenGL, Vulkan, Direct3D 11, Direct3D 12 and Metal backends,
-nine scripting languages plus visual scripting, and a built-in editor.
+A 2D/3D game engine and editor written in C++23. You can make games with the scripting language of your choice.
 
 <p align="center">
   <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror"></a>
