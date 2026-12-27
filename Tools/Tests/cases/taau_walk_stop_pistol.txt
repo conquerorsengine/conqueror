@@ -5,6 +5,7 @@
 # a still surface, and its history came from the ground behind it. The rule now holds only while the camera is still. Check: the share of
 # pixels in the pistol and arms' region more than 24 levels off a 2x2 SSAA recording of the same walk (fixed step, seeded): up to 4.3 %
 # before at frames 56-64 after the stop, 1.1 % now (native TAA 0.7 %)
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 timeout 900
 fixed_step 60
 random_seed 7
@@ -56,7 +57,7 @@ key_up S
 wait 70
 stop
 wait 10
-image_diff {work}/walkstop_ssaa_60.png {work}/walkstop_tnis_60.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
-image_diff {work}/walkstop_ssaa_64.png {work}/walkstop_tnis_64.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
-image_diff {work}/walkstop_ssaa_164.png {work}/walkstop_tnis_164.png 0.4375 0.435 0.573 0.694 max% 2.0 diff 24
+image_diff {work}/walkstop_ssaa_60.png {work}/walkstop_tnis_60.png 0.4674 0.435 0.6029 0.694 max% 2.0 diff 24
+image_diff {work}/walkstop_ssaa_64.png {work}/walkstop_tnis_64.png 0.4674 0.435 0.6029 0.694 max% 2.0 diff 24
+image_diff {work}/walkstop_ssaa_164.png {work}/walkstop_tnis_164.png 0.4674 0.435 0.6029 0.694 max% 2.0 diff 24
 quit

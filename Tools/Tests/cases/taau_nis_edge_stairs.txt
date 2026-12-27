@@ -14,6 +14,7 @@
 # output pixels in every column, so the leak changed every second pixel along the edge. With the camera still the edge pixel also
 # accumulates from the surface groups with the exact depth's coverage (4x4 unjittered samples per output pixel): wall top 0.123 -> 0.029
 # (SSAA 0.093, native TAA 0.130), ramp 0.117 -> 0.116 (SSAA 0.115), detail the same (1.849)
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 wait_until 3000 layout_settled
 wait 10
 focus Viewport
@@ -28,7 +29,7 @@ cvar r.Upscaler 3
 camera 7 35 -90 30.0 4.0 0
 wait 150
 screenshot {work}/edge_stairs_nis.png
-image_diff {work}/edge_stairs_ssaa.png {work}/edge_stairs_nis.png 0.2625 0.4353 0.6781 0.4832 max% 0.01 diff 16
+image_diff {work}/edge_stairs_ssaa.png {work}/edge_stairs_nis.png 0.2924 0.4353 0.7080 0.4832 max% 0.01 diff 16
 view_option grid off
 wait 150
 viewport_region 0.5513 0.874 0.6286 0.966 lum edgeres <0.13

@@ -7,6 +7,7 @@
 # the caller's GL state (framebuffer, viewport, program, vertex array, textures, tests). (With the Viewport in front, the first frame is drawn behind the tab and redrawn
 # when the tab comes forward; the bug did not show.) Measure: the difference between Play's first frame and three frames / 90 frames later (pixels changing by more than
 # 8 levels): old TAA 85 % / 95 %, SSAA 87 % / 95 %; new 0-0.01 %
+# (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 wait_until 3000 layout_settled
 wait 10
 focus Game
@@ -18,8 +19,8 @@ screenshot_frames {work}/playsky_{matrix}/p 4
 wait 90
 screenshot_frames {work}/playsky_{matrix}/q 1
 wait 5
-image_diff {work}/playsky_{matrix}/p_0.png {work}/playsky_{matrix}/p_3.png 0.211 0.171 0.748 0.72 max% 1.5 diff 8
-image_diff {work}/playsky_{matrix}/p_3.png {work}/playsky_{matrix}/q_0.png 0.211 0.171 0.748 0.72 max% 1.5 diff 8
+image_diff {work}/playsky_{matrix}/p_0.png {work}/playsky_{matrix}/p_3.png 0.226 0.171 0.793 0.72 max% 1.5 diff 8
+image_diff {work}/playsky_{matrix}/p_3.png {work}/playsky_{matrix}/q_0.png 0.226 0.171 0.793 0.72 max% 1.5 diff 8
 stop
 wait 5
 quit
