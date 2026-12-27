@@ -1948,17 +1948,20 @@ void ResolveTAA()
     // first draw of the edit warm-up the changed pixels (3x3 mean off its smoothed value by more than ~4 levels) restart with this
     // sample (still age 0), the following draws average equally (k - 1) / k; the restarted pixels are the ones whose still age is k - 1
     // (the others are at 31). The warm-up draws are not shown: the first shown frame is the mean of the whole jitter cycle
+    // (not in the short programs: u_EditRestart is 0 there, and the compiler made an infinite constant of the division, which WebGPU does not have)
+#ifndef CQ_TAA_QUIET
     CQ_BRANCH if (u_EditRestart > 0 && stillness > 0.99)
     {
         bool editPixel = u_EditRestart == 1 ? abs(meanY - meanBefore) > 0.015 : abs(stillAge - float(u_EditRestart - 1)) < 0.5;
         CQ_BRANCH if (editPixel)
         {
             history = rawHistory;
-            feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(max(u_EditRestart, 1));   // (max: u_EditRestart is the constant 0 in the short programs)
+            feedback = u_EditRestart == 1 ? 0.0 : float(u_EditRestart - 1) / float(u_EditRestart);
             CQ_BRANCH if (u_EditRestart == 1)
                 stillAge = 0.0;
         }
     }
+#endif
     // OWN-3: a pixel with a sample of a moving object whose exact motion is under half a pixel a frame (the arms' and the pistol's idle sway,
     // ~0.3 pixels a frame): its history is reprojected with that exact motion and keeps at least 0.9 of its weight. Next to their outline the
     // object is in the 3x3 in some jitter frames and not in others; on the moving path the low weight showed that frame's jittered sample, and

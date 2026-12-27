@@ -4,7 +4,9 @@
 # transparent object needs the full program only in the 16x16 pixel regions it reaches (the b of the regions map, TAARegionsFragment.glsl). One spark anywhere
 # used to give the whole image to the full program: 1.6 to 2.9 ms at 1080p on an RX 580 in the templates with particles. r.TAAQuiet 0: the full program
 # everywhere. A fire, a smoke column and a shot before the pyramid, then a lake too, in two editors, one per setting. Standing before the
-# fire and the smoke: no pixel different in any frame. With the lake's waves, and strafing: the two programs round the last bit differently and the history
+# fire and the smoke: no pixel different in any frame on OpenGL. On Vulkan it was none by luck: with the clouds of 0.59.17 the red of one sky pixel in one of the
+# 40 frames (25.7 million pixels) lies between 103 and 104 and the two programs round it differently (with the clouds before: 0). At most two such pixels, and
+# none by a whole level of brightness. With the lake's waves, and strafing: the two programs round the last bit differently and the history
 # carries that on, with and without particles or water alike (strafing without them: 0.1 % of the pixels by a level or more, two of 28 million by 5 to 8)
 timeout 900
 fixed_step 60
@@ -51,8 +53,10 @@ wait 44
 key_up A
 stop
 wait 30
-image_seq_brighter {work}/quiet0_still {work}/quiet{matrix}_still 0 39 432 188 1526 776 diff 0.05 max 0
-image_seq_brighter {work}/quiet{matrix}_still {work}/quiet0_still 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/quiet0_still {work}/quiet{matrix}_still 0 39 432 188 1526 776 diff 0.05 max 0.00001
+image_seq_brighter {work}/quiet{matrix}_still {work}/quiet0_still 0 39 432 188 1526 776 diff 0.05 max 0.00001
+image_seq_brighter {work}/quiet0_still {work}/quiet{matrix}_still 0 39 432 188 1526 776 diff 0.9 max 0
+image_seq_brighter {work}/quiet{matrix}_still {work}/quiet0_still 0 39 432 188 1526 776 diff 0.9 max 0
 image_seq_brighter {work}/quiet0_lake {work}/quiet{matrix}_lake 0 39 432 188 1526 776 diff 1 max 0.002
 image_seq_brighter {work}/quiet0_lake {work}/quiet{matrix}_lake 0 39 432 188 1526 776 diff 4 max 0
 image_seq_brighter {work}/quiet{matrix}_lake {work}/quiet0_lake 0 39 432 188 1526 776 diff 1 max 0.002
