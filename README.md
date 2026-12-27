@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/conquerorsengine/conqueror?labelColor=141418&color=2563eb"></a>
-  <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://img.shields.io/github/actions/workflow/status/conquerorsengine/conqueror/ci.yml?branch=main&label=tests&labelColor=141418"></a>
-  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MPL--2.0-2563eb?labelColor=141418"></a>
-  <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://img.shields.io/github/contributors/conquerorsengine/conqueror?labelColor=141418&color=2563eb"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/releases/latest"><img alt="release" src="https://badgen.net/github/tag/conquerorsengine/conqueror?label=release&labelColor=141418&color=2563eb"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/conquerorsengine/conqueror/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="license" src="https://badgen.net/badge/license/MPL-2.0/2563eb?labelColor=141418"></a>
+  <a href="https://github.com/conquerorsengine/conqueror/graphs/contributors"><img alt="contributors" src="https://badgen.net/github/contributors/conquerorsengine/conqueror?labelColor=141418&color=2563eb"></a>
 </p>
 
 <p align="center">
