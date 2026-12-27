@@ -53,14 +53,22 @@ def badge(label, value, color, star=False):
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="20" role="img" aria-label="{lt}: {vt}">
   <title>{lt}: {vt}</title>
   <clipPath id="r"><rect width="{w}" height="20" rx="3" fill="#fff"/></clipPath>
+  <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
   <g clip-path="url(#r)">
     <rect width="{lw}" height="20" fill="{LABEL_BG}"/>
     <rect x="{lw}" width="{vw}" height="20" fill="{color}"/>
+    <rect width="{w}" height="20" fill="url(#s)"/>
   </g>
   {star_svg}
-  <g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
-    <text x="{lx:.1f}" y="14" textLength="{lw - 12 - icon}" lengthAdjust="spacingAndGlyphs">{lt}</text>
-    <text x="{lw + vw / 2:.1f}" y="14" textLength="{vw - 12}" lengthAdjust="spacingAndGlyphs">{vt}</text>
+  <g font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11" text-anchor="middle">
+    <g fill="#010101" fill-opacity=".3">
+      <text x="{lx:.1f}" y="15" textLength="{lw - 12 - icon}" lengthAdjust="spacingAndGlyphs">{lt}</text>
+      <text x="{lw + vw / 2:.1f}" y="15" textLength="{vw - 12}" lengthAdjust="spacingAndGlyphs">{vt}</text>
+    </g>
+    <g fill="#fff">
+      <text x="{lx:.1f}" y="14" textLength="{lw - 12 - icon}" lengthAdjust="spacingAndGlyphs">{lt}</text>
+      <text x="{lw + vw / 2:.1f}" y="14" textLength="{vw - 12}" lengthAdjust="spacingAndGlyphs">{vt}</text>
+    </g>
   </g>
 </svg>
 '''
