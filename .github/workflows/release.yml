@@ -290,7 +290,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 \
             -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON \
             -DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON
-          cmake --build build --target ConquerorRuntime --parallel
+          cmake --build build --target ConquerorsRuntime --parallel
       - name: Package
         run: |
           mkdir -p sharedlib && cp -a build/lib/*.so* sharedlib/ 2>/dev/null || true
@@ -313,7 +313,7 @@ jobs:
           $HOME/emsdk/emsdk install 6.0.13 && $HOME/emsdk/emsdk activate 6.0.13
           source $HOME/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF
-          cmake --build build-web --target ConquerorRuntime --parallel
+          cmake --build build-web --target ConquerorsRuntime --parallel
       - name: Package
         run: python3 Tools/Release/package.py module web --host any --out dist --add build-web/bin=player/web
       - uses: actions/upload-artifact@v4
@@ -382,7 +382,7 @@ jobs:
           Tools/Linux/make-linux-sysroot.sh ${{ matrix.arch }} $HOME/sysroot
           cmake -S . -B build-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake \
             -DCQ_LINUX_ARCH=${{ matrix.arch }} -DCQ_LINUX_SYSROOT=$HOME/sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
-          cmake --build build-cross --target ConquerorRuntime --parallel
+          cmake --build build-cross --target ConquerorsRuntime --parallel
           mkdir -p raw/player/${{ matrix.key }}/bin && cp build-cross/bin/conquerorsruntime raw/player/${{ matrix.key }}/bin/
           mkdir -p raw/player/${{ matrix.key }}/lib && cp -a build-cross/lib/*.so* raw/player/${{ matrix.key }}/lib/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
@@ -410,7 +410,7 @@ jobs:
           CQ_HURD_EDITOR=1 Tools/Hurd/make-sysroot.sh $HOME/hurd-sysroot
           cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake \
             -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
-          cmake --build build-hurd --target ConquerorRuntime --parallel
+          cmake --build build-hurd --target ConquerorsRuntime --parallel
           # The editor (Hub + editor + tools): a failure does not stop the player archives; the log says "EDITOR BUILD FAILED"
           export PKG_CONFIG_SYSROOT_DIR=$HOME/hurd-sysroot
           export PKG_CONFIG_LIBDIR=$HOME/hurd-sysroot/usr/lib/x86_64-gnu/pkgconfig:$HOME/hurd-sysroot/usr/lib/pkgconfig:$HOME/hurd-sysroot/usr/share/pkgconfig
@@ -446,7 +446,7 @@ jobs:
               libxkbcommon wayland wayland-protocols evdev-proto gtk3
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
             # The editor (Hub + editor + tools): a failure here does not stop the player; the result is in the log (EDITOR BUILD FAILED)
             cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
@@ -479,7 +479,7 @@ jobs:
             pkg_add -I gtk+3 || true
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
             cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
         run: |
@@ -515,7 +515,7 @@ jobs:
             pkgin -y install pkgconf gtk3+ || true
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
-            cmake --build build --target ConquerorRuntime
+            cmake --build build --target ConquerorsRuntime
             export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/pkg/share/pkgconfig:/usr/X11R7/lib/pkgconfig
             cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed || echo "EDITOR BUILD FAILED"
       - name: Collect
@@ -558,14 +558,14 @@ jobs:
             cmake -Wno-deprecated -S . -B build-ohos-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_TOOLCHAIN_FILE=$HOME/ohos-sdk/native/build/cmake/ohos.toolchain.cmake \
               -DOHOS_ARCH=$arch -DOHOS_PLATFORM=OHOS -DOHOS_STL=c++_static
-            cmake --build build-ohos-$arch --target ConquerorEngine conqueror --parallel
+            cmake --build build-ohos-$arch --target ConquerorsEngine conqueror --parallel
           done
       - name: Package
         run: |
           mkdir -p ohos/libs
           for arch in arm64-v8a x86_64; do
             mkdir -p ohos/libs/$arch
-            cp build-ohos-$arch/lib/$arch/libConquerorEditor.so build-ohos-$arch/lib/$arch/libconqueror.so ohos/libs/$arch/
+            cp build-ohos-$arch/lib/$arch/libConquerorsEditor.so build-ohos-$arch/lib/$arch/libconqueror.so ohos/libs/$arch/
           done
           python3 Tools/Release/package.py module harmonyos --host any --out dist --add ohos=harmonyos
       - uses: actions/upload-artifact@v4

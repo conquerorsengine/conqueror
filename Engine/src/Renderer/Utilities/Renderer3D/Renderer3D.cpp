@@ -1,4 +1,5 @@
 #include <functional>
+#include "Core/Utils/FrameMap.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
@@ -34,9 +35,6 @@
 #include <unordered_map>
 #include <unordered_set>
 
-// (as in Material.cpp) the name of a shader value as a string made once
-#define CQ_UNIFORM(name) ([]() -> const std::string& { static const std::string s_Name(name); return s_Name; }())
-
 namespace Conqueror
 {
     ShadowPass Renderer3D::s_ShadowPass;
@@ -47,8 +45,10 @@ namespace Conqueror
     std::shared_ptr<Mesh> Renderer3D::s_ConeMesh = nullptr;
     std::shared_ptr<Mesh> Renderer3D::s_ArrowMesh = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBROpaqueShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainMapsShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRPlainLightsShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedPlainShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_UnlitShader = nullptr;
@@ -123,6 +123,7 @@ namespace Conqueror
             float TextureLodBias = 0.0f;   // the material texture mip bias (taken in BeginScene, while the scene target is bound)
             float TextureDetailLodBias = 0.0f;   // 401: our TAAU's extra bias for strongly minified textures seen face-on
             bool TextureNearDetail = false;      // Liste 1 item 7: nearer textures take it too (our TAAU, not SGSR 2)
+            float RawFrames = 0.0f;              // PostProcessStack::GetCurrentRawFrames
             glm::vec4 CameraMotion{ 0.0f };   // the camera's movement since this view's previous frame (GetCurrentCameraMotion)
             // Frustum culling: the camera's frustum planes (re-extracted when the camera changes)
             glm::vec4 Frustum[6]{};
@@ -158,6 +159,10 @@ namespace Conqueror
             bool EnvIsProcedural = false;
             ProceduralSkySettings LastSky;
             std::chrono::steady_clock::time_point LastProceduralUpdate{};
+            // The next procedural sky, made in pieces while the sun moves (UpdateEnvironmentMap)
+            std::shared_ptr<EnvironmentMap> NextEnv;
+            ProceduralSkySettings NextSky;
+            uint64_t NextEnvFrame = 0;
             // 300: generated environment maps per sky (a procedural setting or a skybox texture). With a single slot, scenes asking
             // for different skies (the material preview in the Inspector + the open scene) regenerated the map from scratch 8 times a
             // second and took it from each other; the preview sphere went back and forth between the lighting of the two skies and
@@ -188,7 +193,8 @@ namespace Conqueror
             uint64_t EnvCheckedFrame = 0;
             bool ReceiveShadows = true;
             bool Lightmapped = true;
-            bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw (SurfaceShader)
+            bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw but local lights (SurfaceShader)
+            std::vector<glm::vec4> LightReach;   // the frame's point, spot and area lights: the place and how far they light something
             uint32_t PlanarTexture = 0;
             glm::vec4 PlanarPlane{ 0.0f, 1.0f, 0.0f, 0.0f };
             glm::vec4 PlanarParams{ 0.0f };
@@ -299,8 +305,10 @@ namespace Conqueror
         s_ArrowMesh = Mesh::CreateArrow(0.05f, 0.7f, 0.2f, 0.3f, 32);
 
         s_PBRShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBR.cqsh");
+        s_PBROpaqueShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBROpaque.cqsh");
         s_PBRPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlain.cqsh");
         s_PBRPlainMapsShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlainMaps.cqsh");
+        s_PBRPlainLightsShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRPlainLights.cqsh");
         s_PBRSkinnedPlainShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinnedPlain.cqsh");
         s_PBRSkinnedShader = Shader::Create("Engine/src/Shaders/3D/Forward/PBRSkinned.cqsh");
         s_UnlitShader = Shader::Create("Engine/src/Shaders/3D/Forward/Unlit.cqsh");
@@ -345,13 +353,16 @@ namespace Conqueror
             if (s->DecalDepthFBO) glDeleteFramebuffers(1, &s->DecalDepthFBO);
             s->EnvMap.reset();
             s->EnvCache.clear();
+            s->NextEnv.reset();
             delete s;
             s = nullptr;
         }
         EnvironmentMap::Shutdown();
         s_PBRShader.reset();
+        s_PBROpaqueShader.reset();
         s_PBRPlainShader.reset();
         s_PBRPlainMapsShader.reset();
+        s_PBRPlainLightsShader.reset();
         s_PBRSkinnedPlainShader.reset();
         s_PBRSkinnedShader.reset();
         ReleaseVelocityResources();   // the motion records keep the meshes / models alive: released before the GL context closes
@@ -382,9 +393,8 @@ namespace Conqueror
     {
         struct MotionTrack
         {
-            std::unordered_map<uint64_t, glm::mat4> Prev, Cur;
-            std::unordered_map<const void*, uint32_t> Occurrence;
-            std::unordered_map<uint64_t, uint32_t> IdentityOccurrence;
+            FrameMap<glm::mat4> Prev, Cur;
+            FrameMap<uint32_t> Occurrence, IdentityOccurrence;   // (Occurrence: by the mesh's address)
             std::vector<glm::vec4> LastRects;   // the previous frame's rectangles (where the object left)
             std::vector<glm::vec4> Rects;       // this frame
             // The world boxes of the moving opaque objects (this and the previous frame; min, max pairs): TAA does not trust
@@ -446,8 +456,8 @@ namespace Conqueror
             // An opaque object of this frame has the motion flag in pixels that may be missing in the velocity buffer: it has no previous place
             // yet, a graph material (its own vertex motion) or cut-out holes
             bool FlagWithoutVelocity = false;
-            std::unordered_map<uint64_t, glm::mat4> PrevSkinned, CurSkinned;
-            std::unordered_map<uint64_t, std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
+            FrameMap<glm::mat4> PrevSkinned, CurSkinned;
+            FrameMap<std::vector<glm::mat4>> PrevSkinnedBones, CurSkinnedBones;   // OWN-3: bone palettes by the same key
             // The opaque meshes drawn in this and the previous frame: the old place of an object present in the previous frame
             // and missing in this one (deleted, hidden) is marked as the "previous position" in the motion vector pass; TAA
             // does not trust the history there (when a cube is deleted its old image does not fade like a ghost)
@@ -456,7 +466,7 @@ namespace Conqueror
                 std::shared_ptr<Mesh> MeshRef;
                 glm::mat4 Transform{ 1.0f };
             };
-            std::unordered_map<uint64_t, Footprint> PrevFoot, CurFoot;
+            FrameMap<Footprint> PrevFoot, CurFoot;
             // A transparent mesh that appears / moves writes into the reactive mask in that frame (it does not go into the history: a
             // bullet trail visible for a single frame leaves no trail). If it stays in place in the next frame (a bullet hole, a hole
             // moved from the pool to a new place), its place is marked as an "opened area" in that frame and its history is renewed.
@@ -469,14 +479,13 @@ namespace Conqueror
             // a fixed-step physics body between two steps, one that stopped) from one its samples missed. Without a sample in a frame,
             // native TAA's sub-pixel offset history went on with the stored motion: a target moved every other frame slid twice as far
             // on screen, its board shown 2 pixels ahead of its place with the left edge gone
-            std::unordered_map<uint64_t, int> PrevRecentMove, CurRecentMove;
+            FrameMap<int> PrevRecentMove, CurRecentMove;
             // In a multisampled scene (MSAA / EQAA / CSAA / TXAA) the reactive mask cannot be written while the scene is drawn: the moving
             // transparent meshes are gathered here and drawn into the mask right before TAA against the resolved depth. The screen rectangle
             // used to be marked: the rectangle of a flying bullet trail was a wide area whose history was dropped when firing over a cube,
             // and its edges showed as thin lines
             std::vector<Footprint> LateReactive;
-            std::unordered_map<const void*, uint32_t> SkinnedOccurrence;
-            std::unordered_map<uint64_t, uint32_t> SkinnedIdentityOccurrence;
+            FrameMap<uint32_t> SkinnedOccurrence, SkinnedIdentityOccurrence;
             // The view matrix of this and the previous draw (for the old place of a camera-attached object,
             // CoverageTransform)
             glm::mat4 View{ 1.0f }, LastView{ 1.0f };
@@ -523,8 +532,7 @@ namespace Conqueror
         // cube activated from the pool) the order of all following cubes shifted, all of them counted as "moved" with another
         // cube's previous transform, and the TAA history was dropped on the whole screen (when firing and when the trail
         // faded, the gaps and lines between the cubes blurred and then sharpened)
-        uint64_t MotionKey(std::unordered_map<const void*, uint32_t>& occurrences, std::unordered_map<uint64_t, uint32_t>& identityOccurrences,
-                           const void* mesh)
+        uint64_t MotionKey(FrameMap<uint32_t>& occurrences, FrameMap<uint32_t>& identityOccurrences, const void* mesh)
         {
             const uint64_t m = (uint64_t)(uintptr_t)mesh * 0x9E3779B97F4A7C15ull;
             if (s_DrawIdentity != 0)
@@ -533,7 +541,7 @@ namespace Conqueror
                 const uint32_t occurrence = identityOccurrences[base]++;
                 return base ^ ((uint64_t)occurrence * 0xC2B2AE3D27D4EB4Full);
             }
-            const uint32_t occurrence = occurrences[mesh]++;
+            const uint32_t occurrence = occurrences[(uint64_t)(uintptr_t)mesh]++;
             return m ^ ((uint64_t)occurrence * 0xC2B2AE3D27D4EB4Full);
         }
         bool s_DrawCastsShadows = true;   // does the drawn object cast shadows (a shadow box only for those that do)
@@ -818,8 +826,12 @@ namespace Conqueror
         // jittered single-frame thin texture lines (stairs, a ramp) a mip sharper made the lines flicker when firing (measured: 20
         // % more with a bias of -1). After the flash the bias returns slowly in ~10 frames (so the history does not sharpen all at
         // once); for a change lasting longer than 45 frames (a flickering torch, continuous fire) the sharpness comes back on
+        // Not where the change is taken out of what is accumulated (TAAU): nothing flickers there, and every shot and every brake light made all the textures in view soft for a third of a
+        // second (the grain of the asphalt behind a starting car 0.43 of SSAA's contrast)
         float LightingLodScale(const void* view)
         {
+            if (PostProcessStack::AreLightChangesSplit(view))
+                return 1.0f;
             auto& map = LightEnergies();
             auto it = map.find(view);
             if (it == map.end())
@@ -964,6 +976,37 @@ namespace Conqueror
         last.Sum = sum;
         last.Count = count;
         last.Valid = true;
+        return changed;
+    }
+
+    bool Renderer3D::ConsumeSceneLightChange(const void* view)
+    {
+        if (!s)
+            return false;
+        // Compared with the values of the last yes and not with the previous frame's: a sun that moves slowly answers yes now and then, not in every frame and not never
+        struct SceneLight
+        {
+            glm::vec3 Direction{ 0.0f };
+            std::array<glm::vec4, 6> Values{};   // (w: the sun is on, the ambient light's strength, the fog is on)
+            bool Valid = false;
+        };
+        static std::unordered_map<const void*, SceneLight> s_SceneLights;
+        const FrameUBO& f = s->Frame;
+        SceneLight now;
+        now.Direction = glm::vec3(f.SunDirection);
+        now.Values = { glm::vec4(glm::vec3(f.SunColor), f.SunDirection.w), f.AmbientSkyColor, f.AmbientEquatorColor, f.AmbientGroundColor, f.IrradianceSH[0], f.FogColor };
+        now.Valid = true;
+        SceneLight& last = s_SceneLights[view];
+        bool changed = !last.Valid || glm::length(now.Direction - last.Direction) > 0.01f;   // 0.6 degrees
+        for (size_t i = 0; i < now.Values.size() && !changed; ++i)
+        {
+            const auto differs = [](float a, float b, float scale) { return std::abs(a - b) > 0.03f * scale + 1e-3f; };
+            const glm::vec4 &a = now.Values[i], &b = last.Values[i];
+            const float brightest = std::max({ a.r, a.g, a.b, b.r, b.g, b.b });
+            changed = differs(a.r, b.r, brightest) || differs(a.g, b.g, brightest) || differs(a.b, b.b, brightest) || differs(a.a, b.a, std::max(a.a, b.a));
+        }
+        if (changed)
+            last = now;
         return changed;
     }
 
@@ -1455,6 +1498,15 @@ namespace Conqueror
             sh->SetMat4("u_ViewProjJittered", jitteredViewProj);
             sh->SetMat4("u_ViewProj", viewProj);
             sh->SetMat4("u_PrevViewProj", prevViewProj);
+            // The previous bones of every model in one upload before the draws: an upload between two draws made the driver end the drawing and start it again,
+            // for each of a hundred walking characters
+            static std::vector<glm::mat4> s_PrevBones;
+            s_PrevBones.clear();
+            for (const auto& d : it->second.SkinnedVelocity)
+                if (d.ModelRef && !d.Bones.empty())
+                    s_PrevBones.insert(s_PrevBones.end(), d.PrevBones.begin(), d.PrevBones.end());
+            UploadPrevBones(sh, s_PrevBones);
+            int prevFirst = 0;
             for (const auto& d : it->second.SkinnedVelocity)
             {
                 if (!d.ModelRef || d.Bones.empty())
@@ -1464,7 +1516,11 @@ namespace Conqueror
                 SetBonePalette(sh, d.Bones.data(), (uint32_t)d.Bones.size());
                 // OWN-3: with the previous frame's bones the vector is exact (TAA keeps the history inside the animated surface); without
                 // them the bones' motion is unknown and the vector approximate, as before
-                const bool exact = SetPrevBonePalette(sh, d.PrevBones.empty() ? nullptr : d.PrevBones.data(), (uint32_t)d.PrevBones.size());
+                const bool exact = !d.PrevBones.empty();
+                sh->SetInt("u_HasPrevBones", exact ? 1 : 0);
+                sh->SetInt("u_PrevBoneFirst", prevFirst);
+                sh->SetInt("u_PrevBoneCount", (int)d.PrevBones.size());
+                prevFirst += (int)d.PrevBones.size();
                 sh->SetFloat("u_Exact", exact ? 1.0f : 0.5f);
                 for (size_t i = 0; i < d.ModelRef->SkinnedMeshes.size(); ++i)
                 {
@@ -1552,6 +1608,7 @@ namespace Conqueror
             auto& sh = s_VelocitySkinnedShader;
             sh->Bind();
             sh->SetInt("u_PrevCoverage", 1);
+            sh->SetInt("u_HasPrevBones", 0);   // (only the mark is written)
             for (const auto& d : it->second.SkinnedVelocity)
             {
                 if (!d.ModelRef || d.Bones.empty())
@@ -1711,6 +1768,7 @@ namespace Conqueror
         s->TextureLodBias = PostProcessStack::GetCurrentTextureLodBias();
         s->TextureDetailLodBias = PostProcessStack::GetCurrentTemporalDetailLodBias();
         s->TextureNearDetail = PostProcessStack::GetCurrentNearDetailLod();
+        s->RawFrames = PostProcessStack::GetCurrentRawFrames(s->CameraMotion);
         PostProcessStack::PrepareCurrentScene();
         s->FrameDirty = true;
         if (PostProcessStack::WantsMotionData())
@@ -1906,24 +1964,53 @@ namespace Conqueror
             s->FrameDirty = true;
             return;
         }
+        auto finished = [&](const std::shared_ptr<EnvironmentMap>& map, const ProceduralSkySettings& made) {
+            State::EnvCacheEntry entry;
+            entry.Procedural = true;
+            entry.Sky = made;
+            entry.Map = map;
+            store(std::move(entry));
+            s->EnvMap = map;
+            s->EnvIsProcedural = true;
+            s->LastSky = made;
+            s->LastProceduralUpdate = now;
+            s->CachedSkybox.reset();
+            s->FrameDirty = true;
+        };
+        // A sky that changes little by little (the sun moves, a colour is dragged): the next map is made in pieces over a tenth of a second, the one shown
+        // stays until it is ready. In one go it stops a frame for 10 to 30 ms, eight times a second. A jump (a cut to another scene) is shown at once
+#if !defined(__EMSCRIPTEN__)   // the web reads the ambient light back over several frames of its own (EnvironmentMap::RetrySH)
+        if (s->EnvMap && s->EnvIsProcedural && sky.SmallStep(s->LastSky))
+        {
+            if (s->NextEnv && !sky.SmallStep(s->NextSky))
+                s->NextEnv.reset();
+            if (!s->NextEnv)
+            {
+                s->NextEnv = EnvironmentMap::StartProceduralSky(sky, sky.Physical ? 256u : 128u);
+                s->NextSky = sky;
+            }
+            const uint64_t frame = TimeManager::GetFrameCount();   // several views in a frame: the pieces are for the frame
+            if (s->NextEnv && s->NextEnvFrame != frame)
+            {
+                s->NextEnvFrame = frame;
+                const float pieces = (float)EnvironmentMap::kPieces * std::clamp(TimeManager::GetUnscaledDeltaTime() / 0.1f, 0.01f, 1.0f);
+                if (s->NextEnv->Continue(pieces) <= 0.0f)
+                    finished(std::exchange(s->NextEnv, nullptr), s->NextSky);
+            }
+            if (s->NextEnv)
+                return;
+            // (it could not be started: in one go)
+            if (s->LastSky == s->NextSky)
+                return;
+        }
+#endif
+        s->NextEnv.reset();
         bool throttled = std::chrono::duration<float>(now - s->LastProceduralUpdate).count() < 0.125f;
         if (!throttled || !s->EnvMap || !s->EnvIsProcedural)
         {
             auto map = EnvironmentMap::FromProceduralSky(sky, sky.Physical ? 256u : 128u);
             if (map)
-            {
-                State::EnvCacheEntry entry;
-                entry.Procedural = true;
-                entry.Sky = sky;
-                entry.Map = map;
-                store(std::move(entry));
-                s->EnvMap = map;
-                s->EnvIsProcedural = true;
-                s->LastSky = sky;
-                s->LastProceduralUpdate = now;
-                s->CachedSkybox.reset();
-                s->FrameDirty = true;
-            }
+                finished(map, sky);
         }
     }
 
@@ -2161,7 +2248,8 @@ namespace Conqueror
         // A light without intensity (a muzzle flash between two shots), or whose range ends before anything on screen, adds exactly nothing: it is left out
         // here, so the pixels do not go through it. (It stays in s->Lights: the TAA follows it by its ID)
         static thread_local LightsUBO s_Lit;
-        int litPoints = 0, litSpots = 0;
+        int litPoints = 0, litSpots = 0, litAreas = 0;
+        s->LightReach.clear();
         glm::vec4 view[6];
         ExtractFrustum(f.ViewProjection, view);
         auto adds = [&](const glm::vec4& positionRange, const glm::vec4& color) {
@@ -2170,7 +2258,10 @@ namespace Conqueror
             const glm::vec3 position(positionRange);
             // The margin: a pixel at a triangle's edge can be shaded a little outside it, by a pixel's size at that distance
             const float reach = positionRange.w + 0.1f + 0.01f * (glm::distance(position, cam.Position) + positionRange.w);
-            return !s->FrameActive || BoxInFrustum(view, position, glm::vec3(reach));
+            if (s->FrameActive && !BoxInFrustum(view, position, glm::vec3(reach)))
+                return false;
+            s->LightReach.push_back(glm::vec4(position, reach));
+            return true;
         };
         for (int i = 0; i < s->PointCount; ++i)
             if (adds(s->Lights.PointLights[i].PositionRange, s->Lights.PointLights[i].ColorIntensity))
@@ -2178,6 +2269,9 @@ namespace Conqueror
         for (int i = 0; i < s->SpotCount; ++i)
             if (adds(s->Lights.SpotLights[i].PositionRange, s->Lights.SpotLights[i].ColorIntensity))
                 s_Lit.SpotLights[litSpots++] = s->Lights.SpotLights[i];
+        for (int i = 0; i < s->AreaCount; ++i)
+            if (adds(s->Lights.AreaLights[i].PositionRange, s->Lights.AreaLights[i].ColorIntensity))
+                s_Lit.AreaLights[litAreas++] = s->Lights.AreaLights[i];
         f.AmbientParams = glm::ivec4(env.AmbientSource, hasIBL ? 1 : 0, litPoints, litSpots);
         if (hasIBL)
         {
@@ -2211,7 +2305,7 @@ namespace Conqueror
         int cascades = s_ShadowPass.GetActiveCascadeCount();
         bool shadowsOn = cascades > 0 && rs.Shadows.Enabled && s->Sun.CastShadows;
         f.ShadowParams = glm::vec4(shadowsOn ? 1.0f : 0.0f, rs.Shadows.Strength, (float)rs.Shadows.Quality, rs.Shadows.Softness);
-        float fadeBand = std::max(rs.Shadows.Distance * 0.06f, 0.5f);
+        float fadeBand = ShadowPass::FadeBand(rs.Shadows);
         f.ShadowParams2 = glm::vec4(rs.Shadows.DepthBias, rs.Shadows.NormalBias, (float)cascades, fadeBand);
         f.ShadowColor = glm::vec4(rs.Shadows.Color, 0.0f);
         const auto& lsm = s_ShadowPass.GetLightSpaceMatrices();
@@ -2231,12 +2325,12 @@ namespace Conqueror
 
         bool apvOn = env.APV && env.APV->IsBaked();
         f.FeatureFlags = glm::ivec4(env.HDROutput ? 1 : 0, env.Lightmap ? 1 : 0, apvOn ? 1 : 0, (int)s->Probes.size());
-        f.DebugParams = glm::ivec4(s->DebugView, s->AreaCount, 0, 0);
+        f.DebugParams = glm::ivec4(s->DebugView, litAreas, 0, 0);
         // If the upscaler draws at an internal resolution the textures are sampled from the mip suiting the output resolution (otherwise everything is blurry from the scale too)
         // The sharp mip bias (TAA) turns off during short light changes like a muzzle flash (LightingLodScale)
         const float lodScale = LightingLodScale(PostProcessStack::GetCurrentStack());
         const float lodBias = s->TextureLodBias < 0.0f ? s->TextureLodBias * lodScale : s->TextureLodBias;
-        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, s->TextureNearDetail ? 1.0f : 0.0f, 0.0f);
+        f.RenderParams = glm::vec4(lodBias, s->TextureDetailLodBias * lodScale, s->TextureNearDetail ? 1.0f : 0.0f, s->RawFrames);
         f.CameraMotion = s->CameraMotion;
         const bool giOn = s->GI.Volume0.w > 0.0f && s->GI.Irradiance && s->GI.Distance && s->GI.ProbeData;
         f.GIVolume0 = giOn ? s->GI.Volume0 : glm::vec4(0.0f);
@@ -2252,7 +2346,7 @@ namespace Conqueror
         glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(GPUPointLight) * s->PointCount, s_Lit.PointLights);
         glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, SpotLights), sizeof(GPUSpotLight) * s->SpotCount, s_Lit.SpotLights);
         if (s->AreaCount > 0)
-            glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, AreaLights), sizeof(GPUAreaLight) * s->AreaCount, s->Lights.AreaLights);
+            glBufferSubData(GL_UNIFORM_BUFFER, offsetof(LightsUBO, AreaLights), sizeof(GPUAreaLight) * s->AreaCount, s_Lit.AreaLights);
         glBindBuffer(GL_UNIFORM_BUFFER, 0);
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Frame, s->FrameUBOID);
         glBindBufferBase(GL_UNIFORM_BUFFER, UniformBinding::Lights, s->LightsUBOID);
@@ -2339,36 +2433,51 @@ namespace Conqueror
         glBindTexture(GL_TEXTURE_2D, giOn ? s->GI.ProbeData : s->FallbackBlack2D);
         glActiveTexture(GL_TEXTURE0);
 
-        s->PlainFrame = litPoints == 0 && litSpots == 0 && s->AreaCount == 0 && s->Probes.empty() && s->APVProbeCount == 0 && !giOn && !env.Lightmap
+        s->PlainFrame = s->Probes.empty() && s->APVProbeCount == 0 && !giOn && !env.Lightmap
                         && !s->PlanarTexture && s->DebugView == 0;
 
         // So the per-shader sampler / probe uniforms are sent again
         ++s->FrameIndex;
     }
 
-    // Whether the short surface programs (PBRPlain.cqsh ...) can draw the material in this frame: neither has anything they leave out. The image is the same
+    // Whether a short surface program (PBRPlain.cqsh ...) can draw the material in this frame: neither has anything they leave out. The image is the same
     bool Renderer3D::PlainSurface(const Material& material)
     {
         return s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && material.Rendering == Material::RenderMode::Opaque
                && material.Shading == Material::ShadingModel::DefaultLit;
     }
 
+    bool Renderer3D::LightsReach(const glm::vec3* center, const glm::vec3* extents)
+    {
+        if (!center || !extents)
+            return !s->LightReach.empty();
+        for (const glm::vec4& light : s->LightReach)
+        {
+            const glm::vec3 away = glm::max(glm::abs(glm::vec3(light) - *center) - *extents, glm::vec3(0.0f));
+            if (!(glm::dot(away, away) > light.w * light.w))
+                return true;
+        }
+        return false;
+    }
+
     // The program an object is drawn with: its material's own (Shader Graph / code shader), a short one if that is enough, the whole one otherwise. After
     // UploadFrameData
-    const std::shared_ptr<Shader>& Renderer3D::SurfaceShader(const Material& material)
+    const std::shared_ptr<Shader>& Renderer3D::SurfaceShader(const Material& material, const glm::vec3* center, const glm::vec3* extents)
     {
         if (material.MaterialShader && material.MaterialShader->IsValid())
             return material.MaterialShader;
         if (PlainSurface(material))
         {
             const bool maps = material.NormalMap || material.MetallicMap || material.RoughnessMap || material.AOMap || material.EmissionMap;
-            const std::shared_ptr<Shader>& plain = maps ? s_PBRPlainMapsShader : s_PBRPlainShader;
+            const std::shared_ptr<Shader>& plain = LightsReach(center, extents) ? s_PBRPlainLightsShader : (maps ? s_PBRPlainMapsShader : s_PBRPlainShader);
             if (plain && plain->IsValid())
             {
                 Renderer::GetStats().PlainSurfaceDraws++;
                 return plain;
             }
         }
+        if (material.Rendering == Material::RenderMode::Opaque && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBROpaqueShader && s_PBROpaqueShader->IsValid())
+            return s_PBROpaqueShader;
         return s_PBRShader;
     }
 
@@ -3021,20 +3130,24 @@ namespace Conqueror
 
         UploadFrameData();
 
-        const std::shared_ptr<Shader> shader = SurfaceShader(*material);
+        glm::vec3 worldCenter(0.0f), worldExtents(0.0f);
+        const bool boxKnown = !windy && meshIn->GetBoundsRadius() > 0.0f && !s->LightReach.empty();
+        if (boxKnown)
+            TransformBox(transform, meshIn->GetBoundsCenter(), meshIn->GetBoundsExtents(), worldCenter, worldExtents);
+        const std::shared_ptr<Shader> shader = SurfaceShader(*material, boxKnown ? &worldCenter : nullptr, boxKnown ? &worldExtents : nullptr);
         if (!shader || !shader->IsValid())
             return;
         shader->Bind();
         BindFrameResources(shader);
 
-        shader->SetMat4(CQ_UNIFORM("u_Transform"), transform);
-        shader->SetMat4(CQ_UNIFORM("u_NormalMatrix"), glm::mat4(glm::inverseTranspose(glm::mat3(transform))));
-        shader->SetInt(CQ_UNIFORM("u_ReceiveShadows"), s->ReceiveShadows ? 1 : 0);
-        shader->SetInt(CQ_UNIFORM("u_Lightmapped"), s->Lightmapped ? 1 : 0);
-        shader->SetFloat3(CQ_UNIFORM("u_Tint"), s->Tint);
+        shader->SetMat4("u_Transform", transform);
+        shader->SetMat4("u_NormalMatrix", glm::mat4(glm::inverseTranspose(glm::mat3(transform))));
+        shader->SetInt("u_ReceiveShadows", s->ReceiveShadows ? 1 : 0);
+        shader->SetInt("u_Lightmapped", s->Lightmapped ? 1 : 0);
+        shader->SetFloat3("u_Tint", s->Tint);
         // Tree wind (Include/TreeWind.glsl): y = 0 when off
-        shader->SetFloat4(CQ_UNIFORM("u_TreeWind"), s->Wind);
-        shader->SetFloat4(CQ_UNIFORM("u_TreeWindParams"), glm::vec4(GetWindTime(), s->WindParams.y > 0.0f ? 1.0f : 0.0f, s->WindParams.x, s->WindParams.y));
+        shader->SetFloat4("u_TreeWind", s->Wind);
+        shader->SetFloat4("u_TreeWindParams", glm::vec4(GetWindTime(), s->WindParams.y > 0.0f ? 1.0f : 0.0f, s->WindParams.x, s->WindParams.y));
         // Opaque objects in the queue one after another with the same material: its ~45 values and 6 textures are already in the program and nothing
         // between two draws of the queue changes them. (A graph material has values that change with time: always sent)
         const bool sameMaterial = fromQueue && !material->MaterialShader && s_QueuedMaterial == material.get() && s_QueuedShader == shader.get();
@@ -3063,7 +3176,7 @@ namespace Conqueror
         // A colour stream is bound to the shared VAO for this draw and turned off after the draw (the other
         // instances read white)
         const bool painted = vertexColors && mesh->GetVertexArray();
-        shader->SetInt(CQ_UNIFORM("u_UseVertexColor"), painted ? 1 : 0);
+        shader->SetInt("u_UseVertexColor", painted ? 1 : 0);
         if (painted)
         {
             mesh->GetVertexArray()->Bind();
@@ -3072,10 +3185,10 @@ namespace Conqueror
             glVertexAttribPointer(kVertexColorAttrib, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
         }
         if (moving)
-            shader->SetFloat(CQ_UNIFORM("u_MotionFlag"), 2.0f);
+            shader->SetFloat("u_MotionFlag", 2.0f);
         RenderCommand::DrawIndexed(mesh->GetVertexArray(), mesh->GetIndexCount());
         if (moving)
-            shader->SetFloat(CQ_UNIFORM("u_MotionFlag"), 0.0f);   // later draws using the same program start without motion
+            shader->SetFloat("u_MotionFlag", 0.0f);   // later draws using the same program start without motion
         if (painted)
         {
             mesh->GetVertexArray()->Bind();
@@ -3112,7 +3225,13 @@ namespace Conqueror
 
     void Renderer3D::BindInstanceAttributes(const Mesh& mesh, uint32_t instanceBuffer, uint32_t firstInstance)
     {
-        mesh.GetVertexArray()->Bind();
+        BindInstanceAttributes(*mesh.GetVertexArray(), instanceBuffer, firstInstance);
+    }
+    void Renderer3D::UnbindInstanceAttributes(const Mesh& mesh) { UnbindInstanceAttributes(*mesh.GetVertexArray()); }
+
+    void Renderer3D::BindInstanceAttributes(const VertexArray& geometry, uint32_t instanceBuffer, uint32_t firstInstance)
+    {
+        geometry.Bind();
         glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
         const uintptr_t base = (uintptr_t)firstInstance * (uintptr_t)kInstanceStride;
         for (GLuint i = 0; i < 5; ++i)
@@ -3123,9 +3242,9 @@ namespace Conqueror
         }
     }
 
-    void Renderer3D::UnbindInstanceAttributes(const Mesh& mesh)
+    void Renderer3D::UnbindInstanceAttributes(const VertexArray& geometry)
     {
-        mesh.GetVertexArray()->Bind();
+        geometry.Bind();
         for (GLuint i = 0; i < 5; ++i)
         {
             glVertexAttribDivisor(kInstanceAttrib + i, 0);
@@ -3537,41 +3656,32 @@ namespace Conqueror
 
     namespace
     {
-        // OWN-3: the previous frame's bone palette for the skinned motion vectors, always as an RGBA32F texture (u_PrevBonePalette; a
+        // OWN-3: the previous frame's bones for the skinned motion vectors, always as an RGBA32F texture (u_PrevBonePalette; a
         // second uniform array of 128 matrices would not fit the smaller GL profiles)
-        std::array<BonePaletteTexture, 32> s_PrevBonePalettes;
+        std::array<BonePaletteTexture, 3> s_PrevBonePalettes;
         uint32_t s_PrevBonePaletteNext = 0;
     }
 
-    bool Renderer3D::SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count)
+    void Renderer3D::UploadPrevBones(const std::shared_ptr<Shader>& shader, std::vector<glm::mat4>& bones)
     {
-        if (!shader)
-            return false;
-        if (!bones || count == 0)
-        {
-            shader->SetInt("u_HasPrevBones", 0);
-            return false;
-        }
+        shader->SetInt("u_PrevBonePalette", 25);
+        if (bones.empty())
+            return;
+        constexpr size_t kRow = 256;   // bones in a row of 1024 texels
+        const int rows = (int)((bones.size() + kRow - 1) / kRow);
+        bones.resize((size_t)rows * kRow, glm::mat4(0.0f));
         BonePaletteTexture& t = s_PrevBonePalettes[s_PrevBonePaletteNext++ % s_PrevBonePalettes.size()];
-        const int rows = (int)((count * 4 + 1023) / 1024);
         if (!t.Id || t.Rows < rows)
         {
             if (t.Id) glDeleteTextures(1, &t.Id);
+            t.Rows = (rows + 7) / 8 * 8;
             glCreateTextures(GL_TEXTURE_2D, 1, &t.Id);
-            glTextureStorage2D(t.Id, 1, GL_RGBA32F, 1024, rows);
+            glTextureStorage2D(t.Id, 1, GL_RGBA32F, 1024, t.Rows);
             glTextureParameteri(t.Id, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTextureParameteri(t.Id, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            t.Rows = rows;
         }
-        static std::vector<glm::vec4> s_Staging;
-        s_Staging.assign((size_t)rows * 1024, glm::vec4(0.0f));
-        std::memcpy(s_Staging.data(), bones, sizeof(glm::mat4) * count);
-        glTextureSubImage2D(t.Id, 0, 0, 0, 1024, rows, GL_RGBA, GL_FLOAT, s_Staging.data());
+        glTextureSubImage2D(t.Id, 0, 0, 0, 1024, rows, GL_RGBA, GL_FLOAT, bones.data());
         glBindTextureUnit(25, t.Id);
-        shader->SetInt("u_PrevBonePalette", 25);
-        shader->SetInt("u_PrevBoneCount", (int)count);
-        shader->SetInt("u_HasPrevBones", 1);
-        return true;
     }
 
     void Renderer3D::SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture)
@@ -3605,21 +3715,19 @@ namespace Conqueror
 
         // Frustum culling: if the box enclosing the animated pose is outside the camera, the model
         // is not drawn
-        if (s_FrustumCulling && s->FrameActive)
+        glm::vec3 poseCenter(0.0f), poseExtents(0.0f), worldCenter(0.0f), worldExtents(0.0f);
+        const bool boxKnown = (s->FrameActive || s_MotionCur) && SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, poseCenter, poseExtents);
+        if (boxKnown)
         {
-            glm::vec3 center, extents;
-            if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-            {
-                glm::vec3 worldCenter, worldExtents;
-                TransformBox(transform, center, extents, worldCenter, worldExtents);
-                if (!CameraSees(worldCenter, worldExtents))
-                    return;
-            }
+            TransformBox(transform, poseCenter, poseExtents, worldCenter, worldExtents);
+            if (s->FrameActive && s_FrustumCulling && !CameraSees(worldCenter, worldExtents))
+                return;
         }
 
         UploadFrameData();
         // One program for the whole model: the short one if it can draw every material (a missing one is the default: opaque, no maps)
-        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid();
+        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid()
+                     && !LightsReach(boxKnown ? &worldCenter : nullptr, boxKnown ? &worldExtents : nullptr);
         for (size_t i = 0; i < model->SkinnedMeshes.size() && i < model->Materials.size() && plain; ++i)
             plain = !model->Materials[i] || PlainSurface(*model->Materials[i]);
         const auto& shader = plain ? s_PBRSkinnedPlainShader : s_PBRSkinnedShader;
@@ -3648,22 +3756,19 @@ namespace Conqueror
                 v.Cur = transform;
                 v.Prev = prev->second;
                 v.Cover = v.Prev;
+                if (boxKnown)
                 {
-                    glm::vec3 center, extents;
-                    if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-                    {
-                        v.Cover = CoverageTransform(center, extents, transform, v.Prev);
-                        v.BoundsCenter = center;
-                        v.BoundsExtents = extents;
-                        v.HasBounds = true;
-                    }
+                    v.Cover = CoverageTransform(poseCenter, poseExtents, transform, v.Prev);
+                    v.BoundsCenter = poseCenter;
+                    v.BoundsExtents = poseExtents;
+                    v.HasBounds = true;
                 }
                 v.Bones.assign(s_Scratch.begin(), s_Scratch.begin() + palette);
                 // OWN-3: the bones of the previous frame (same draw key, same palette size): the motion vector follows each vertex's
                 // own motion, as Unreal's and Unity's skinned motion vectors do
                 auto prevBones = s_MotionCur->PrevSkinnedBones.find(key);
                 if (prevBones != s_MotionCur->PrevSkinnedBones.end() && prevBones->second.size() == v.Bones.size())
-                    v.PrevBones = prevBones->second;
+                    v.PrevBones = std::move(prevBones->second);   // (every draw has its own key)
                 if (morphTextures)
                     v.Morph = *morphTextures;
                 s_MotionCur->SkinnedVelocity.push_back(std::move(v));
@@ -3673,16 +3778,10 @@ namespace Conqueror
             s_MotionCur->CurSkinnedBones[key].assign(s_Scratch.begin(), s_Scratch.begin() + palette);
         }
         // Its shadow changes every frame too
-        if (s_MotionCur)
+        if (s_MotionCur && boxKnown)
         {
-            glm::vec3 center, extents;
-            if (SkinnedModelBounds(*model, s_Scratch.data(), palette, palette, center, extents))
-            {
-                glm::vec3 worldCenter, worldExtents;
-                TransformBox(transform, center, extents, worldCenter, worldExtents);
-                AddShadowBox(worldCenter, worldExtents);
-                AddOccluderBox(worldCenter, worldExtents);
-            }
+            AddShadowBox(worldCenter, worldExtents);
+            AddOccluderBox(worldCenter, worldExtents);
         }
 
         std::shared_ptr<std::vector<glm::mat4>> replayBones;
@@ -3915,7 +4014,7 @@ namespace Conqueror
 
     void Renderer3D::ReloadShaders()
     {
-        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
             if (*sh)
                 (*sh)->Reload();
         s->ShaderFrame.clear();
@@ -3929,7 +4028,7 @@ namespace Conqueror
             return;
         s->LastHotReloadCheck = now;
         bool reloaded = false;
-        for (auto* sh : { &s_PBRShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
         {
             if (*sh && (*sh)->IsSourceModified())
             {

@@ -19,6 +19,7 @@
 #include "Panels/MaterialEditorUI.h"
 #include "Panels/ObjectPicker.h"
 #include "Panels/TreeInspector.h"
+#include "Renderer/GraphicsAPIs/GLEmu/GLReflect.h"
 #include "Renderer/Utilities/Renderer3D/Material.h"
 #include "Renderer/EditorGrid.h"
 #include "Renderer/Utilities/Renderer3D/MaterialAsset.h"
@@ -9695,7 +9696,10 @@ namespace Conqueror::Editor
             {
                 // gpu compile_all_shaders: every .cqsh of Engine/src/Shaders is compiled and linked on this back end (not only the ones the editor
                 // loads at start); failures are recorded for "gpu expect_shaders_ok" (a shader that links on one back end and not on another, like the
-                // TAA shaders on Direct3D 11 in 0.58.0, is found before a release)
+                // TAA shaders on Direct3D 11 in 0.58.0, is found before a release). direct3d11: do they also stay within Direct3D 11's registers (on any back end)?
+                const bool direct3D11 = a.size() > 2 && a[2] == "direct3d11";
+                int fit = 0;
+                std::string tooMuch, unknown;
                 std::vector<std::string> files;
                 std::error_code ec;
                 for (const auto& entry : std::filesystem::recursive_directory_iterator("Engine/src/Shaders", ec))
@@ -9709,8 +9713,31 @@ namespace Conqueror::Editor
                     auto shader = Shader::Create(f);
                     if (shader)
                         (void)shader->IsValid();   // shaders compile on first use: this is the use
+                    if (!shader || !direct3D11)
+                        continue;
+                    // The text the graphics API receives: the cross-compiled GLSL (array sizes are plain numbers there, unused textures are gone)
+                    const auto sent = [&](ShaderStage stage)
+                    {
+                        const std::string cross = shader->GetStageCode((int)stage, "glsl");
+                        return cross.find("#version") != std::string::npos ? cross : shader->GetStageCode((int)stage, "source");
+                    };
+                    const std::string vertex = sent(ShaderStage::Vertex), fragment = sent(ShaderStage::Fragment);
+                    std::string log;
+                    if (vertex.empty() || fragment.empty())
+                        continue;
+                    if (GLEmu::FitsDirect3D11(vertex, fragment, log))
+                    {
+                        ++fit;
+                        continue;
+                    }
+                    Automation::Report("DIRECT3D 11: " + f + ": " + log);
+                    std::string& list = log.find(" exceeds ") != std::string::npos ? tooMuch : unknown;
+                    list += (list.empty() ? "" : ", ") + std::filesystem::path(f).stem().string();
                 }
-                Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders");
+                Automation::Report("COMPILED " + std::to_string(files.size()) + " shaders" + (direct3D11 ? ", " + std::to_string(fit) + " fit Direct3D 11" : ""));
+                if (!tooMuch.empty()) { err = "too many registers for Direct3D 11: " + tooMuch; return false; }
+                if (!unknown.empty()) { err = "could not be translated for Direct3D 11: " + unknown; return false; }
+                if (direct3D11 && !fit) { err = "no shader could be checked"; return false; }
                 return true;
             }
             if (sub == "expect_shaders_ok")
@@ -11255,7 +11282,7 @@ namespace Conqueror::Editor
             //   | event <t> <method> [text] | time <t> | preview on|off | record on|off | play on|off | view dopesheet|curves
             //   | expect_curves <n> | expect_keys <curve> <n> | expect_key <curve> <i> <t> [x y z w] | expect_events <n>
             //   | expect_event <i> <t> <method> | expect_clip <name> | expect_length <s> | expect_state preview|record|none
-            //   | expect_value <object> <Component|Transform> <Field> <x> [y z w]
+            //   | expect_value <object> <Component|Transform> <Field> <x> [y z w] | poses <file>
             if (a.size() < 2 || !m_AnimationWindow) { err = "animation <open|create|select_clip|add_property|key|event|time|preview|record|play|view|expect_*>"; return false; }
             auto& w = *m_AnimationWindow;
             const std::string& sub = a[1];
@@ -11275,6 +11302,24 @@ namespace Conqueror::Editor
                 m_ShowAnimation = true;
                 SelectEntityEverywhere(e);
                 return w.CreateClip(e, &err);
+            }
+            // poses <file>: a line for every character with an Animation component: its name, its state and a hash of its bones
+            if (sub == "poses" && a.size() > 2)
+            {
+                std::ofstream out(a[2]);
+                size_t count = 0;
+                for (auto h : m_ActiveScene->m_Registry.view<AnimationComponent>())
+                {
+                    const auto& ac = m_ActiveScene->m_Registry.get<AnimationComponent>(h);
+                    if (ac.BoneMatricesGPU.empty())
+                        continue;
+                    const std::string_view bones((const char*)ac.BoneMatricesGPU.data(), ac.BoneMatricesGPU.size() * sizeof(ac.BoneMatricesGPU[0]));
+                    out << m_ActiveScene->m_Registry.get<TagComponent>(h).Tag << ' ' << ac.CurrentStateName << ' ' << ac.CurrentTime << ' ' << std::hash<std::string_view>()(bones) << '\n';
+                    ++count;
+                }
+                if (!count) { err = "no character has a pose"; return false; }
+                Automation::Report("ANIMATION " + std::to_string(count) + " poses written");
+                return true;
             }
             if (sub == "select_clip" && a.size() > 2) return w.SelectClip(a[2], &err);
             if (sub == "add_property" && a.size() > 4) return w.AddProperty(a[2] == "." ? std::string() : a[2], a[3], a[4], &err);
@@ -11758,18 +11803,42 @@ namespace Conqueror::Editor
             Automation::Report("DOCS dumped to " + dir.string());
             return true;
         });
-        // render_stats [shadow_max <n> | plain <0|1>]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
+        // render_stats [shadow_max <n> | shadow_meshes <0|1> | plain <0|1> | uniforms]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot).
         // shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade). plain: fails unless no object (0) / at least
-        // one object (1) was drawn with a short surface program (PBRPlain.cqsh)
+        // one object (1) was drawn with a short surface program (PBRPlain.cqsh). shadow_meshes: the same for the shadow copies of the meshes (ShadowMesh.h)
         Automation::RegisterCommand("render_stats", [](const Args& a, std::string& err) {
             const RendererStats& rs = Renderer::GetStats();
             char buf[256];
-            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u",
-                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws);
+            std::snprintf(buf, sizeof(buf), "RENDER draws=%u meshes=%u culled=%u shadowDraws=%u tris=%u transparent=%u plain=%u shadowMeshes=%u shadowCascades=%u reused=%u",
+                          rs.DrawCalls, rs.MeshCount, rs.CulledObjects, rs.ShadowDrawCalls, rs.Triangles, rs.TransparentDraws, rs.PlainSurfaceDraws, rs.ShadowMeshDraws, rs.ShadowCascades,
+                          rs.ShadowCascadesKept);
             Automation::Report(buf);
+            // uniforms (with r.UniformCache 2): values were left out, and the driver held each of them
+            if (a.size() > 1 && a[1] == "uniforms")
+            {
+                uint64_t leftOut = 0, wrong = 0;
+                OpenGLShader::GetValueChecks(leftOut, wrong);
+                Automation::Report("UNIFORMS left out " + std::to_string(leftOut) + ", wrong " + std::to_string(wrong));
+                if (!leftOut || wrong)
+                {
+                    err = std::to_string(wrong) + " of " + std::to_string(leftOut) + " values left out were not in the program";
+                    return false;
+                }
+            }
+            if (a.size() > 2 && a[1] == "shadow_meshes" && (rs.ShadowMeshDraws > 0) != (a[2] == "1"))
+            {
+                err = std::to_string(rs.ShadowMeshDraws) + " shadow draws from a shadow copy (" + (a[2] == "1" ? "some" : "none") + " expected)";
+                return false;
+            }
             if (a.size() > 2 && a[1] == "plain" && (rs.PlainSurfaceDraws > 0) != (a[2] == "1"))
             {
                 err = std::to_string(rs.PlainSurfaceDraws) + " objects were drawn with a short surface program (" + (a[2] == "1" ? "some" : "none") + " expected)";
+                return false;
+            }
+            // shadow_reused <least> [<most>]: how many cascades of the sun's shadow map were not drawn again in the last frame
+            if (a.size() > 2 && a[1] == "shadow_reused" && (rs.ShadowCascadesKept < (uint32_t)std::stoul(a[2]) || (a.size() > 3 && rs.ShadowCascadesKept > (uint32_t)std::stoul(a[3]))))
+            {
+                err = std::to_string(rs.ShadowCascadesKept) + " of " + std::to_string(rs.ShadowCascades) + " shadow cascades were reused (" + a[2] + (a.size() > 3 ? " to " + a[3] : " or more") + " expected)";
                 return false;
             }
             if (a.size() > 2 && a[1] == "shadow_max" && (rs.ShadowDrawCalls == 0 || rs.ShadowDrawCalls > (uint32_t)std::stoul(a[2])))

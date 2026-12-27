@@ -42,6 +42,8 @@ namespace Conqueror
         void UpdateVertices(const Vertex* vertices, uint32_t first, uint32_t count);
         // Increments whenever the vertex data changes (the ray tracing BLAS is rebuilt)
         uint32_t GetVersion() const { return m_Version; }
+        // A number no other mesh has and no earlier state of this one had: the same number = the same triangles (an address can come back with another mesh)
+        uint64_t GetContentId() const { return m_ContentId; }
 
         // Automatic LOD (Unreal Static Mesh LODs). Level 0 is the mesh itself; a level is drawn once the
         // screen size (bounding sphere radius * projection / distance) drops below its threshold.
@@ -91,6 +93,8 @@ namespace Conqueror
         std::vector<uint32_t> m_Indices;
         uint32_t m_IndexCount;
         uint32_t m_Version = 0;
+        uint64_t m_ContentId = NextContentId();
+        static uint64_t NextContentId();
         std::vector<LODLevel> m_LODs;
         uint64_t m_LODSignature = 0;
         void ComputeBounds();

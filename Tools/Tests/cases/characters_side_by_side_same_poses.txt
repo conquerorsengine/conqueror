@@ -1,0 +1,23 @@
+# template: crowdsim
+# matrix: SIDE=0 1
+# Liste 1 item 14: the poses of characters that do not depend on each other are worked out on several processor cores (Threads::ParallelFor in
+# Scene::UpdateAnimators). Two editors, one after the other (a.ParallelAnimation 0) and side by side, must give every bone of every character the same bits
+# at the same moments of the game. early / late: the characters really move
+# check: python3 -I {dir}/checks/same_text.py {work} run={matrix} early0=early1 later0=later1 late0=late1 early0!=later0 later0!=late0
+timeout 200
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+random_seed 7
+cvar a.ParallelAnimation {matrix}
+click_item Game
+play
+wait 30
+animation poses {work}/early{matrix}.txt
+wait 100
+animation poses {work}/later{matrix}.txt
+wait 300
+animation poses {work}/late{matrix}.txt
+stop
+wait 5
+quit

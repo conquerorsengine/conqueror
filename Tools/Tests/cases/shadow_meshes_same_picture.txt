@@ -1,0 +1,87 @@
+# template: vehicle
+# Liste 1 item 14: the sun's shadow map draws a mesh from a copy that holds the positions only, its triangles grouped by the direction they face: those turned
+# away from the light are not sent (Renderer/Shadow/ShadowMesh.h). The shadow map, so the picture, must be the same in every pixel as with the meshes
+# themselves (r.ShadowMeshes 0): the car, a mirrored car, a stretched one and a row of copies, under the sun from five directions. The copies are made on
+# another thread while the project runs: render_stats shows that they are really drawn
+# check: python3 -I {dir}/checks/same_picture.py {work} run=1 rect=440,230,1520,770 a0=b0 a1=b1 a2=b2 a3=b3 a4=b4 a5=b5 a0!=a1 a1!=a2 a2!=a3 a3!=a4
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.SSGI 0
+cvar r.Upscaler 0
+cvar r.ShadowReuse 0
+entity duplicate Body "Body Mirrored"
+entity move "Body Mirrored" -2.6 0 0
+entity scale "Body Mirrored" -1 1 1
+entity duplicate Body "Body Stretched"
+entity move "Body Stretched" 2.8 0.2 0
+entity rotate "Body Stretched" 20 30 40
+entity scale "Body Stretched" 0.5 1.4 0.8
+entity duplicate Body "Body Turned"
+entity move "Body Turned" 0 0 5
+entity rotate "Body Turned" 0 140 0
+camera 11 22 35 0.8 0.6 84
+wait 200
+cvar r.ShadowMeshes 0
+wait 5
+entity rotate "Directional Light" -38 -32 0
+wait 30
+screenshot_frames {work}/a0 1
+wait 3
+entity rotate "Directional Light" -20 60 0
+wait 30
+screenshot_frames {work}/a1 1
+wait 3
+entity rotate "Directional Light" -70 150 0
+wait 30
+screenshot_frames {work}/a2 1
+wait 3
+entity rotate "Directional Light" -12 -120 0
+wait 30
+screenshot_frames {work}/a3 1
+wait 3
+entity rotate "Directional Light" -88 0 0
+wait 30
+screenshot_frames {work}/a4 1
+wait 3
+camera 5 10 200 0.8 0.6 84
+wait 30
+screenshot_frames {work}/a5 1
+wait 3
+camera 11 22 35 0.8 0.6 84
+render_stats shadow_meshes 0
+cvar r.ShadowMeshes 1
+wait 180
+render_stats shadow_meshes 1
+entity rotate "Directional Light" -38 -32 0
+wait 30
+screenshot_frames {work}/b0 1
+wait 3
+entity rotate "Directional Light" -20 60 0
+wait 30
+screenshot_frames {work}/b1 1
+wait 3
+entity rotate "Directional Light" -70 150 0
+wait 30
+screenshot_frames {work}/b2 1
+wait 3
+entity rotate "Directional Light" -12 -120 0
+wait 30
+screenshot_frames {work}/b3 1
+wait 3
+entity rotate "Directional Light" -88 0 0
+wait 30
+screenshot_frames {work}/b4 1
+wait 3
+camera 5 10 200 0.8 0.6 84
+wait 30
+screenshot_frames {work}/b5 1
+wait 3
+camera 11 22 35 0.8 0.6 84
+quit

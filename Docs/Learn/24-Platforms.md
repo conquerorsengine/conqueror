@@ -169,7 +169,7 @@ with a release key (empty keystore = the debug key in `~/.android/debug.keystore
 ## HarmonyOS PC and tablet
 
 HarmonyOS 5 and later (HarmonyOS NEXT) run only HAP apps: an ArkTS page plus native libraries. The editor and the player
-are built as native libraries (`libConquerorEditor.so`, `libconqueror.so`) that a small HAP project loads; the page is a
+are built as native libraries (`libConquerorsEditor.so`, `libconqueror.so`) that a small HAP project loads; the page is a
 full-window `XComponent` and the engine draws into it with EGL and OpenGL ES 3.2 (3.1 / 3.0 fallback) on its own thread.
 The device types are `2in1` (HarmonyOS PC) and `tablet`; the minimum is API 12 (HarmonyOS 5.0).
 
@@ -179,7 +179,7 @@ Build the libraries with the OpenHarmony native SDK (the CI job uses the 6.0 Rel
 ```sh
 cmake -S . -B build/ohos-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_TOOLCHAIN_FILE=<sdk>/native/build/cmake/ohos.toolchain.cmake -DOHOS_ARCH=arm64-v8a -DOHOS_STL=c++_static
-cmake --build build/ohos-arm64 --target ConquerorEngine conqueror        # editor + player
+cmake --build build/ohos-arm64 --target ConquerorsEngine conqueror        # editor + player
 python3 Tools/HarmonyOS/package_hap.py --out build/hap-editor --build-dir build/ohos-arm64 [--build-dir build/ohos-x86_64]
 python3 Tools/HarmonyOS/package_hap.py --out build/hap-game --player <built game folder> --build-dir build/ohos-arm64
 ```

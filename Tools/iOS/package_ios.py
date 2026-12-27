@@ -58,7 +58,7 @@ def build_player(build_root: Path, simulator: bool, jobs: int) -> Path:
         run(["cmake", "-S", ENGINE_ROOT, "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_SYSTEM_NAME=iOS",
              f"-DCMAKE_OSX_SYSROOT={sdk}", f"-DCMAKE_OSX_ARCHITECTURES={arch}", f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MIN_IOS}",
              "-DCQ_RUNTIME_ONLY=ON"])
-    run(["cmake", "--build", build, "--target", "ConquerorRuntime", "--parallel", str(jobs)])
+    run(["cmake", "--build", build, "--target", "ConquerorsRuntime", "--parallel", str(jobs)])
     for candidate in (build / "bin" / "conqueror.app", build / "Runtime" / "conqueror.app"):
         if (candidate / "conqueror").exists():
             return candidate

@@ -1,0 +1,543 @@
+# template: fps
+# serial
+# Liste 1 item 4: walking towards something the picture grows (running up the ramp by 5 % a frame) and TAA + NIS drew its history larger and softer with every frame: the thin lines
+# ahead had half of SSAA's depth until the player stopped. The pixels are made of the raw samples of the last eight frames now (r.TAAURawFrames, RawFrame.cqsh, ExactHist.cqsh). The same two paths with SSAA and TAA + NIS,
+# each in its own play session (the moving targets start equal): up the ramp, and diagonally across the yard
+# The lines' depth against SSAA's: ramp 0.55 -> 0.79, yard 0.76 -> 0.93; the mean error 1.29 -> 0.96 and 0.99 -> 0.65 levels (without the raw samples 0.68, 0.93, 1.10, 0.78). With
+# all of NIS's change on the raw samples the yard's lines had 0.96, but the whole picture was sharper than SSAA's and further from it (0.68; taau_sharpener_walk)
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 1.02 0.1 0.76
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} ramp_ssaa ramp_nis 12 52 9.6 0.66
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} yard_ssaa yard_nis 12 52 0.7 0.1 0.915
+# check: python3 -I {dir}/checks/picture_corners.py {work} ramp_ssaa ramp_nis 12 52 1.5
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 10 0.9 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 2
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/ramp_ssaa
+entity move Player 10.0000 0.9500 1.5000
+frame
+entity move Player 10.0000 0.9500 1.3600
+frame
+entity move Player 10.0000 0.9500 1.2200
+frame
+entity move Player 10.0000 0.9500 1.0800
+frame
+entity move Player 10.0000 0.9500 0.9400
+frame
+entity move Player 10.0000 0.9500 0.8000
+frame
+entity move Player 10.0000 0.9500 0.6600
+frame
+entity move Player 10.0000 0.9500 0.5200
+frame
+entity move Player 10.0000 0.9500 0.3800
+frame
+entity move Player 10.0000 0.9500 0.2400
+frame
+entity move Player 10.0000 0.9500 0.1000
+frame
+entity move Player 10.0000 0.9660 -0.0400
+frame
+entity move Player 10.0000 1.0213 -0.1800
+frame
+entity move Player 10.0000 1.0766 -0.3200
+frame
+entity move Player 10.0000 1.1319 -0.4600
+frame
+entity move Player 10.0000 1.1872 -0.6000
+frame
+entity move Player 10.0000 1.2425 -0.7400
+frame
+entity move Player 10.0000 1.2978 -0.8800
+frame
+entity move Player 10.0000 1.3531 -1.0200
+frame
+entity move Player 10.0000 1.4084 -1.1600
+frame
+entity move Player 10.0000 1.4637 -1.3000
+frame
+entity move Player 10.0000 1.5190 -1.4400
+frame
+entity move Player 10.0000 1.5743 -1.5800
+frame
+entity move Player 10.0000 1.6296 -1.7200
+frame
+entity move Player 10.0000 1.6849 -1.8600
+frame
+entity move Player 10.0000 1.7402 -2.0000
+frame
+entity move Player 10.0000 1.7955 -2.1400
+frame
+entity move Player 10.0000 1.8508 -2.2800
+frame
+entity move Player 10.0000 1.9061 -2.4200
+frame
+entity move Player 10.0000 1.9614 -2.5600
+frame
+entity move Player 10.0000 2.0167 -2.7000
+frame
+entity move Player 10.0000 2.0720 -2.8400
+frame
+entity move Player 10.0000 2.1273 -2.9800
+frame
+entity move Player 10.0000 2.1826 -3.1200
+frame
+entity move Player 10.0000 2.2379 -3.2600
+frame
+entity move Player 10.0000 2.2932 -3.4000
+frame
+entity move Player 10.0000 2.3485 -3.5400
+frame
+entity move Player 10.0000 2.4038 -3.6800
+frame
+entity move Player 10.0000 2.4591 -3.8200
+frame
+entity move Player 10.0000 2.5144 -3.9600
+frame
+entity move Player 10.0000 2.5697 -4.1000
+frame
+entity move Player 10.0000 2.6250 -4.2400
+frame
+entity move Player 10.0000 2.6803 -4.3800
+frame
+entity move Player 10.0000 2.7356 -4.5200
+frame
+entity move Player 10.0000 2.7909 -4.6600
+frame
+entity move Player 10.0000 2.8462 -4.8000
+frame
+entity move Player 10.0000 2.9015 -4.9400
+frame
+entity move Player 10.0000 2.9568 -5.0800
+frame
+entity move Player 10.0000 3.0121 -5.2200
+frame
+entity move Player 10.0000 3.0674 -5.3600
+frame
+entity move Player 10.0000 3.1227 -5.5000
+frame
+entity move Player 10.0000 3.1780 -5.6400
+frame
+entity move Player 10.0000 3.2333 -5.7800
+frame
+entity move Player 10.0000 3.2886 -5.9200
+frame
+entity move Player 10.0000 3.3439 -6.0600
+frame
+entity move Player 10.0000 3.3992 -6.2000
+frame
+entity move Player 10.0000 3.4545 -6.3400
+frame
+entity move Player 10.0000 3.5098 -6.4800
+frame
+entity move Player 10.0000 3.5651 -6.6200
+frame
+entity move Player 10.0000 3.6204 -6.7600
+frame
+wait 24
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 10 0.9 1.5
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 2
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/ramp_nis
+entity move Player 10.0000 0.9500 1.5000
+frame
+entity move Player 10.0000 0.9500 1.3600
+frame
+entity move Player 10.0000 0.9500 1.2200
+frame
+entity move Player 10.0000 0.9500 1.0800
+frame
+entity move Player 10.0000 0.9500 0.9400
+frame
+entity move Player 10.0000 0.9500 0.8000
+frame
+entity move Player 10.0000 0.9500 0.6600
+frame
+entity move Player 10.0000 0.9500 0.5200
+frame
+entity move Player 10.0000 0.9500 0.3800
+frame
+entity move Player 10.0000 0.9500 0.2400
+frame
+entity move Player 10.0000 0.9500 0.1000
+frame
+entity move Player 10.0000 0.9660 -0.0400
+frame
+entity move Player 10.0000 1.0213 -0.1800
+frame
+entity move Player 10.0000 1.0766 -0.3200
+frame
+entity move Player 10.0000 1.1319 -0.4600
+frame
+entity move Player 10.0000 1.1872 -0.6000
+frame
+entity move Player 10.0000 1.2425 -0.7400
+frame
+entity move Player 10.0000 1.2978 -0.8800
+frame
+entity move Player 10.0000 1.3531 -1.0200
+frame
+entity move Player 10.0000 1.4084 -1.1600
+frame
+entity move Player 10.0000 1.4637 -1.3000
+frame
+entity move Player 10.0000 1.5190 -1.4400
+frame
+entity move Player 10.0000 1.5743 -1.5800
+frame
+entity move Player 10.0000 1.6296 -1.7200
+frame
+entity move Player 10.0000 1.6849 -1.8600
+frame
+entity move Player 10.0000 1.7402 -2.0000
+frame
+entity move Player 10.0000 1.7955 -2.1400
+frame
+entity move Player 10.0000 1.8508 -2.2800
+frame
+entity move Player 10.0000 1.9061 -2.4200
+frame
+entity move Player 10.0000 1.9614 -2.5600
+frame
+entity move Player 10.0000 2.0167 -2.7000
+frame
+entity move Player 10.0000 2.0720 -2.8400
+frame
+entity move Player 10.0000 2.1273 -2.9800
+frame
+entity move Player 10.0000 2.1826 -3.1200
+frame
+entity move Player 10.0000 2.2379 -3.2600
+frame
+entity move Player 10.0000 2.2932 -3.4000
+frame
+entity move Player 10.0000 2.3485 -3.5400
+frame
+entity move Player 10.0000 2.4038 -3.6800
+frame
+entity move Player 10.0000 2.4591 -3.8200
+frame
+entity move Player 10.0000 2.5144 -3.9600
+frame
+entity move Player 10.0000 2.5697 -4.1000
+frame
+entity move Player 10.0000 2.6250 -4.2400
+frame
+entity move Player 10.0000 2.6803 -4.3800
+frame
+entity move Player 10.0000 2.7356 -4.5200
+frame
+entity move Player 10.0000 2.7909 -4.6600
+frame
+entity move Player 10.0000 2.8462 -4.8000
+frame
+entity move Player 10.0000 2.9015 -4.9400
+frame
+entity move Player 10.0000 2.9568 -5.0800
+frame
+entity move Player 10.0000 3.0121 -5.2200
+frame
+entity move Player 10.0000 3.0674 -5.3600
+frame
+entity move Player 10.0000 3.1227 -5.5000
+frame
+entity move Player 10.0000 3.1780 -5.6400
+frame
+entity move Player 10.0000 3.2333 -5.7800
+frame
+entity move Player 10.0000 3.2886 -5.9200
+frame
+entity move Player 10.0000 3.3439 -6.0600
+frame
+entity move Player 10.0000 3.3992 -6.2000
+frame
+entity move Player 10.0000 3.4545 -6.3400
+frame
+entity move Player 10.0000 3.5098 -6.4800
+frame
+entity move Player 10.0000 3.5651 -6.6200
+frame
+entity move Player 10.0000 3.6204 -6.7600
+frame
+wait 24
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/yard_ssaa
+entity move Player 21.0593 0.9000 -21.0593
+frame
+entity move Player 21.1185 0.9000 -21.1185
+frame
+entity move Player 21.1778 0.9000 -21.1778
+frame
+entity move Player 21.2370 0.9000 -21.2370
+frame
+entity move Player 21.2963 0.9000 -21.2963
+frame
+entity move Player 21.3556 0.9000 -21.3556
+frame
+entity move Player 21.4148 0.9000 -21.4148
+frame
+entity move Player 21.4741 0.9000 -21.4741
+frame
+entity move Player 21.5333 0.9000 -21.5333
+frame
+entity move Player 21.5926 0.9000 -21.5926
+frame
+entity move Player 21.6519 0.9000 -21.6519
+frame
+entity move Player 21.7111 0.9000 -21.7111
+frame
+entity move Player 21.7704 0.9000 -21.7704
+frame
+entity move Player 21.8296 0.9000 -21.8296
+frame
+entity move Player 21.8889 0.9000 -21.8889
+frame
+entity move Player 21.9481 0.9000 -21.9481
+frame
+entity move Player 22.0074 0.9000 -22.0074
+frame
+entity move Player 22.0667 0.9000 -22.0667
+frame
+entity move Player 22.1259 0.9000 -22.1259
+frame
+entity move Player 22.1852 0.9000 -22.1852
+frame
+entity move Player 22.2444 0.9000 -22.2444
+frame
+entity move Player 22.3037 0.9000 -22.3037
+frame
+entity move Player 22.3630 0.9000 -22.3630
+frame
+entity move Player 22.4222 0.9000 -22.4222
+frame
+entity move Player 22.4815 0.9000 -22.4815
+frame
+entity move Player 22.5407 0.9000 -22.5407
+frame
+entity move Player 22.6000 0.9000 -22.6000
+frame
+entity move Player 22.6593 0.9000 -22.6593
+frame
+entity move Player 22.7185 0.9000 -22.7185
+frame
+entity move Player 22.7778 0.9000 -22.7778
+frame
+entity move Player 22.8370 0.9000 -22.8370
+frame
+entity move Player 22.8963 0.9000 -22.8963
+frame
+entity move Player 22.9556 0.9000 -22.9556
+frame
+entity move Player 23.0148 0.9000 -23.0148
+frame
+entity move Player 23.0741 0.9000 -23.0741
+frame
+entity move Player 23.1333 0.9000 -23.1333
+frame
+entity move Player 23.1926 0.9000 -23.1926
+frame
+entity move Player 23.2519 0.9000 -23.2519
+frame
+entity move Player 23.3111 0.9000 -23.3111
+frame
+entity move Player 23.3704 0.9000 -23.3704
+frame
+entity move Player 23.4296 0.9000 -23.4296
+frame
+entity move Player 23.4889 0.9000 -23.4889
+frame
+entity move Player 23.5481 0.9000 -23.5481
+frame
+entity move Player 23.6074 0.9000 -23.6074
+frame
+entity move Player 23.6667 0.9000 -23.6667
+frame
+entity move Player 23.7259 0.9000 -23.7259
+frame
+entity move Player 23.7852 0.9000 -23.7852
+frame
+entity move Player 23.8444 0.9000 -23.8444
+frame
+entity move Player 23.9037 0.9000 -23.9037
+frame
+entity move Player 23.9630 0.9000 -23.9630
+frame
+entity move Player 24.0222 0.9000 -24.0222
+frame
+entity move Player 24.0815 0.9000 -24.0815
+frame
+entity move Player 24.1407 0.9000 -24.1407
+frame
+entity move Player 24.2000 0.9000 -24.2000
+frame
+wait 24
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 21 0.9 -21
+wait 4
+script set Player@FirstPersonShooter yaw float -45
+script set Player@FirstPersonShooter pitch float 14
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/yard_nis
+entity move Player 21.0593 0.9000 -21.0593
+frame
+entity move Player 21.1185 0.9000 -21.1185
+frame
+entity move Player 21.1778 0.9000 -21.1778
+frame
+entity move Player 21.2370 0.9000 -21.2370
+frame
+entity move Player 21.2963 0.9000 -21.2963
+frame
+entity move Player 21.3556 0.9000 -21.3556
+frame
+entity move Player 21.4148 0.9000 -21.4148
+frame
+entity move Player 21.4741 0.9000 -21.4741
+frame
+entity move Player 21.5333 0.9000 -21.5333
+frame
+entity move Player 21.5926 0.9000 -21.5926
+frame
+entity move Player 21.6519 0.9000 -21.6519
+frame
+entity move Player 21.7111 0.9000 -21.7111
+frame
+entity move Player 21.7704 0.9000 -21.7704
+frame
+entity move Player 21.8296 0.9000 -21.8296
+frame
+entity move Player 21.8889 0.9000 -21.8889
+frame
+entity move Player 21.9481 0.9000 -21.9481
+frame
+entity move Player 22.0074 0.9000 -22.0074
+frame
+entity move Player 22.0667 0.9000 -22.0667
+frame
+entity move Player 22.1259 0.9000 -22.1259
+frame
+entity move Player 22.1852 0.9000 -22.1852
+frame
+entity move Player 22.2444 0.9000 -22.2444
+frame
+entity move Player 22.3037 0.9000 -22.3037
+frame
+entity move Player 22.3630 0.9000 -22.3630
+frame
+entity move Player 22.4222 0.9000 -22.4222
+frame
+entity move Player 22.4815 0.9000 -22.4815
+frame
+entity move Player 22.5407 0.9000 -22.5407
+frame
+entity move Player 22.6000 0.9000 -22.6000
+frame
+entity move Player 22.6593 0.9000 -22.6593
+frame
+entity move Player 22.7185 0.9000 -22.7185
+frame
+entity move Player 22.7778 0.9000 -22.7778
+frame
+entity move Player 22.8370 0.9000 -22.8370
+frame
+entity move Player 22.8963 0.9000 -22.8963
+frame
+entity move Player 22.9556 0.9000 -22.9556
+frame
+entity move Player 23.0148 0.9000 -23.0148
+frame
+entity move Player 23.0741 0.9000 -23.0741
+frame
+entity move Player 23.1333 0.9000 -23.1333
+frame
+entity move Player 23.1926 0.9000 -23.1926
+frame
+entity move Player 23.2519 0.9000 -23.2519
+frame
+entity move Player 23.3111 0.9000 -23.3111
+frame
+entity move Player 23.3704 0.9000 -23.3704
+frame
+entity move Player 23.4296 0.9000 -23.4296
+frame
+entity move Player 23.4889 0.9000 -23.4889
+frame
+entity move Player 23.5481 0.9000 -23.5481
+frame
+entity move Player 23.6074 0.9000 -23.6074
+frame
+entity move Player 23.6667 0.9000 -23.6667
+frame
+entity move Player 23.7259 0.9000 -23.7259
+frame
+entity move Player 23.7852 0.9000 -23.7852
+frame
+entity move Player 23.8444 0.9000 -23.8444
+frame
+entity move Player 23.9037 0.9000 -23.9037
+frame
+entity move Player 23.9630 0.9000 -23.9630
+frame
+entity move Player 24.0222 0.9000 -24.0222
+frame
+entity move Player 24.0815 0.9000 -24.0815
+frame
+entity move Player 24.1407 0.9000 -24.1407
+frame
+entity move Player 24.2000 0.9000 -24.2000
+frame
+wait 24
+record_stop
+stop
+wait 20
+quit

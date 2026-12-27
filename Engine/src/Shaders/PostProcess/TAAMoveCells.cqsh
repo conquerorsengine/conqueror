@@ -1,0 +1,54 @@
+#language GLSL
+// Liste 1 item 14: what TAAMoveRegions.cqsh has to know of every 4x4 pixels while the camera moves (one texel each). In one pass over the regions alone every
+// one of its few pixels read hundreds of texels one after the other (0.83 ms on an RX 580)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+// r: the nearest depth of the cell and two pixels around it, g: the farthest that is not the sky's (0 without one), b: 1 at the sky's edge or a deep step in a
+// pixel's 3x3 (BackgroundShift in Include/TAAFragment.glsl), a: the history of the same 4x4 pixels (1 not the clean sky's, 2 a motion flag, 3 a stored offset)
+layout(location = 0) out vec4 Cell;
+uniform sampler2D u_Depth;
+uniform sampler2D u_History;           // a: the nearest view distance around the pixel, negative where a moving object was
+uniform sampler2D u_CoverageHistory;   // r: the share of a surface, g > 0.5: a stored sub-pixel offset
+uniform vec2 u_Texel;                  // 1 / the image's size (every texture here has that size)
+uniform mat4 u_InvViewProj;            // jittered (drawn this frame), as in TAA
+
+float Least(vec4 v) { return min(min(v.x, v.y), min(v.z, v.w)); }
+float Most(vec4 v) { return max(max(v.x, v.y), max(v.z, v.w)); }
+vec3 ViewW3(vec3 depth) { return 1.0 / max(abs(u_InvViewProj[2][3] * (depth * 2.0 - 1.0) + u_InvViewProj[3][3]), vec3(1e-8)); }   // (does not depend on the place)
+
+void main()
+{
+    vec2 low = floor(gl_FragCoord.xy) * 4.0, first = low - 1.0;
+    // The texels -2 .. 5 in both directions: four rows of four gathers
+    vec4 leastRow[4], mostRow[4], solidRow[4];
+#define CQ_DEPTH(i, j) textureGather(u_Depth, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_Texel, 0)
+#define CQ_SOLID(d) mix(d, vec4(0.0), greaterThanEqual(d, vec4(1.0)))
+#define CQ_ROW(j) { vec4 a = CQ_DEPTH(0, j), b = CQ_DEPTH(1, j), c = CQ_DEPTH(2, j), d = CQ_DEPTH(3, j); \
+        leastRow[j] = vec4(Least(a), Least(b), Least(c), Least(d)); mostRow[j] = vec4(Most(a), Most(b), Most(c), Most(d)); \
+        solidRow[j] = max(max(CQ_SOLID(a), CQ_SOLID(b)), max(CQ_SOLID(c), CQ_SOLID(d))); }
+    CQ_ROW(0) CQ_ROW(1) CQ_ROW(2) CQ_ROW(3)
+    float nearest = Least(min(min(leastRow[0], leastRow[1]), min(leastRow[2], leastRow[3])));
+    float farthest = Most(max(max(mostRow[0], mostRow[1]), max(mostRow[2], mostRow[3])));
+    // Every 3x3 around a pixel of the cell lies in one of the nine 4x4 made of four gathers
+    bool edge = nearest < 1.0 && farthest >= 1.0;
+#define CQ_STEP(j) { vec4 l = min(leastRow[j], leastRow[j + 1]), m = max(mostRow[j], mostRow[j + 1]); \
+        edge = edge || any(greaterThan(ViewW3(max(m.xyz, m.yzw)), 1.07 * ViewW3(min(l.xyz, l.yzw)) + 0.09)); }
+    CQ_STEP(0) CQ_STEP(1) CQ_STEP(2)
+    // The history's four gathers
+#define CQ_FOUR(s, comp, f) f(f(textureGather(s, (low + 1.0) * u_Texel, comp), textureGather(s, (low + vec2(3.0, 1.0)) * u_Texel, comp)), \
+                              f(textureGather(s, (low + vec2(1.0, 3.0)) * u_Texel, comp), textureGather(s, (low + 3.0) * u_Texel, comp)))
+    float stored = Least(CQ_FOUR(u_History, 3, min));
+    float offset = Most(CQ_FOUR(u_CoverageHistory, 1, max)), surface = Most(CQ_FOUR(u_CoverageHistory, 0, max));
+    float state = offset > 0.5 ? 3.0 : stored < 0.0 ? 2.0 : (stored < 0.51 * ViewW3(vec3(1.0)).x || surface >= 0.049) ? 1.0 : 0.0;
+    Cell = vec4(nearest, Most(max(max(solidRow[0], solidRow[1]), max(solidRow[2], solidRow[3]))), edge ? 1.0 : 0.0, state);
+}

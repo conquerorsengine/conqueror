@@ -340,7 +340,7 @@ namespace Conqueror
             exactRadius = std::clamp((int)std::ceil(1.5f * (float)width / (float)sceneW), 1, 5);
             // Liste 4 item 2: the range pass (every pixel's 9 samples, then its neighbours') took 4.7 ms on an Intel HD 620. The grid shader finds the
             // range itself now, only where a line is drawn and only as far as the comparison needs it
-            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, 0, false);
+            exact = h.Exact->Render(view, exactViewProj, camera.Projection, width, height, false, false);
         }
         s_LastExact = exact ? h.Exact.get() : nullptr;
         s_LastExactProjection = camera.Projection;

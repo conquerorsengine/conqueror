@@ -1,0 +1,64 @@
+# template: fps
+# matrix: QUIET=0 1
+# Liste 1 item 14: a frame with particles runs TAA's short programs too (their layer is laid over the finished image in each of them), and water or a moving
+# transparent object needs the full program only in the 16x16 pixel regions it reaches (the b of the regions map, TAARegionsFragment.glsl). One spark anywhere
+# used to give the whole image to the full program: 1.6 to 2.9 ms at 1080p on an RX 580 in the templates with particles. r.TAAQuiet 0: the full program
+# everywhere. A fire, a smoke column and a shot before the pyramid, then a lake too, in two editors, one per setting. Standing before the
+# fire and the smoke: no pixel different in any frame. With the lake's waves, and strafing: the two programs round the last bit differently and the history
+# carries that on, with and without particles or water alike (strafing without them: 0.1 % of the pixels by a level or more, two of 28 million by 5 to 8)
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAAQuiet {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+script set Pistol@Weapon recoilPitch float 0
+script set Pistol@Weapon recoilYaw float 0
+script set Pistol@Weapon hipSpread float 0
+script set Pistol@Weapon moveSpread float 0
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+random_seed 7
+particles create Fire "Test Fire" -1.2 0.2 4.5
+particles create Smoke "Test Smoke" 1.3 0.2 4
+wait 120
+script set Player@FirstPersonShooter fireInput bool true
+wait 2
+script set Player@FirstPersonShooter fireInput bool false
+screenshot_frames {work}/quiet{matrix}_still 40
+wait 44
+entity create Lake 1 0.25 4
+comp add Lake WaterBodyComponent
+comp set Lake WaterBodyComponent Type 1
+comp set Lake WaterBodyComponent Size 6 5
+wait 90
+screenshot_frames {work}/quiet{matrix}_lake 40
+wait 44
+key_down A
+screenshot_frames {work}/quiet{matrix}_walk 40
+wait 44
+key_up A
+stop
+wait 30
+image_seq_brighter {work}/quiet0_still {work}/quiet{matrix}_still 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/quiet{matrix}_still {work}/quiet0_still 0 39 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/quiet0_lake {work}/quiet{matrix}_lake 0 39 432 188 1526 776 diff 1 max 0.002
+image_seq_brighter {work}/quiet0_lake {work}/quiet{matrix}_lake 0 39 432 188 1526 776 diff 4 max 0
+image_seq_brighter {work}/quiet{matrix}_lake {work}/quiet0_lake 0 39 432 188 1526 776 diff 1 max 0.002
+image_seq_brighter {work}/quiet{matrix}_lake {work}/quiet0_lake 0 39 432 188 1526 776 diff 4 max 0
+image_seq_brighter {work}/quiet0_walk {work}/quiet{matrix}_walk 0 39 432 188 1526 776 diff 1 max 0.3
+image_seq_brighter {work}/quiet0_walk {work}/quiet{matrix}_walk 0 39 432 188 1526 776 diff 16 max 0
+image_seq_brighter {work}/quiet{matrix}_walk {work}/quiet0_walk 0 39 432 188 1526 776 diff 1 max 0.3
+image_seq_brighter {work}/quiet{matrix}_walk {work}/quiet0_walk 0 39 432 188 1526 776 diff 16 max 0
+quit

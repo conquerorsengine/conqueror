@@ -1,0 +1,47 @@
+#language GLSL
+// Liste 1 item 14: the 16x16 pixel regions of a frame with a moving camera in which not every pixel is a plain one (ExactHist.cqsh, a = 5): one texel per
+// region, 1: TAAUMove.cqsh draws it (the whole resolve), 0: TAAUPlain.cqsh (Include/TAARegionVertex.glsl). Leaving out single pixels in both programs
+// was slower: the whole one still took 1.7 ms for the 5 % of the pixels around the weapon, they kept all its registers (RX 580, looking at the sky);
+// regions of 8x8 pixels need 8 % less of the whole program but four times the triangles (0.08 ms slower)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+layout(location = 0) out vec4 Region;
+uniform sampler2D u_ExactHist;
+uniform vec2 u_OutTexel;
+// 1, set by the C++ side: not known at compile time, so the loop is not unrolled (all 64 reads at once need a register each)
+uniform int u_LoopOne = 1;
+uniform sampler2D u_Mask;        // MovingShadowMask.cqsh: g what water, particles and moving transparent objects cover (the internal resolution)
+uniform int u_HasReactive = 0;   // 0.5: some of it in reach: TAAUReactive.cqsh draws the region
+uniform vec2 u_InSize;
+uniform vec2 u_JitterUV;
+#define CQ_AT(i) textureGather(u_ExactHist, (first + vec2(2.0 * float(i), 2.0 * float(j))) * u_OutTexel, 3)
+void main()
+{
+    vec2 first = floor(gl_FragCoord.xy) * 16.0 + 1.0;
+    vec4 least = vec4(5.0);
+    for (int j = 0; j < 8 * u_LoopOne; ++j)   // a row of eight reads at a time
+        least = min(least, min(min(min(CQ_AT(0), CQ_AT(1)), min(CQ_AT(2), CQ_AT(3))), min(min(CQ_AT(4), CQ_AT(5)), min(CQ_AT(6), CQ_AT(7)))));
+    Region = vec4(min(min(least.x, least.y), min(least.z, least.w)) < 4.5 ? 1.0 : 0.0);
+    if (u_HasReactive == 1)
+    {
+        // The internal pixels of the region's first and last pixel, and two around them (one more than the 3x3 needs: rounding)
+        first -= 1.0;
+        ivec2 a = ivec2(floor(((first + 0.5) * u_OutTexel + u_JitterUV) * u_InSize)) - 2;
+        ivec2 b = ivec2(floor(((first + 15.5) * u_OutTexel + u_JitterUV) * u_InSize)) + 2;
+        vec4 most = vec4(0.0);
+        for (int y = a.y; y <= b.y; y += 2)
+            for (int x = a.x; x <= b.x; x += 2)
+                most = max(most, textureGather(u_Mask, vec2(x + 1, y + 1) / u_InSize, 1));   // between the pixels x, x + 1 and y, y + 1
+        if (any(greaterThan(most, vec4(0.003))))
+            Region = vec4(0.5);
+    }
+}

@@ -46,6 +46,8 @@ namespace Conqueror
                      const glm::vec3& cameraPos = glm::vec3(0.0f));
 
         uint32_t GetAtlasTextureID() const;
+        // The band before the end of a cascade in which its shadows blend into the next one's, world units (Lighting.glsl CQ_SunShadow)
+        static float FadeBand(const ShadowSettings& settings) { return std::max(settings.Distance * 0.06f, 0.5f); }
         std::shared_ptr<ShadowMap> GetDirectionalShadowMap() const { return m_DirectionalShadowMap; }
         const std::vector<glm::mat4>& GetLightSpaceMatrices() const { return m_LightSpaceMatrices; }
         const std::vector<float>& GetCascadeSplits() const { return m_CascadeSplits; }
@@ -70,6 +72,7 @@ namespace Conqueror
     private:
         void CalculateCascadeSplits(float nearPlane, float farPlane, int count, float lambda);
         void EnsureResolution(int resolution);
+        struct ReceiverSlice;
 
         std::shared_ptr<ShadowMap> m_DirectionalShadowMap;
         std::shared_ptr<Shader> m_DepthShader;
@@ -78,7 +81,15 @@ namespace Conqueror
         std::shared_ptr<Shader> m_CutoutDepthShader;     // alpha-clipped materials (leaves, chain-link fence)
 
         // The mesh objects each cascade draws this frame, by mesh: several with the same one go in a single instanced call
-        struct CasterBatch { const Mesh* Geometry = nullptr; bool TwoSided = false; uint32_t First = 0; std::vector<glm::mat4> Transforms; };
+        struct CasterBatch
+        {
+            const Mesh* Geometry = nullptr;
+            const class ShadowMesh* Shadow = nullptr;   // its positions-only geometry, if there is one
+            bool TwoSided = false;
+            bool Apart = false;                         // big: each object draws its own groups of triangles instead of one call for all
+            uint32_t First = 0;
+            std::vector<glm::mat4> Transforms;
+        };
         struct CutoutCaster { const Mesh* Geometry; const Material* Surface; glm::mat4 World; };
         struct CasterList
         {
@@ -89,6 +100,18 @@ namespace Conqueror
             void Clear() { Used = 0; Index.clear(); Cutouts.clear(); }
         };
         CasterList m_Casters[kMaxCascades];
+        // What a cascade's part of the map holds: its matrix and, if nothing in it can change unseen, everything drawn there (the meshes by the number of their content, the
+        // world matrices). The same again in the next frame would draw the same depths
+        struct DrawnCascade
+        {
+            glm::mat4 LightSpace{ 0.0f };
+            std::vector<uint8_t> Record;
+            bool Known = false;   // Record is what the map holds
+        };
+        DrawnCascade m_Drawn[kMaxCascades];
+        int m_DrawnCascades = 0;   // the map's division (0: nothing drawn yet)
+        uint32_t m_LostFrames = 0;   // LostFrames::Count() at the last look
+        std::shared_ptr<Shader> m_ClearDepthShader;   // one cascade's part of the map back to "nothing" (Direct3D 11 clears only a whole depth texture)
         std::shared_ptr<Shader> m_BatchedDepthShader;
         uint32_t m_CasterBuffer = 0;
         size_t m_CasterCapacity = 0;   // in instances

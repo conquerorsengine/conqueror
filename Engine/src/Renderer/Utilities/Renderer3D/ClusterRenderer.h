@@ -38,6 +38,8 @@ namespace Conqueror
         CQ_API void Gather(Scene& scene, const RenderCamera& camera, uint32_t view, const std::function<bool(uint32_t)>& drawable);
         // Is the object on the GPU path this frame (the models and the shadow loop skip it)
         CQ_API bool Handles(uint32_t entity);
+        // Does DrawShadows draw anything this frame
+        CQ_API bool CastsShadows();
         // Shadow cascade: the light volume planes; rebinds the (instanced) depth shader before drawing
         CQ_API void DrawShadows(const glm::vec4* planes, const std::function<void()>& bindDepthShader);
         // Main view, pass 1 (those visible in the previous frame)

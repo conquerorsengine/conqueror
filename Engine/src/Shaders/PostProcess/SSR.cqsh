@@ -25,6 +25,8 @@ in vec2 v_UV;
 uniform sampler2D u_Scene;
 uniform sampler2D u_Depth;
 uniform sampler2D u_GNormal;        // xy octahedral world normal, z roughness, w 2 + metallic (valid)
+uniform sampler2D u_DepthTiles;     // the nearest depth of every u_TileSize x u_TileSize block of u_Depth (DepthTiles.cqsh)
+uniform int u_TileSize = 0;         // 0: no such map
 uniform mat4 u_Projection;
 uniform mat4 u_InvProjection;
 uniform mat4 u_View;
@@ -96,6 +98,8 @@ vec4 Trace(out float hitDistance)
     vec3 hitPos = origin;
     vec2 hitUV = vec2(-1.0);
     bool hit = false;
+    vec2 tiles = vec2(textureSize(u_Depth, 0)) / float(max(u_TileSize, 1));
+    ivec2 lastTile = textureSize(u_DepthTiles, 0) - 1;
     for (int i = 0; i < kSteps; ++i)
     {
         travelled += stepLen;
@@ -105,7 +109,9 @@ vec4 Trace(out float hitDistance)
         vec2 uv = Project(pos);
         if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))))
             break;
-        float sd = textureLod(u_Depth, uv, 0.0).r;
+        // In front of everything in its block of the screen: no hit here, the same answer as from the depth itself
+        bool clear = u_TileSize > 0 && ViewPosition(uv, texelFetch(u_DepthTiles, min(ivec2(uv * tiles), lastTile), 0).r).z <= pos.z;
+        float sd = clear ? 1.0 : textureLod(u_Depth, uv, 0.0).r;
         if (sd < 1.0)
         {
             float sceneZ = ViewPosition(uv, sd).z;
@@ -173,7 +179,8 @@ void main()
     // sharp reflection). ArchViz TV (deterministic test archviz_tv_dots), the share of
     // single-pixel dots on the screen walking forward 5.65 -> 3.47 %, strafing 1.41 -> 0.99 %, standing 1.45 -> 1.22 % (3 pixel cone) (a history clamp 1.5 times
     // wider gave 2.90 % but left a trail in the sprint_reveal_trail case of the FPS template, so the clamp stays as it was)
-    if (depth < 1.0)
+    float gate = depth < 1.0 ? GlossyFilterGate(texture(u_GNormal, v_UV).z) : 0.0;
+    if (gate > 0.0)
     {
         float lz = ViewPosition(v_UV, depth).z;
         vec4 acc = current * 2.0; float wsum = 2.0;
@@ -183,11 +190,11 @@ void main()
             if (x == 0 && y == 0) continue;
             vec2 uv = v_UV + vec2(x, y) * u_Texel;
             float nd = texture(u_Depth, uv).r;
-            if (nd >= 1.0) continue;
-            float w = exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
-            acc += texture(u_Source, uv) * w; wsum += w;
+            vec4 s = texture(u_Source, uv);
+            float w = nd >= 1.0 ? 0.0 : exp(-0.15 * float(x * x + y * y)) * exp(-abs(ViewPosition(uv, nd).z - lz) / max(-lz * 0.02, 0.02));
+            acc += s * w; wsum += w;
         }
-        current = mix(current, acc / wsum, GlossyFilterGate(texture(u_GNormal, v_UV).z));
+        current = mix(current, acc / wsum, gate);
     }
     if (u_HistoryValid == 0 || depth >= 1.0)
     {

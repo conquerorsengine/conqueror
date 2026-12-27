@@ -75,9 +75,10 @@ namespace Conqueror
         // Draw the visible clusters (Scene::RenderScene3D)
         CQ_API void Render(Scene& scene);
         // Shadow pass: for every instance range inside the planes (the cascade's light volume; nullptr =
-        // all) (mesh, world matrix, instance buffer, first instance, instance count, two-sided)
+        // all) (mesh, world matrix, instance buffer, first instance, instance count, two-sided, the number of this state
+        // of the instances: no other one has it)
         CQ_API void ForEachShadowBatch(Scene& scene, const glm::vec4* planes,
-                                       const std::function<void(const Mesh&, const glm::mat4&, uint32_t, uint32_t, uint32_t, bool)>& fn);
+                                       const std::function<void(const Mesh&, const glm::mat4&, uint32_t, uint32_t, uint32_t, bool, uint64_t)>& fn);
 
         // Script / editor helpers (switch to Manual mode)
         CQ_API int AddInstance(MultiMeshComponent& c, const glm::mat4& local, const glm::vec4& color = glm::vec4(1.0f));

@@ -198,6 +198,8 @@ namespace Conqueror
         // firstInstance is applied with the attribute offset (does not need base instance: works in the translation
         // layers too)
         static void BindInstanceAttributes(const Mesh& mesh, uint32_t instanceBuffer, uint32_t firstInstance = 0);
+        static void BindInstanceAttributes(const VertexArray& geometry, uint32_t instanceBuffer, uint32_t firstInstance = 0);
+        static void UnbindInstanceAttributes(const VertexArray& geometry);
         static void UnbindInstanceAttributes(const Mesh& mesh);
 
         // Decals (Decal Projector): called after the opaque drawing; rebuilds the surface from the
@@ -224,8 +226,8 @@ namespace Conqueror
         // The animated vertex stage (Skinning.glsl): the bone palette (<= 128 a uniform array, more a texture) and the blend
         // shape delta texture
         static void SetBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
-        // OWN-3: the previous frame's palette for skinned motion vectors (texture u_PrevBonePalette); false (u_HasPrevBones 0) without one
-        static bool SetPrevBonePalette(const std::shared_ptr<Shader>& shader, const glm::mat4* bones, uint32_t count);
+        // OWN-3: the previous frame's bones of every model for skinned motion vectors (texture u_PrevBonePalette). Fills up the last row of the list
+        static void UploadPrevBones(const std::shared_ptr<Shader>& shader, std::vector<glm::mat4>& bones);
         static void SetMorphDeltas(const std::shared_ptr<Shader>& shader, uint32_t texture);
         static void DrawTerrain(const std::shared_ptr<Mesh>& mesh, const glm::mat4& transform, const TerrainDrawParams& params);
 
@@ -318,6 +320,8 @@ namespace Conqueror
         // Did the total power of the point / spot lights in this view change since the previous call (a muzzle flash light
         // flickers): only in such frames TAA trusts the history less in pixels whose brightness changes
         static bool ConsumeLightingChange(const void* view);
+        // Did the light that lies on the whole scene (sun, sky light, ambient colours, fog) change noticeably since the last time this answered yes for the view? (Once per frame and view.)
+        static bool ConsumeSceneLightChange(const void* view);
         // 354: this frame's short light changes: the difference of an identified point / spot light's colour x intensity from its steady
         // value. A newly visible light's steady value is 0 (if the view history is valid); the steady value of a light unchanged for 6
         // frames approaches it in 30 frames (a constantly lit light enters the temporal history without a step). The colour field
@@ -413,10 +417,13 @@ namespace Conqueror
         static std::shared_ptr<Mesh> s_SphereMesh;
         static std::shared_ptr<Mesh> s_ConeMesh;
         static std::shared_ptr<Mesh> s_ArrowMesh;
-        static const std::shared_ptr<Shader>& SurfaceShader(const Material& material);
-        static std::shared_ptr<Shader> s_PBRShader;
+        // center / extents: the world box of what is drawn with it, if known (a light that does not reach it is no reason for the whole program)
+        static const std::shared_ptr<Shader>& SurfaceShader(const Material& material, const glm::vec3* center = nullptr, const glm::vec3* extents = nullptr);
+        static std::shared_ptr<Shader> s_PBRShader, s_PBROpaqueShader;   // the whole program; the same for opaque materials
         static bool PlainSurface(const Material& material);
-        static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
+        // Whether a point, spot or area light of the frame can reach the box (without one: whether there is any)
+        static bool LightsReach(const glm::vec3* center, const glm::vec3* extents);
+        static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRPlainLightsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
         static std::shared_ptr<Shader> s_PBRSkinnedShader;
         static std::shared_ptr<Shader> s_UnlitShader;
         static std::shared_ptr<Shader> s_SkyboxShader;

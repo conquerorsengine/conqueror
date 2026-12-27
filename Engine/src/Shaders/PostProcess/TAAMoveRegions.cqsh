@@ -1,0 +1,15 @@
+#language GLSL
+// Liste 1 item 14: TAARegions.cqsh for a moving camera. The 16x16 pixel regions (one texel each, r 1) TAA draws with its whole program (TAAMove.cqsh): those a
+// moving object reaches, edges between a surface and something farther, and places whose history needs more than a sample. TAAMovePlain.cqsh draws the others
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#define CQ_TAA_MOVING 1
+#include "Include/TAARegionsFragment.glsl"

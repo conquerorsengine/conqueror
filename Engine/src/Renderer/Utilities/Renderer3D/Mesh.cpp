@@ -1,6 +1,7 @@
 #include "Mesh.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include "Renderer/Renderer.h"
 
@@ -16,6 +17,12 @@ namespace Conqueror
         Renderer::GetStats().MeshMemory += memoryMB;
     }
 
+    uint64_t Mesh::NextContentId()
+    {
+        static std::atomic<uint64_t> s_Next{ 0 };
+        return ++s_Next;
+    }
+
     void Mesh::UpdateVertices(const Vertex* vertices, uint32_t first, uint32_t count)
     {
         if (!vertices || count == 0 || first >= m_Vertices.size())
@@ -23,6 +30,7 @@ namespace Conqueror
         count = std::min<uint32_t>(count, (uint32_t)m_Vertices.size() - first);
         std::copy(vertices, vertices + count, m_Vertices.begin() + first);
         ++m_Version;
+        m_ContentId = NextContentId();
         m_VertexBuffer->SetSubData(vertices, first * (uint32_t)sizeof(Vertex), count * (uint32_t)sizeof(Vertex));
         // Meshes that change every frame like cloth: the bounds are updated together with the vertices (so frustum culling
         // does not hide them by mistake). When the whole range is refreshed it is a full computation; on a partial update

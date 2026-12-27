@@ -18,6 +18,7 @@
 #include <glm/gtx/quaternion.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <functional>
 
@@ -129,23 +130,32 @@ namespace Conqueror
         }
 
         // Rebuild the table when the curve changes (a hash of the knot data)
-        size_t HashSpline(const SplineContainerComponent& s)
+        // Every knot goes into this hash in every frame (has the curve changed?): the bits of the value and one multiplication, where std::hash called a function
+        // for each number (5 % of the main thread with the roads of the Vehicle template)
+        void Mix(uint64_t& hash, float value)
         {
-            size_t h = std::hash<int>()((int)s.Mode * 2 + (s.Closed ? 1 : 0));
+            hash = (hash ^ std::bit_cast<uint32_t>(value)) * 0x9E3779B97F4A7C15ull;
+            hash ^= hash >> 32;
+        }
+
+        uint64_t HashSpline(const SplineContainerComponent& s)
+        {
+            uint64_t h = 0x9E3779B97F4A7C15ull;
+            Mix(h, (float)((int)s.Mode * 2 + (s.Closed ? 1 : 0)));
             for (const auto& k : s.Knots)
                 for (int i = 0; i < 3; ++i)
-                    h ^= std::hash<float>()(k[i]) + 0x9e3779b9 + (h << 6) + (h >> 2);
+                    Mix(h, k[i]);
             return h;
         }
 
         const ArcTable& TableFor(const SplineContainerComponent& s)
         {
-            struct Cached { size_t Hash = 0; ArcTable Table; };
+            struct Cached { uint64_t Hash = 0; ArcTable Table; };
             static std::unordered_map<const SplineContainerComponent*, Cached> s_Cache;
             if (s_Cache.size() > 4096)
                 s_Cache.clear();
             auto& c = s_Cache[&s];
-            size_t h = HashSpline(s);
+            const uint64_t h = HashSpline(s);
             if (c.Hash != h || c.Table.Points.empty())
             {
                 BuildTable(s, c.Table);
@@ -415,8 +425,8 @@ namespace Conqueror
                 glm::mat4 toLocal(1.0f);
                 if (c != (uint32_t)h)
                     toLocal = glm::inverse(scene.ComputeWorldMatrix(h)) * scene.ComputeWorldMatrix((entt::entity)c);
-                size_t hash = HashSpline(spline);
-                auto mix = [&](float v) { hash ^= std::hash<float>()(v) + 0x9e3779b9 + (hash << 6) + (hash >> 2); };
+                uint64_t hash = HashSpline(spline);
+                auto mix = [&](float v) { Mix(hash, v); };
                 mix(ex.Radius); mix((float)ex.Sides); mix(ex.SegmentsPerUnit); mix(ex.Capped ? 1.0f : 0.0f); mix(ex.Range);
                 mix((float)ex.Shape); mix(ex.RangeStart); mix(ex.UVLength); mix(ex.SwapUV ? 1.0f : 0.0f);
                 for (const auto& pp : ex.Profile) { mix(pp.x); mix(pp.y); mix(pp.z); }
@@ -463,8 +473,8 @@ namespace Conqueror
                 glm::mat4 toLocal(1.0f);
                 if (c != (uint32_t)h)
                     toLocal = glm::inverse(scene.ComputeWorldMatrix(h)) * scene.ComputeWorldMatrix((entt::entity)c);
-                size_t hash = HashSpline(spline) ^ std::hash<std::string>()(sm.SourceModel);
-                auto mix = [&](float v) { hash ^= std::hash<float>()(v) + 0x9e3779b9 + (hash << 6) + (hash >> 2); };
+                uint64_t hash = HashSpline(spline) ^ std::hash<std::string>()(sm.SourceModel);
+                auto mix = [&](float v) { Mix(hash, v); };
                 mix((float)sm.ForwardAxis); mix(sm.RangeStart); mix(sm.Range); mix(sm.Tile ? 1.0f : 0.0f); mix(sm.Scale.x); mix(sm.Scale.y);
                 mix((float)mr.Type);
                 for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) mix(toLocal[i][j]);

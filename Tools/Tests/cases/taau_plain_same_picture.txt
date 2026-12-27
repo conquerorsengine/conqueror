@@ -1,0 +1,55 @@
+# template: fps
+# matrix: PLAIN=0 1
+# Liste 1 item 14: while the camera moves the pixels whose samples all lie on the one surface the exact depth shows (or in the sky) are drawn by a small
+# program (TAAUPlain.cqsh; ExactHist.cqsh marks them), the others by the whole one (TAAUMove.cqsh; r.TAAUPlain 0: all of them; the resolve at 1080p on an
+# RX 580 took 3.39 ms). Both must give the same image: the same steps run in two editors with TAA + NIS (strafing past the pyramid and the bridge, walking
+# with a jump, over the floor, under the sky) and no pixel
+# of the Game view may differ in any of the 122 frames
+# check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=432,188,1526,776 plain0_strafe=plain1_strafe plain0_jump=plain1_jump plain0_floor=plain1_floor plain0_sky=plain1_sky
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+cvar r.TAAUPlain {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float 2
+wait 60
+key_down D
+wait 6
+screenshot_frames {work}/plain{matrix}_strafe 30
+wait 34
+key_up D
+wait 4
+key_down W
+key Space
+wait 2
+screenshot_frames {work}/plain{matrix}_jump 44
+wait 48
+key_up W
+wait 4
+script set Player@FirstPersonShooter pitch float -35
+key_down A
+wait 4
+screenshot_frames {work}/plain{matrix}_floor 24
+wait 28
+key_up A
+wait 4
+script set Player@FirstPersonShooter pitch float 30
+key_down D
+wait 4
+screenshot_frames {work}/plain{matrix}_sky 24
+wait 28
+key_up D
+wait 4
+stop
+wait 10
+quit

@@ -128,7 +128,7 @@ The same configuration can be built and tried on any Linux desktop with a Waylan
 ```bash
 cmake -S . -B build-agl -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 \
       -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON -DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON
-cmake --build build-agl --target ConquerorRuntime
+cmake --build build-agl --target ConquerorsRuntime
 ```
 
 ## QNX
@@ -138,7 +138,7 @@ cmake --build build-agl --target ConquerorRuntime
 ```bash
 source ~/qnx800/qnxsdp-env.sh
 cmake -S . -B build-qnx -G Ninja -DCMAKE_TOOLCHAIN_FILE=Tools/QNX/qnx.toolchain.cmake -DCQ_QNX_ARCH=aarch64le
-cmake --build build-qnx --target ConquerorRuntime
+cmake --build build-qnx --target ConquerorsRuntime
 ```
 
 - Window, input and the EGL context come from `Engine/src/Platform/QNX/GLFWQnx.cpp` (QNX Screen). The window fills the

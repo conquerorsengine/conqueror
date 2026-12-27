@@ -1,0 +1,117 @@
+# template: fps
+# Liste 1 item 14: while the sun moves little by little, the map of the sky (background, ambient light, reflections) is made in nine pieces over a tenth of a
+# second (EnvironmentMap::Continue); in one go it stopped a frame for 10 ms and more, eight times a second. The sun turns 30 degrees in steps of 1.5: during
+# that the map is never made in one go. At rest the picture is the same as with a map made in one go (the sun jumps to four other places, which empties the
+# cache of the maps, and back): the sky, a wall and the floor identical in every pixel. "old" is the picture before the sun turned: the sky really changed
+# check: python3 -I {dir}/checks/same_picture.py {work} run=1 rect=440,230,1520,770 pieces_0=go_0 pieces_1=go_1 pieces_2=go_2 pieces_0!=old_0 pieces_1!=old_1 pieces_2!=old_2
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.SSGI 0
+cvar r.Upscaler 0
+camera 12 -12 20 0 2 -8
+wait 20
+screenshot_frames {work}/old_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/old_1 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/old_2 1
+wait 3
+profiler open
+profiler record on
+entity rotate "Directional Light" -48.5 -40 0
+wait 5
+entity rotate "Directional Light" -47 -40 0
+wait 5
+entity rotate "Directional Light" -45.5 -40 0
+wait 5
+entity rotate "Directional Light" -44 -40 0
+wait 5
+entity rotate "Directional Light" -42.5 -40 0
+wait 5
+entity rotate "Directional Light" -41 -40 0
+wait 5
+profiler expect_no_sample "Sky Map.Draw"
+profiler expect_sample "Sky Map.Piece"
+entity rotate "Directional Light" -39.5 -40 0
+wait 5
+entity rotate "Directional Light" -38 -40 0
+wait 5
+entity rotate "Directional Light" -36.5 -40 0
+wait 5
+entity rotate "Directional Light" -35 -40 0
+wait 5
+entity rotate "Directional Light" -33.5 -40 0
+wait 5
+entity rotate "Directional Light" -32 -40 0
+wait 5
+entity rotate "Directional Light" -30.5 -40 0
+wait 5
+profiler expect_no_sample "Sky Map.Draw"
+profiler expect_sample "Sky Map.Piece"
+entity rotate "Directional Light" -29 -40 0
+wait 5
+entity rotate "Directional Light" -27.5 -40 0
+wait 5
+entity rotate "Directional Light" -26 -40 0
+wait 5
+entity rotate "Directional Light" -24.5 -40 0
+wait 5
+entity rotate "Directional Light" -23 -40 0
+wait 5
+entity rotate "Directional Light" -21.5 -40 0
+wait 5
+entity rotate "Directional Light" -20 -40 0
+wait 5
+profiler expect_no_sample "Sky Map.Draw"
+profiler expect_sample "Sky Map.Piece"
+wait 40
+profiler record off
+profiler close
+focus Viewport
+wait 5
+camera 12 -12 20 0 2 -8
+wait 20
+screenshot_frames {work}/pieces_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/pieces_1 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/pieces_2 1
+wait 3
+entity rotate "Directional Light" -50 20 0
+wait 30
+entity rotate "Directional Light" -80 20 0
+wait 30
+entity rotate "Directional Light" -60 20 0
+wait 30
+entity rotate "Directional Light" -35 20 0
+wait 30
+entity rotate "Directional Light" -20 -40 0
+wait 30
+camera 12 -12 20 0 2 -8
+wait 20
+screenshot_frames {work}/go_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/go_1 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/go_2 1
+wait 3
+quit

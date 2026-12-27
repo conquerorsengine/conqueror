@@ -1,0 +1,14 @@
+#language GLSL
+// TAAU where water, a pane of glass on something that moves, or a particle that is not split off lies in reach (the reactive mask), the camera moving: TAAUMove.cqsh with the
+// reactive pixels' part (Include/TAAUFragment.glsl), drawn over the regions TAAUPlainRegions.cqsh marks. One car window in view used to take the whole
+// picture to the program that knows every event, without the raw samples of the last frames
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_TAAU_QUIET 1
+#define CQ_TAAU_CAMERA_STILL 0
+#define CQ_TAAU_REACTIVE 1
+#include "Include/TAAUFragment.glsl"

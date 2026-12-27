@@ -230,7 +230,7 @@ namespace Conqueror
 
         // ── Functions ───────────────────────────────────────────────
         // Sends all parameters to the given shader
-        void Bind(std::shared_ptr<Shader> shader) const;
+        void Bind(const std::shared_ptr<Shader>& shader) const;
 
         // Binds using the MaterialShader
         void BindSelf() const;

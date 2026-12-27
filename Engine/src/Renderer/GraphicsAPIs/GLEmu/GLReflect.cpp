@@ -697,6 +697,14 @@ namespace Conqueror::GLEmu
         return true;
     }
 
+    bool FitsDirect3D11(const std::string& vertex, const std::string& fragment, std::string& log)
+    {
+        ResourceLimits limits;
+        limits.ApiName = "Direct3D 11";
+        ReflectedProgram program;
+        return ReflectProgram({ { GL_VERTEX_SHADER, &vertex }, { GL_FRAGMENT_SHADER, &fragment } }, limits, program, log);
+    }
+
     bool ReflectProgram(const std::vector<ShaderSource>& shaders, const ResourceLimits& limits, ReflectedProgram& out, std::string& log)
     {
         // A large texture array gets a sampler per group of elements; if the shader's own samplers then exceed the limit, one for the whole array

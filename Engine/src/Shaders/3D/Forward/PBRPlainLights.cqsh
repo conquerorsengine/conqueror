@@ -1,0 +1,14 @@
+#language GLSL
+// PBRPlainMaps.cqsh for the objects a point, spot or area light reaches: the short program with the light loops
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+
+#include "Include/PBRForwardVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_PLAIN_LIGHTS 1
+
+#include "Include/PBRForwardFragment.glsl"

@@ -1,8 +1,7 @@
 #language GLSL
 // 355 / 334: for the exact depth (ExactDepth.cpp: the view's opaque draws without jitter, at u_Factor times the output resolution) the nearest
 // / farthest view distance per pixel (1e30: sky) and (in a separate target) the share of the samples falling on the nearest surface. The editor
-// grid and TAAU compare this with the scene's jittered depth. u_Mode 1 / 2: the nearest / farthest of the range over (2 u_Radius + 1)^2 output
-// pixels, with a horizontal then a vertical read (the consistency check of TAAU and the grid; instead of 25-49 reads per pixel)
+// grid and TAAU compare this with the scene's jittered depth. ExactDepthWide.cqsh spreads it over 5x5 pixels
 #type vertex
 #version 450 core
 
@@ -17,14 +16,11 @@ void main()
 #include "Include/GatherCompat.glsl"
 
 layout(location = 0) out vec2 Range;
-layout(location = 1) out float Share;   // mode 0: the share of the samples falling on the nearest surface
+layout(location = 1) out float Share;   // the share of the samples falling on the nearest surface
 
 uniform sampler2D u_Depth;   // u_Factor x u_Factor samples per output pixel
 uniform int u_Factor = 3;
 uniform vec2 u_ProjZ;   // the projection's (2,2) and (3,2) elements: distance = (3,2) / (z_ndc + (2,2))
-uniform int u_Mode = 0;
-uniform int u_Radius = 2;
-uniform sampler2D u_RangeIn;   // mode 1: the output of mode 0
 
 float SampleDistance(ivec2 p, int s)
 {
@@ -50,21 +46,6 @@ int NearCount(vec4 d, float nearest, float farthest)
 void main()
 {
     ivec2 p = ivec2(gl_FragCoord.xy);
-    if (u_Mode != 0)
-    {
-        ivec2 lim = textureSize(u_RangeIn, 0) - 1;
-        ivec2 axis = u_Mode == 1 ? ivec2(1, 0) : ivec2(0, 1);
-        float nearN = 1e30, farN = 0.0;
-        for (int k = -u_Radius; k <= u_Radius; ++k)
-        {
-            vec2 rr = texelFetch(u_RangeIn, clamp(p + axis * k, ivec2(0), lim), 0).rg;
-            nearN = min(nearN, rr.x);
-            farN = max(farN, rr.y);
-        }
-        Range = vec2(nearN, farN);
-        Share = 0.0;
-        return;
-    }
     // The distances are kept in arrays indexed only by loops with constant bounds (one branch per factor): Direct3D's compiler unrolls them
     // and the values stay in registers. With one array of 16 indexed by loops up to the uniform u_Factor the compiler made it an indexable
     // temporary (x0[16] of float4) that AMD keeps in scratch memory: this pass took 0.47-0.65 ms on Direct3D 11 against 0.21 ms on OpenGL

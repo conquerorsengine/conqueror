@@ -116,6 +116,15 @@ namespace Conqueror
         // r.CloudDome: volumetric clouds accumulate in a dome in direction space (360; 0: the old
         // screen-space path)
         static void SetCloudDome(bool on);
+        // r.RayDepthTiles: the SSGI and SSR rays look at the nearest depth of each block of the screen first (DepthTiles.cqsh; the same picture, 0 for comparison)
+        static bool GetRayDepthTiles() { return s_RayDepthTiles; }
+        static void SetRayDepthTiles(bool enabled) { s_RayDepthTiles = enabled; }
+        // r.TAAUPlain: the pixels of TAA + an upscaler that need only a small part of the resolve get a small program (TAAUPlain.cqsh, TAAUStillPlain.cqsh; the same picture, 0 for comparison)
+        static bool GetTAAUPlain() { return s_TAAUPlain; }
+        static void SetTAAUPlain(bool enabled) { s_TAAUPlain = enabled; }
+        // r.TAAURawFrames: while the camera moves TAAU's pixels come from the raw samples of the last frames (RawFrame.cqsh, ExactHist.cqsh)
+        static bool GetTAAURawFrames() { return s_TAAURawFrames; }
+        static void SetTAAURawFrames(bool enabled) { s_TAAURawFrames = enabled; }
         static bool GetCloudDome();
         // 291: if an object was deleted / hidden in the editor while the camera was still and what is behind it opened (objectsVanished,
         // Renderer3D::HasVanishedObjects), the rest of the jitter cycle to draw in the same frame: the opened area was made of a single jittered
@@ -155,6 +164,13 @@ namespace Conqueror
         // the eye's movement in the world, w the image centre's shift by turning in internal pixels. A field of view change alone is zero (the
         // centre stays). Zero without a previous frame
         static glm::vec4 GetCurrentCameraMotion(const glm::mat4& viewProj);
+        // Did the last picture take short light changes (a muzzle flash, a brake light) out of what the temporal upscaler accumulates (RenderLDRSplit): the textures keep their finer level
+        // then (LightingLodScale)
+        static bool AreLightChangesSplit(const void* view);
+
+        // Liste 1 items 2, 4, 7, 11: did the previous picture use the raw samples of the last frames (r.TAAURawFrames): the textures take the finer level in motion too (RenderParams.w,
+        // 0..1). cameraMotion: GetCurrentCameraMotion
+        static float GetCurrentRawFrames(const glm::vec4& cameraMotion);
         // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
         // The scene depth if drawing into this view's (non-multisampled) scene target right now, otherwise 0.
@@ -293,7 +309,9 @@ namespace Conqueror
         // centre, e.g. releasing the aim). Such a motion does not blur the history: it is resampled at a smaller scale
         bool IsFieldOfViewWidening(const glm::mat4& viewProj) const;
         uint32_t RunEdgeMask(uint32_t w, uint32_t h);
-        uint32_t RunMotionTiles();
+        bool m_MotionTilesShadows = false;     // the tiles say where a moving shadow can reach (the camera still)
+        uint32_t m_MotionTilesReactive = 0;    // the coverage texture they were made from (0: none)
+        uint32_t RunMotionTiles(uint32_t mask = 0, uint32_t reactive = 0, bool maskReactive = false);   // mask: MovingShadowMask.cqsh's (TAAU, the camera moving), 0 none, maskReactive: it holds a coverage; reactive: the holder's coverage
         void ReleaseEffectTargets();
 
         std::shared_ptr<Framebuffer> m_SceneFramebuffer;     // may be MSAA
@@ -415,8 +433,28 @@ namespace Conqueror
         RenderTarget m_TAAUFarHist[2];       // 352: the far-surface colour history of two-surface pixels (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
         bool m_TAAUFarHistValid = false;
+        // Liste 1 items 2, 4, 7, 11: TAAU's inputs of the last frames in which the camera moved, and this one's, eight places side by side (2 x 4) in one texture (RawFrame.cqsh). ExactHist.cqsh
+        // makes the pixels of their samples
+        struct RawFrame
+        {
+            glm::mat4 ViewProj = glm::mat4(1.0f);   // without the jitter
+            glm::vec2 Jitter = glm::vec2(0.0f);     // in the picture's own coordinates (0 - 1)
+            uint32_t Frame = 0;                     // m_FrameIndex + 1, 0: empty
+            bool Velocity = false;                  // m_RawVelocity has the motion of its objects
+        };
+        static constexpr int kRawFrames = 8;   // this frame's among them
+        RenderTarget m_RawTarget;
+        RenderTarget m_RawVelocity;             // the same places: how the objects that move by themselves moved in that frame (made with the first of them)
+        RawFrame m_RawFrames[kRawFrames];
+        int m_RawNext = 0;
+        bool m_RawUsed = false;   // in the last picture
         RenderTarget m_TAAUExactHist;        // 352: the Lanczos-3 sample of TAAU's history while moving (ExactFill.cqsh)
         RenderTarget m_TAAUDisplay;          // 338: the TAAU output shown in a light-frozen frame (the history stays as it was before the light)
+        int m_TAAULightAge = 0;              // TAAU: frames since the light of the scene changed (up to 8)
+        // How far the camera came forward from one frame to the next and its focal length / the previous one: how much the picture grew. While the camera stands: as in its last
+        // moving frame, the history still carries what that motion left (the sharpening that makes up for it fades from the same amount)
+        glm::vec2 m_PictureGrowth = glm::vec2(0.0f, 1.0f);
+        void TrackPictureGrowth();
         bool m_TAAULightingChanged = false;  // TAAU consumed the light change this frame (RunStillHold owner 4)
         // 367: distance fog changes with the camera position; the composite also renders this frame with the previous camera's fog amount
         // and writes the display-space difference (internal resolution), TAAU adds it to the reprojected history
@@ -489,6 +527,7 @@ namespace Conqueror
         RenderTarget m_EdgeAny;                                 // 1 where one of m_EdgePairs' four values is not 0
         RenderTarget m_MotionTiles;                             // MotionTiles.cqsh: motion / a depth edge near each 4x4 internal pixels
         RenderTarget m_MotionTilesRaw;                          // its first step
+        RenderTarget m_TAAUPlainRegions;                        // TAAUPlainRegions.cqsh, TAAUStillRegions.cqsh: the regions TAAU's whole resolve draws
         uint32_t m_MotionTilesFrame = 0;                        // m_FrameIndex + 1 of the frame it was made in
         int m_EdgeMaskIndex = 0;
         bool m_EdgeMaskValid = false;
@@ -560,6 +599,7 @@ namespace Conqueror
         glm::mat4 m_StabInvViewProj{ 1.0f };   // the stability layer: this frame's unjittered inverse view-projection
         RenderTarget m_TAADisplay;                    // the image shown in a frame with smoke / sparks / a flash (they are not written into the history)
         RenderTarget m_TAARegions[2];                 // one texel per 16x16 pixels, 1: a moving object is in reach (TAA runs its whole program there); as m_History
+        RenderTarget m_TAACells;                      // one texel per 4x4 pixels: depth range and history marks, from which those are found while the camera moves (TAAMoveCells)
         bool m_TAARegionsChained = false;             // the last TAA frame was drawn by regions: stored offsets only in its marked ones
         int m_LightChangeFrames = 0;                  // for how many consecutive frames a light's power has been changing
         int m_FramesSinceLightChange = 1000;          // 382: frames since a light's power last changed (TAA u_LightingSince)
@@ -587,6 +627,7 @@ namespace Conqueror
         bool m_TranslucencyArmed = false;             // between BeginParticleTranslucency and EndParticleTranslucency
         bool m_TranslucencyCaptured = false;          // the scene colour before the particles was copied this frame
         bool m_TranslucencyDone = false;              // ... and after them (TAA uses the pair)
+        bool m_LightChangesSplit = false;             // AreLightChangesSplit
         bool m_ReactiveBeforeUsed = false;            // the mask had coverage before the particles (water / transparent meshes)
         RenderTarget m_Velocity;                      // object motion vectors (RGBA16F: xy uv velocity, z 1 exact / 0.5 approximate)
         uint32_t m_VelocityFramebuffer = 0;           // colour: m_Velocity, depth: the scene depth (read-only)
@@ -615,6 +656,14 @@ namespace Conqueror
         bool m_HasIndirect = false;
         bool m_IndirectClearPending = false;
         RenderTarget m_GI, m_GITemp, m_GIHistory[2];
+        static inline bool s_RayDepthTiles = true;
+        static inline bool s_TAAUPlain = true;
+        static inline bool s_TAAURawFrames = true;
+        static constexpr int kDepthTileSize = 16;
+        RenderTarget m_DepthTiles[2];   // the nearest depth of every 4 x 4 and 16 x 16 block (DepthTiles.cqsh, the first look of the SSGI and SSR rays)
+        bool m_DepthTilesUsable = true;
+        uint32_t m_DepthTilesOf = 0;    // the depth they were made from in this drawing (SSAO and the rays share them), 0: none yet
+        uint32_t RunDepthTiles(uint32_t depth);
         int m_GIHistoryIndex = 0;
         bool m_GIHistoryValid = false;
         int m_SyncAfterRebuild = 0;     // the scene targets were just set up: in the next 3 frames the GPU is waited for after the scene drawing (EndScene)
@@ -721,6 +770,8 @@ namespace Conqueror
 
         // Shared resources
         static void DrawFullscreenQuad();
+        // The vertices for a program drawn by regions (Include/TAARegionVertex.glsl): two rectangles per eight texels of a row of the map
+        static uint32_t RegionVertices(uint32_t mapWidth, uint32_t mapHeight) { return 12 * ((mapWidth + 7) / 8) * mapHeight; }
         static void DrawWithoutBuffers(uint32_t vertices);   // the vertex shader makes the triangles from gl_VertexID
         static std::shared_ptr<Shader> GetShader(const char* name);
         // The last compile error of the Full Screen Pass shader (the Inspector shows it)

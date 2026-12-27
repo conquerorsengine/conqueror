@@ -1,0 +1,27 @@
+using nativebridge;
+// 121 paths across the arena to points 0.5 to 3 m above the floor: some lie on crates and walls that no way leads to. One of these, and the end of the path to
+// it, are kept as entities
+if (NavBake() > 1000)
+{
+    var unreachable = 0;
+    for (var i = -5; i <= 5; i++)
+    {
+        for (var k = -5; k <= 5; k++)
+        {
+            var goal = NavSamplePosition(i * 3.5, 0.5 + ((i + k + 20) % 6) * 0.5, k * 3.5, 6.0);
+            if (goal == null) { continue; }
+            var path = NavFindPath(-15, 0.1, 15, goal.x, goal.y, goal.z);
+            if (path.Count == 0) { continue; }
+            var end = path[path.Count - 1];
+            var dx = end.x - goal.x; var dy = end.y - goal.y; var dz = end.z - goal.z;
+            if (dx * dx + dy * dy + dz * dz < 0.25) { continue; }
+            unreachable += 1;
+            if (unreachable == 1)
+            {
+                EntitySetPosition(CreateEntity("Nav_Goal"), goal.x, goal.y, goal.z);
+                EntitySetPosition(CreateEntity("Nav_End"), end.x, end.y, end.z);
+            }
+        }
+    }
+    LogInfo("REGRESSION nav unreachable " + unreachable);
+}

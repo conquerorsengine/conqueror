@@ -183,7 +183,9 @@ namespace Conqueror
         }
         if (oldProgram && oldProgram != m_RendererID)
             glDeleteProgram(oldProgram);
-        m_UniformLocationCache.clear();
+        m_UniformPlaces.clear();
+        m_UniformsKnown = 0;
+        m_Held.clear();
         CQ_CORE_INFO("Shader reloaded: {0}", m_FilePath);
         return true;
     }
@@ -479,7 +481,9 @@ namespace Conqueror
         ApplyLinkDirectives(program, finalSources);
         ClearShaderFailure(m_Name);
         m_RendererID = program;
-        m_UniformLocationCache.clear();
+        m_UniformPlaces.clear();
+        m_UniformsKnown = 0;
+        m_Held.clear();
         PassSplit::Unsettle();
         return true;
     }
@@ -558,9 +562,90 @@ namespace Conqueror
             glUseProgram((GLuint)previous);
     }
 
+    namespace
+    {
+        constexpr uint32_t kUnknownProgram = 0xFFFFFFFFu;
+        uint32_t s_CurrentProgram = kUnknownProgram;
+        PFNGLUSEPROGRAMPROC s_UseProgram = nullptr;
+        // Every glUseProgram of the engine comes through here, whoever calls it: a value is only taken as held by the program that is really current
+        void APIENTRY UseProgramSeen(GLuint program)
+        {
+            s_CurrentProgram = program;
+            s_UseProgram(program);
+        }
+        int s_ValueMode = 1;
+        uint32_t s_ValuesSince = 1;   // raised: no program's remembered values count any more
+        uint64_t s_LeftOut = 0, s_Wrong = 0;
+    }
+
+    void OpenGLShader::SetValueMode(int mode)
+    {
+        s_ValueMode = std::clamp(mode, 0, 2);
+        ++s_ValuesSince;
+        s_LeftOut = s_Wrong = 0;
+    }
+    int OpenGLShader::GetValueMode() { return s_ValueMode; }
+    void OpenGLShader::GetValueChecks(uint64_t& leftOut, uint64_t& wrong) { leftOut = s_LeftOut; wrong = s_Wrong; }
+    void OpenGLShader::ForgetCurrentProgram() { s_CurrentProgram = kUnknownProgram; }
+
+    bool OpenGLShader::Holds(int location, ValueKind kind, const void* value, size_t bytes) const
+    {
+        constexpr int kMostLocations = 4096;
+        if (!s_ValueMode || location >= kMostLocations)
+            return false;
+        if (s_CurrentProgram != m_RendererID)   // the value goes to another program, or to one that is not known: whose value that was is not known either
+        {
+            ++s_ValuesSince;
+            return false;
+        }
+        if (m_HeldSince != s_ValuesSince)
+        {
+            m_Held.clear();
+            m_HeldSince = s_ValuesSince;
+        }
+        if ((size_t)location >= m_Held.size())
+            m_Held.resize((size_t)location + 32);
+        HeldValue& held = m_Held[(size_t)location];
+        if (held.Kind != kind || std::memcmp(held.Bits, value, bytes) != 0)
+        {
+            held.Kind = kind;
+            std::memcpy(held.Bits, value, bytes);
+            return false;
+        }
+        if (s_ValueMode == 2)
+        {
+            uint32_t there[4] = {};
+            if (kind == ValueKind::Int)
+                glGetUniformiv(m_RendererID, location, (GLint*)there);
+            else
+                glGetUniformfv(m_RendererID, location, (GLfloat*)there);
+            ++s_LeftOut;
+            if (std::memcmp(there, value, bytes) != 0)
+            {
+                ++s_Wrong;
+                CQ_CORE_ERROR("OpenGLShader: '{0}' does not hold the value remembered for location {1}", m_Name, location);
+            }
+        }
+        return true;
+    }
+
+    void OpenGLShader::Forget(int location, uint32_t count) const
+    {
+        if (s_CurrentProgram != m_RendererID)
+            ++s_ValuesSince;
+        else if (m_HeldSince == s_ValuesSince)
+            for (size_t i = (size_t)location; i < std::min((size_t)location + count, m_Held.size()); ++i)
+                m_Held[i].Kind = ValueKind::Unknown;
+    }
+
     void OpenGLShader::Bind() const
     {
         EnsureLoaded();
+        if (glad_glUseProgram != &UseProgramSeen)   // (the functions are loaded once, before the first program)
+        {
+            s_UseProgram = glad_glUseProgram;
+            glad_glUseProgram = &UseProgramSeen;
+        }
         // A shader that failed to link: if the previous program stayed bound, the next draws were done with it and
         // painted the screen (on WebGPU the 2D batch draw whitened the whole image with the Sharpen program); with
         // program 0 the draw is skipped
@@ -572,134 +657,187 @@ namespace Conqueror
         glUseProgram(0);
     }
 
-    void OpenGLShader::SetInt(const std::string& name, int value)
+    void OpenGLShader::SetInt(UniformName name, int value)
     {
         UploadUniformInt(name, value);
     }
 
-    void OpenGLShader::SetIntArray(const std::string& name, int* values, uint32_t count)
+    void OpenGLShader::SetIntArray(UniformName name, int* values, uint32_t count)
     {
         UploadUniformIntArray(name, values, count);
     }
 
-    void OpenGLShader::SetFloat(const std::string& name, float value)
+    void OpenGLShader::SetFloat(UniformName name, float value)
     {
         UploadUniformFloat(name, value);
     }
 
-    void OpenGLShader::SetFloat2(const std::string& name, const glm::vec2& value)
+    void OpenGLShader::SetFloat2(UniformName name, const glm::vec2& value)
     {
         UploadUniformFloat2(name, value);
     }
 
-    void OpenGLShader::SetFloat3(const std::string& name, const glm::vec3& value)
+    void OpenGLShader::SetFloat3(UniformName name, const glm::vec3& value)
     {
         UploadUniformFloat3(name, value);
     }
 
-    void OpenGLShader::SetFloat4(const std::string& name, const glm::vec4& value)
+    void OpenGLShader::SetFloat4(UniformName name, const glm::vec4& value)
     {
         UploadUniformFloat4(name, value);
     }
 
-    void OpenGLShader::SetFloatArray(const std::string& name, const float* values, uint32_t count)
+    void OpenGLShader::SetFloatArray(UniformName name, const float* values, uint32_t count)
     {
         GLint location = GetLocationCached(name);
         if (location >= 0 && values && count)
+        {
+            Forget(location, count);
             glUniform1fv(location, (GLsizei)count, values);
+        }
     }
 
-    void OpenGLShader::SetFloat3Array(const std::string& name, const glm::vec3* values, uint32_t count)
+    void OpenGLShader::SetFloat2Array(UniformName name, const glm::vec2* values, uint32_t count)
     {
         GLint location = GetLocationCached(name);
         if (location >= 0 && values && count)
-            glUniform3fv(location, (GLsizei)count, glm::value_ptr(values[0]));
+        {
+            Forget(location, count);
+            glUniform2fv(location, (GLsizei)count, glm::value_ptr(values[0]));
+        }
     }
 
-    void OpenGLShader::SetMat4(const std::string& name, const glm::mat4& value)
+    void OpenGLShader::SetFloat3Array(UniformName name, const glm::vec3* values, uint32_t count)
+    {
+        GLint location = GetLocationCached(name);
+        if (location >= 0 && values && count)
+        {
+            Forget(location, count);
+            glUniform3fv(location, (GLsizei)count, glm::value_ptr(values[0]));
+        }
+    }
+
+    void OpenGLShader::SetFloat4Array(UniformName name, const glm::vec4* values, uint32_t count)
+    {
+        GLint location = GetLocationCached(name);
+        if (location >= 0 && values && count)
+        {
+            Forget(location, count);
+            glUniform4fv(location, (GLsizei)count, glm::value_ptr(values[0]));
+        }
+    }
+
+    void OpenGLShader::SetMat4(UniformName name, const glm::mat4& value)
     {
         UploadUniformMat4(name, value);
     }
 
-    void OpenGLShader::SetMat4Array(const std::string& name, const glm::mat4* matrices, uint32_t count)
+    void OpenGLShader::SetMat4Array(UniformName name, const glm::mat4* matrices, uint32_t count)
     {
         if (!matrices || count == 0)
             return;
         GLint location = GetLocationCached(name);
         if (location >= 0)
+            Forget(location, count);
+        if (location >= 0)
             glUniformMatrix4fv(location, static_cast<GLsizei>(count), GL_FALSE, glm::value_ptr(matrices[0]));
     }
 
-    void OpenGLShader::UploadUniformInt(const std::string& name, int value)
+    void OpenGLShader::UploadUniformInt(UniformName name, int value)
     {
         GLint location = GetLocationCached(name);
-        if (location >= 0)
+        if (location >= 0 && !Holds(location, ValueKind::Int, &value, sizeof(value)))
             glUniform1i(location, value);
     }
 
-    void OpenGLShader::UploadUniformIntArray(const std::string& name, int* values, uint32_t count)
+    void OpenGLShader::UploadUniformIntArray(UniformName name, int* values, uint32_t count)
     {
         GLint location = GetLocationCached(name);
         if (location >= 0)
+        {
+            Forget(location, count);
             glUniform1iv(location, count, values);
+        }
     }
 
-    void OpenGLShader::UploadUniformFloat(const std::string& name, float value)
+    void OpenGLShader::UploadUniformFloat(UniformName name, float value)
     {
         GLint location = GetLocationCached(name);
-        if (location >= 0)
+        if (location >= 0 && !Holds(location, ValueKind::Float, &value, sizeof(value)))
             glUniform1f(location, value);
     }
 
-    void OpenGLShader::UploadUniformFloat2(const std::string& name, const glm::vec2& value)
+    void OpenGLShader::UploadUniformFloat2(UniformName name, const glm::vec2& value)
     {
         GLint location = GetLocationCached(name);
-        if (location >= 0)
+        if (location >= 0 && !Holds(location, ValueKind::Float2, &value, sizeof(value)))
             glUniform2f(location, value.x, value.y);
     }
 
-    void OpenGLShader::UploadUniformFloat3(const std::string& name, const glm::vec3& value)
+    void OpenGLShader::UploadUniformFloat3(UniformName name, const glm::vec3& value)
     {
         GLint location = GetLocationCached(name);
-        if (location >= 0)
+        if (location >= 0 && !Holds(location, ValueKind::Float3, &value, sizeof(value)))
             glUniform3f(location, value.x, value.y, value.z);
     }
 
-    void OpenGLShader::UploadUniformFloat4(const std::string& name, const glm::vec4& value)
+    void OpenGLShader::UploadUniformFloat4(UniformName name, const glm::vec4& value)
     {
         GLint location = GetLocationCached(name);
-        if (location >= 0)
+        if (location >= 0 && !Holds(location, ValueKind::Float4, &value, sizeof(value)))
             glUniform4f(location, value.x, value.y, value.z, value.w);
     }
 
-    void OpenGLShader::UploadUniformMat3(const std::string& name, const glm::mat3& matrix)
+    void OpenGLShader::UploadUniformMat3(UniformName name, const glm::mat3& matrix)
     {
         GLint location = GetLocationCached(name);
         if (location >= 0)
+        {
+            Forget(location, 1);
             glUniformMatrix3fv(location, 1, GL_FALSE, glm::value_ptr(matrix));
+        }
     }
 
-    void OpenGLShader::UploadUniformMat4(const std::string& name, const glm::mat4& matrix)
+    void OpenGLShader::UploadUniformMat4(UniformName name, const glm::mat4& matrix)
     {
         GLint location = GetLocationCached(name);
         if (location >= 0)
+        {
+            Forget(location, 1);
             glUniformMatrix4fv(location, 1, GL_FALSE, glm::value_ptr(matrix));
+        }
     }
 
-    int OpenGLShader::GetLocationCached(const std::string& name) const
+    int OpenGLShader::GetLocationCached(const UniformName& name) const
     {
         EnsureLoaded();
-        auto it = m_UniformLocationCache.find(name);
-        if (it != m_UniformLocationCache.end())
-            return it->second;
-        // Never call GL with an invalid program (silently ignore uncompiled shaders)
-        if (!m_RendererID)
+        const uint64_t hash = name.GetHash();
+        for (size_t mask = m_UniformPlaces.size() - 1, at = hash & mask; !m_UniformPlaces.empty(); at = (at + 1) & mask)
         {
-            m_UniformLocationCache[name] = -1;
-            return -1;
+            if (m_UniformPlaces[at].Hash == hash)
+                return m_UniformPlaces[at].Location;
+            if (!m_UniformPlaces[at].Hash)
+                break;
         }
-        GLint location = glGetUniformLocation(m_RendererID, name.c_str());
-        m_UniformLocationCache[name] = location;
+        // Never call GL with an invalid program (silently ignore uncompiled shaders)
+        const int location = m_RendererID ? glGetUniformLocation(m_RendererID, name.GetString().c_str()) : -1;
+        const auto put = [&](const UniformPlace& place)
+        {
+            const size_t mask = m_UniformPlaces.size() - 1;
+            size_t at = place.Hash & mask;
+            while (m_UniformPlaces[at].Hash)
+                at = (at + 1) & mask;
+            m_UniformPlaces[at] = place;
+        };
+        if (++m_UniformsKnown * 2 > m_UniformPlaces.size())
+        {
+            std::vector<UniformPlace> before(m_UniformPlaces.empty() ? 64 : m_UniformPlaces.size() * 2);
+            before.swap(m_UniformPlaces);
+            for (const UniformPlace& place : before)
+                if (place.Hash)
+                    put(place);
+        }
+        put({ hash, location });
         return location;
     }
 }

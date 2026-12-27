@@ -1,5 +1,6 @@
 #include "ConsoleVariables.h"
 #include "Renderer/PassSplit.h"
+#include "Renderer/GraphicsAPIs/OpenGL/OpenGLShader.h"
 #include "Renderer/AntiAliasing.h"
 #include "Renderer/UpscalerSelfTest.h"
 #include "Renderer/Upscalers/VkGLInterop.h"
@@ -450,11 +451,16 @@ namespace Conqueror
         AddIntOverride("r.SeparateTranslucency", "Separate translucency with the TAA resolve (TAA, and FXAA / SMAA / SSAA with Temporal Stability): 1 the particles are "
                        "taken out of the accumulated image and laid over the anti-aliased result (the surfaces under smoke keep accumulating), 0 the particles stay "
                        "in the accumulated image (the history is kept under them)", &R::SeparateTranslucency, [](Scene&) { return 1; }, 0, 1);
-        AddIntOverride("r.PlainSurfaces", "Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or "
-                       "lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program", &R::PlainSurfaces, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("a.ParallelAnimation", "The poses of animated characters that do not depend on each other are worked out on several processor cores (on by default; the same poses): 0 one after the other", &R::ParallelAnimation, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.PlainSurfaces", "Opaque surfaces run a surface program without what they do not need: in frames without probes, traced GI or a lightmap a short one (with the light loops only where a "
+                       "point / spot / area light reaches the object), otherwise the whole one without the alpha clip (the same image, less GPU time): 1 on, 0 every surface runs the whole program", &R::PlainSurfaces, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.ShadowMeshes", "The sun's shadow map draws meshes from positions-only copies without the triangles turned away from the light (on by default; the same image, less GPU time): 0 draws the meshes themselves", &R::ShadowMeshes, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.ShadowReuse", "A cascade of the sun's shadow map in which nothing changed since the last frame (the light, the camera's place, every object in it) is not drawn again (on by default; the same image, less GPU and CPU time): 0 draws every cascade in every frame", &R::ShadowReuse, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.TAAQuiet", "TAA programs for frames without water or a moving transparent object, with their own ones for a frame in which a light changes, such as a muzzle flash (on by default; the same image, less GPU time): 0 runs the full program in every frame", &R::TAAQuiet, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.TAARegions", "TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program and are not searched for moving shadows by the hold of a still picture (the same image, less GPU time), 0 the whole image runs the whole program", &R::TAARegions, [](Scene&) { return 1; }, 0, 1);
+        AddIntOverride("r.TAAMoveRegions", "TAA by regions while the camera moves (on by default): the parts of the image without an edge between two surfaces or a moving object in reach run a shorter TAA program, the same image in less GPU time; 0 the whole image runs the whole program, 2 checks it: both programs run in those parts, which are shown darker, and a pixel in which they do not agree is magenta", &R::TAAMoveRegions, [](Scene&) { return 1; }, 0, 2);
         AddIntOverride("r.SSGIFilterGroups", "The spatial filter of the screen space global illumination: 1 in compute groups that share their texture reads, 0 as a pixel shader, -1 the engine times both when it starts and keeps the faster one (the same image)",
                        &R::SSGIFilterGroups, [](Scene&) { return -1; }, -1, 1);
-        AddIntOverride("r.TAARegions", "TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program", &R::TAARegions, [](Scene&) { return 1; }, 0, 1);
         AddIntOverride("r.TAADebug", "TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history)", &R::TAADebug, [](Scene&) { return 0; }, 0, 1);
         AddIntOverride("r.AntiAliasing", "Anti-aliasing method: 0 off, 1 FXAA, 2 SMAA, 3 TAA, 4 TAA+FXAA, 5 MSAA, 6 CSAA, 7 SSAA, 8 FSAA, 9 EQAA, 10 MLAA, 11 CMAA, "
                        "12 TXAA, 13 TSAA, 15 SMAA T2x, 16 TSRAA, 19 DLAA, 26 FSR AA, 27 XeSS AA, 28 OGSSAA, 29 SGSSAA, 30 RGSS, 31 TSSAA, 32 DEAA, 33 GBAA, 34 SRAA "
@@ -526,12 +532,24 @@ namespace Conqueror
         AddValue("r.CloudDome", "Volumetric clouds accumulate in a direction-space dome that does not depend on the camera's rotation (on by default); 0 uses the screen-space path", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetCloudDome() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetCloudDome(b); return true; });
+        AddValue("r.RayDepthTiles", "The rays of screen-space GI and reflections and the samples of the ambient occlusion look at the nearest depth of their block of the screen first and read the full depth only where something can be in the way (on by default): the same picture in less time; 0 for comparison", CVarType::Bool,
+            []() { return std::string(PostProcessStack::GetRayDepthTiles() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRayDepthTiles(b); return true; });
+        AddValue("r.TAAUPlain", "While the camera moves, the pixels of TAA with an upscaler whose samples all lie on one surface get a small resolve program, while it stands still all that nothing moving reaches; the others get the whole one (on by default): the same picture in less time; 0 for comparison", CVarType::Bool,
+            []() { return std::string(PostProcessStack::GetTAAUPlain() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetTAAUPlain(b); return true; });
+        AddValue("r.TAAURawFrames", "While the camera moves, TAA with an upscaler builds the pixels from the unfiltered samples of the last eight frames instead of its resampled history: sharper lines, textures and edges with less flicker (on by default). Takes eight pictures of the internal resolution, 60 MB for a 1920x1080 output at 67 %; 0 for comparison and to free it", CVarType::Bool,
+            []() { return std::string(PostProcessStack::GetTAAURawFrames() ? "1" : "0"); },
+            [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetTAAURawFrames(b); return true; });
         AddValue("r.RebuildSync", "Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix)", CVarType::Bool,
             []() { return std::string(PostProcessStack::GetRebuildSync() ? "1" : "0"); },
             [](const std::string& t) { bool b; if (!ParseBool(t, b)) return false; PostProcessStack::SetRebuildSync(b); return true; });
         AddValue("r.PassSplit", "The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on", CVarType::Int,
             []() { return std::to_string(PassSplit::GetMode()); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; PassSplit::SetMode(i); return true; });
+        AddValue("r.UniformCache", "A value a shader program already holds is not sent to the graphics driver again (on by default; the same image, less CPU time): 0 every value is sent, 1 on, 2 on and each value left out is compared with the driver's (slow, for tests)", CVarType::Int,
+            []() { return std::to_string(OpenGLShader::GetValueMode()); },
+            [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; OpenGLShader::SetValueMode(i); return true; });
         AddValue("t.MaxFPS", "Frame rate limit (0 = unlimited)", CVarType::Int,
             []() { return std::to_string(ProjectSettings::Quality().TargetFrameRate); },
             [](const std::string& t) { int i; if (!ParseInt(t, i)) return false; ProjectSettings::Quality().TargetFrameRate = std::max(0, i); return true; });

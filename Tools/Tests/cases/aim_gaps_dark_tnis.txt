@@ -2,6 +2,9 @@
 # Liste 1 item 7 (327 / 328): while aiming with TAA + NIS the gaps between the pyramid's cubes were paler than with SSAA. The gap is the cubes' dark
 # texture border, about one output pixel wide: the materials were sampled from the output resolution's mip, one coarser than native TAA, and the
 # border spread over three rows. Pixels of the pyramid more than 16 levels off SSAA: old 1.8 %, now 1.0-1.1 %
+# Then the finer texture at every angle while the surface is still or slow (the pyramid's sides are turned away from the camera): the depth of the vertical gaps
+# 0.856 -> 0.884 of SSAA's, their error 4.76 -> 4.59 levels; the horizontal seams 0.920 -> 0.957, 3.61 -> 3.47
+# check: python3 -I {dir}/checks/gap_depth.py {work} 0.870 4.68 0.940 3.54
 timeout 600
 fixed_step 60
 wait 60

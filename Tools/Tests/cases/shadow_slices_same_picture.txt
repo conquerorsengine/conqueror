@@ -1,0 +1,86 @@
+# template: fps
+# matrix: CULL=0 1
+# Liste 1 item 14: a cascade of the sun's shadow map draws only the objects whose shadow a pixel that reads this cascade can see (ShadowPass.cpp
+# ReceiverSlice). The picture stays the same: two editors, one that draws every object everywhere (r.FrustumCulling 0) and one that leaves them out, must show
+# the same views identical in every pixel, with the template's sun and with a low one whose long shadows come from far outside the view (4 cascades, 160 m,
+# soft edges). "off" has no shadows: every view really shows some
+# check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=440,230,1520,770 high0_0=high1_0 high0_1=high1_1 high0_2=high1_2 high0_3=high1_3 high0_4=high1_4 low0_0=low1_0 low0_1=low1_1 low0_2=low1_2 low0_3=low1_3 low0_4=low1_4 low1_0!=off1_0 low1_1!=off1_1 low1_2!=off1_2 low1_3!=off1_3 low1_4!=off1_4
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+random_seed 7
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+cvar r.FrustumCulling {matrix}
+camera 2 1.6 6 2.4 0 3.6
+wait 20
+screenshot_frames {work}/high{matrix}_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/high{matrix}_1 1
+wait 3
+camera 30 40 -20 0 0 -8
+wait 20
+screenshot_frames {work}/high{matrix}_2 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/high{matrix}_3 1
+wait 3
+camera 14 7 6 0 0 -20
+wait 20
+screenshot_frames {work}/high{matrix}_4 1
+wait 3
+entity rotate "Directional Light" -14 -40 0
+render_setting Shadows.CascadeCount 4
+render_setting Shadows.Distance 160
+render_setting Shadows.Softness 2
+render_setting Shadows.Quality VerySoft
+camera 2 1.6 6 2.4 0 3.6
+wait 20
+screenshot_frames {work}/low{matrix}_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/low{matrix}_1 1
+wait 3
+camera 30 40 -20 0 0 -8
+wait 20
+screenshot_frames {work}/low{matrix}_2 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/low{matrix}_3 1
+wait 3
+camera 14 7 6 0 0 -20
+wait 20
+screenshot_frames {work}/low{matrix}_4 1
+wait 3
+cvar r.Shadows 0
+camera 2 1.6 6 2.4 0 3.6
+wait 20
+screenshot_frames {work}/off{matrix}_0 1
+wait 3
+camera 9 25 35 0 1 -12
+wait 20
+screenshot_frames {work}/off{matrix}_1 1
+wait 3
+camera 30 40 -20 0 0 -8
+wait 20
+screenshot_frames {work}/off{matrix}_2 1
+wait 3
+camera 5 8 170 -4 1 -4
+wait 20
+screenshot_frames {work}/off{matrix}_3 1
+wait 3
+camera 14 7 6 0 0 -20
+wait 20
+screenshot_frames {work}/off{matrix}_4 1
+wait 3
+quit

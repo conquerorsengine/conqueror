@@ -1,0 +1,63 @@
+# template: fps
+# matrix: PLAIN=0 1
+# Liste 1 item 14: while the camera stands still, TAA + NIS drew every pixel with a program that also looks for moving objects and their shadows (1.75 ms at 1080p on an RX 580 at a low clock).
+# Now the regions nothing moving reaches (TAAUStillRegions.cqsh) get a smaller one (TAAUStillPlain.cqsh, 0.95 ms). Both must give the same image: the sliding targets under the bridge with
+# their shadows, a falling target, a target moved away and back, the first frames after a turn and an aim, a scene without the sun's shadow; no pixel different in any frame
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+cvar r.TAAUPlain {matrix}
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 1.5 0.9 -2.3
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float -2
+wait 3
+screenshot_frames {work}/stl{matrix}_targets 30
+wait 34
+script call "Target 0" OnShot Player -12.0 1.45 -27.0
+entity move Player -10.2 0.9 -24.0
+wait 2
+script set Player@FirstPersonShooter yaw float 31
+script set Player@FirstPersonShooter pitch float -5
+wait 24
+screenshot_frames {work}/stl{matrix}_fall 30
+wait 34
+script set Player@FirstPersonShooter yaw float 80
+wait 2
+screenshot_frames {work}/stl{matrix}_turn 24
+wait 28
+entity move Player 0 0.9 9
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 30
+script set Player@FirstPersonShooter aimInput bool true
+wait 40
+screenshot_frames {work}/stl{matrix}_aim 20
+wait 24
+script set Player@FirstPersonShooter aimInput bool false
+wait 40
+cvar r.Upscaler 1
+wait 60
+screenshot_frames {work}/stl{matrix}_fsr1 20
+wait 24
+stop
+wait 30
+image_seq_brighter {work}/stl0_targets {work}/stl{matrix}_targets 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl{matrix}_targets {work}/stl0_targets 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl0_fall {work}/stl{matrix}_fall 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl{matrix}_fall {work}/stl0_fall 0 29 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl0_turn {work}/stl{matrix}_turn 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl{matrix}_turn {work}/stl0_turn 0 23 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl0_aim {work}/stl{matrix}_aim 0 19 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl{matrix}_aim {work}/stl0_aim 0 19 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl0_fsr1 {work}/stl{matrix}_fsr1 0 19 432 188 1526 776 diff 0.05 max 0
+image_seq_brighter {work}/stl{matrix}_fsr1 {work}/stl0_fsr1 0 19 432 188 1526 776 diff 0.05 max 0
+quit

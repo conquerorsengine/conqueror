@@ -101,24 +101,15 @@ float SceneCoverageAt(vec2 fragCoord, float pull)
         ivec2 t = clamp(b + o, ivec2(0), sz - 1);
         float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
         float sceneDepth = texelFetch(u_SceneDepth, t, 0).r;
-        if (sceneDepth >= 1.0)
-        {
-            cover += w;   // sky
-            continue;
-        }
         vec2 ndc = (vec2(t) + 0.5) / vec2(sz) * 2.0 - 1.0 - u_JitterNDC;
         vec4 n4 = u_InvViewProjection * vec4(ndc, -1.0, 1.0);
         vec4 m4 = u_InvViewProjection * vec4(ndc, 0.0, 1.0);
         vec3 n = n4.xyz / n4.w;
         vec3 d = m4.xyz / m4.w - n;
-        if (abs(d.y) < 1e-8)
-            continue;
-        float tt = -n.y / d.y;
-        if (tt < 0.0)
-            continue;
+        float tt = abs(d.y) < 1e-8 ? -1.0 : -n.y / d.y;
         vec4 pc = u_ViewProjection * vec4(n + tt * d - normalize(d) * pull, 1.0);
-        if (pc.z / pc.w * 0.5 + 0.5 <= sceneDepth)
-            cover += w;
+        bool shown = tt >= 0.0 && pc.z / pc.w * 0.5 + 0.5 <= sceneDepth;
+        cover += sceneDepth >= 1.0 || shown ? w : 0.0;   // (1.0: sky)
     }
     return cover;
 }
@@ -131,41 +122,39 @@ float LinearDistance(float depth)
 // 355: coverage from the exact depth: every sample of the pixel cuts the ground plane with its own ray, and the grid point (with
 // the same pull-forward margin) is visible if it is in front of that sample's depth. No accumulation: identical frame to frame
 // while the camera is still, this frame itself while moving. range: the nearest / farthest distance of the pixel's samples (1e30: sky)
+// The ends of the ray are a linear function of the NDC before the projective divide: two multiply-adds per sample with the
+// columns of the inverse matrix. Only the point's z / w is needed for the comparison (the 3rd / 4th row of the matrix)
+float SampleCover(ivec2 ip, int s, float pull, inout vec2 range)
+{
+    ivec2 sub = ivec2(s % u_ExactFactor, s / u_ExactFactor);
+    float sceneDepth = texelFetch(u_ExactDepth, ip * u_ExactFactor + sub, 0).r;
+    float sampleDistance = LinearDistance(sceneDepth);
+    range = vec2(min(range.x, sampleDistance), max(range.y, sampleDistance));
+    vec4 rowZ = vec4(u_ViewProjection[0][2], u_ViewProjection[1][2], u_ViewProjection[2][2], u_ViewProjection[3][2]);
+    vec4 rowW = vec4(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3], u_ViewProjection[3][3]);
+    vec2 ndc = (vec2(ip) + (vec2(sub) + 0.5) / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0;
+    vec4 xy = u_InvViewProjection[0] * ndc.x + u_InvViewProjection[1] * ndc.y + u_InvViewProjection[3];
+    vec4 n4 = xy - u_InvViewProjection[2];
+    vec3 n = n4.xyz / n4.w;
+    vec3 d = xy.xyz / xy.w - n;
+    float tt = abs(d.y) < 1e-8 ? -1.0 : -n.y / d.y;
+    vec4 p = vec4(n + tt * d - normalize(d) * pull, 1.0);
+    bool shown = tt >= 0.0 && dot(rowZ, p) / dot(rowW, p) * 0.5 + 0.5 <= sceneDepth;
+    return sceneDepth >= 1.0 || shown ? 1.0 : 0.0;   // (1.0: sky)
+}
+
 float ExactCoverage(ivec2 ip, float pull, out vec2 range)
 {
     range = vec2(1e30, 0.0);
-    // The ends of the ray are a linear function of the NDC before the projective divide: two multiply-adds per sample with the
-    // columns of the inverse matrix. Only the point's z / w is needed for the comparison (the 3rd / 4th row of the matrix)
-    mat4 inv = u_InvViewProjection;
-    vec4 rowZ = vec4(u_ViewProjection[0][2], u_ViewProjection[1][2], u_ViewProjection[2][2], u_ViewProjection[3][2]);
-    vec4 rowW = vec4(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3], u_ViewProjection[3][3]);
     float cover = 0.0;
     int samples = u_ExactFactor * u_ExactFactor;
-    for (int s = 0; s < samples; ++s)
-    {
-        ivec2 sub = ivec2(s % u_ExactFactor, s / u_ExactFactor);
-        float sceneDepth = texelFetch(u_ExactDepth, ip * u_ExactFactor + sub, 0).r;
-        float sampleDistance = LinearDistance(sceneDepth);
-        range = vec2(min(range.x, sampleDistance), max(range.y, sampleDistance));
-        if (sceneDepth >= 1.0)
-        {
-            cover += 1.0;   // sky
-            continue;
-        }
-        vec2 ndc = (vec2(ip) + (vec2(sub) + 0.5) / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0;
-        vec4 xy = inv[0] * ndc.x + inv[1] * ndc.y + inv[3];
-        vec4 n4 = xy - inv[2];
-        vec3 n = n4.xyz / n4.w;
-        vec3 d = xy.xyz / xy.w - n;
-        if (abs(d.y) < 1e-8)
-            continue;
-        float tt = -n.y / d.y;
-        if (tt < 0.0)
-            continue;
-        vec4 p = vec4(n + tt * d - normalize(d) * pull, 1.0);
-        if (dot(rowZ, p) / dot(rowW, p) * 0.5 + 0.5 <= sceneDepth)
-            cover += 1.0;
-    }
+    // A loop with a fixed end for the usual factor: its reads are side by side. One after the other (an end known only at run time, a sample left early) the pixels waited for each
+    CQ_BRANCH if (samples == 9)
+        for (int s = 0; s < 9; ++s)
+            cover += SampleCover(ip, s, pull, range);
+    else
+        for (int s = 0; s < samples; ++s)
+            cover += SampleCover(ip, s, pull, range);
     return cover / float(samples);
 }
 
@@ -224,12 +213,21 @@ bool ExactMatchesScene(vec2 fragCoord, vec2 own)
     int blocks = (side + 1) / 2;
     vec2 first = (floor(fragCoord) - float(u_ExactRadius)) * float(u_ExactFactor) + 1.0;
     vec2 texel = 1.0 / vec2(textureSize(u_ExactDepth, 0));
-    CQ_LOOP for (int i = 0; i < blocks * blocks; ++i)
+    // (Eight blocks side by side: one after the other every pixel at an edge waited for up to 64 reads)
+    CQ_LOOP for (int i = 0; i < blocks * blocks; i += 8)
     {
-        vec4 g = textureGather(u_ExactDepth, (first + vec2(min(ivec2(i % blocks, i / blocks) * 2, ivec2(side - 2)))) * texel, 0);
-        vec4 d = mix(u_ProjZ.y / (g * 2.0 - 1.0 + u_ProjZ.x), vec4(1e30), greaterThanEqual(g, vec4(1.0)));
-        nearOk = nearOk || any(lessThanEqual(d * 0.97 - 0.01, vec4(sceneNear)));
-        farOk = farOk || any(greaterThanEqual(d, vec4(farLimit)));
+        vec4 nearest = vec4(1.0), farthest = vec4(0.0);
+        for (int k = 0; k < 8; ++k)
+        {
+            int at = min(i + k, blocks * blocks - 1);
+            vec4 g = textureGather(u_ExactDepth, (first + vec2(min(ivec2(at % blocks, at / blocks) * 2, ivec2(side - 2)))) * texel, 0);
+            nearest = min(nearest, g);
+            farthest = max(farthest, g);
+        }
+        vec4 dn = mix(u_ProjZ.y / (nearest * 2.0 - 1.0 + u_ProjZ.x), vec4(1e30), greaterThanEqual(nearest, vec4(1.0)));
+        vec4 df = mix(u_ProjZ.y / (farthest * 2.0 - 1.0 + u_ProjZ.x), vec4(1e30), greaterThanEqual(farthest, vec4(1.0)));
+        nearOk = nearOk || any(lessThanEqual(dn * 0.97 - 0.01, vec4(sceneNear)));
+        farOk = farOk || any(greaterThanEqual(df, vec4(farLimit)));
         CQ_BRANCH if (nearOk && farOk)
             return true;
     }

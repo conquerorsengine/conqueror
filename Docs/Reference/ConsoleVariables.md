@@ -4,6 +4,12 @@
 
 Open the Console panel and type a name to read it, `name value` to set it, `name default` to restore it. Values set here override the scene / project settings at runtime. `Config/ConsoleVariables.ini` in the project is applied on load (one `name value` per line). Scripts use `CVarGet` / `CVarSet` / `ConsoleCommand`.
 
+## Animation (`a.*`)
+
+| Variable | Default | Description |
+|---|---|---|
+| `a.ParallelAnimation` | `1` | The poses of animated characters that do not depend on each other are worked out on several processor cores (on by default; the same poses): 0 one after the other |
+
 ## AI (`ai.*`)
 
 | Variable | Default | Description |
@@ -61,9 +67,10 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.Nanite.Occlusion` | `1` | Virtual Geometry two-pass occlusion culling with a depth pyramid (HZB); 0 draws every cluster in view |
 | `r.OpaqueSort` | `1` | Opaque draw order: 1 front to back, alpha-tested (cutout) after opaque (default); 0 submission order |
 | `r.PassSplit` | `-1` | The engine ends the driver's batches of the scene pass itself, without a submission, and waits once for the pixels at the start of each (radeonsi can submit after a batch in the middle of the pass without a wait: objects missing for a frame): -1 on radeonsi only, 0 off, 1 on |
-| `r.PlainSurfaces` | `1` | Opaque surfaces with the standard shading model run a shorter surface program while no point / spot / area light, probe, traced GI or lightmap reaches anything on screen (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
+| `r.PlainSurfaces` | `1` | Opaque surfaces run a surface program without what they do not need: in frames without probes, traced GI or a lightmap a short one (with the light loops only where a point / spot / area light reaches the object), otherwise the whole one without the alpha clip (the same image, less GPU time): 1 on, 0 every surface runs the whole program |
 | `r.PostProcess` | `1` | Whole post processing stack on/off |
 | `r.Quality` | `2` | Quality level: 0 Low, 1 Medium, 2 High, 3 Ultra |
+| `r.RayDepthTiles` | `1` | The rays of screen-space GI and reflections and the samples of the ambient occlusion look at the nearest depth of their block of the screen first and read the full depth only where something can be in the way (on by default): the same picture in less time; 0 for comparison |
 | `r.RebuildSync` | `1` | Wait for the GPU after the scene render targets are rebuilt and flush before a view's extra draws in the same frame (AMD Polaris / radeonsi workaround; the wait is off by default with Mesa 26.1 or newer, which has the fix) |
 | `r.RTAO` | `0` | Ray traced ambient occlusion (scene BVH instead of the depth buffer) on/off |
 | `r.RTGI` | `0` | Ray traced global illumination (Lumen-style probes traced against the scene) on/off |
@@ -86,9 +93,16 @@ Open the Console panel and type a name to read it, `name value` to set it, `name
 | `r.SSGIFilterGroups` | `-1` | The spatial filter of the screen space global illumination: 1 in compute groups that share their texture reads, 0 as a pixel shader, -1 the engine times both when it starts and keeps the faster one (the same image) |
 | `r.SSR` | `0` | Screen space reflections on/off |
 | `r.TAADebug` | `0` | TAA debug view: 0 off, 1 per-pixel history path (red moving, green settled, cyan calm, blue trusted, yellow clamped, magenta sky, white no history) |
-| `r.TAARegions` | `1` | TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program (the same image, less GPU time), 0 the whole image runs the whole program |
+| `r.TAAMoveRegions` | `1` | TAA by regions while the camera moves (on by default): the parts of the image without an edge between two surfaces or a moving object in reach run a shorter TAA program, the same image in less GPU time; 0 the whole image runs the whole program, 2 checks it: both programs run in those parts, which are shown darker, and a pixel in which they do not agree is magenta |
+| `r.ShadowMeshes` | `1` | The sun's shadow map draws meshes from positions-only copies without the triangles turned away from the light (on by default; the same image, less GPU time): 0 draws the meshes themselves |
+| `r.ShadowReuse` | `1` | A cascade of the sun's shadow map in which nothing changed since the last frame (the light, the camera's place, every object in it) is not drawn again (on by default; the same image, less GPU and CPU time): 0 draws every cascade in every frame |
+| `r.TAAQuiet` | `1` | TAA programs for frames without water or a moving transparent object, with their own ones for a frame in which a light changes, such as a muzzle flash (on by default; the same image, less GPU time): 0 runs the full program in every frame |
+| `r.TAARegions` | `1` | TAA by regions: 1 while the camera stands still, the parts of the image no moving object reaches run a shorter TAA program and are not searched for moving shadows by the hold of a still picture (the same image, less GPU time), 0 the whole image runs the whole program |
+| `r.TAAUPlain` | `1` | While the camera moves, the pixels of TAA with an upscaler whose samples all lie on one surface get a small resolve program, while it stands still all that nothing moving reaches; the others get the whole one (on by default): the same picture in less time; 0 for comparison |
+| `r.TAAURawFrames` | `1` | While the camera moves, TAA with an upscaler builds the pixels from the unfiltered samples of the last eight frames instead of its resampled history: sharper lines, textures and edges with less flicker (on by default). Takes eight pictures of the internal resolution, 60 MB for a 1920x1080 output at 67 %, and 30 MB more while objects move by themselves; 0 for comparison and to free it |
 | `r.TemporalStability` | `1` | Temporal stability for single-frame AA methods: 1 on (the method's result is accumulated over sub-pixel jittered frames like TAA; SMAA T2x averages only flickering pixels), 0 off |
 | `r.Tonemapper` | `2` | 0 none, 1 Neutral, 2 ACES, 3 AgX, 4 Reinhard |
+| `r.UniformCache` | `1` | A value a shader program already holds is not sent to the graphics driver again (on by default; the same image, less CPU time): 0 every value is sent, 1 on, 2 on and each value left out is compared with the driver's (slow, for tests) |
 | `r.Upscaler` | `0` | Upscaler: 0 off (native), 1 FSR 1, 2 CAS, 3 NIS, 4 TAAU, 5 TSR, 6 DLSS, 7 XeSS, 8 MetalFX, 9 PSSR, 10 FSR 2, 11 Bilinear, 12 Nearest-Neighbor, 13 Lanczos, 14 SGSR, 15 SGSR 2 (an upscaler this system cannot run falls back to FSR 1) |
 | `r.Vignette` | `1` | Vignette on/off |
 | `r.VolumetricClouds` | `1` | Volumetric clouds on/off |

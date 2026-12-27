@@ -4,6 +4,7 @@
 #include "Core/Time/Timestep.h"
 #include "AISystem/Navigation/NavMesh.h"
 #include "Renderer/RenderSettings.h"
+#include "Scene/EntityParents.h"
 
 #include <glm/glm.hpp>
 #include <entt/entt.hpp>
@@ -532,7 +533,7 @@ namespace Conqueror
         std::vector<LayerInfo> m_Layers;
 
         // Hierarchy data
-        std::unordered_map<entt::entity, entt::entity> m_EntityParent; // child -> parent
+        EntityParents m_EntityParent; // child -> parent
         std::unordered_map<entt::entity, std::vector<entt::entity>> m_EntityChildren; // parent -> children
         std::vector<entt::entity> m_EntityOrder;   // 394: the persistent object order (GetEntityOrder)
 

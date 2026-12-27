@@ -181,7 +181,12 @@ void main()
         // 338: TAAU (output resolution) + the lit / unlit difference at the internal resolution, upscaled
         // bilinearly
         float t = u_HasTransmittance == 1 ? clamp(texture(u_Transmittance, v_UV).r, 0.0, 1.0) : 1.0;
-        FragColor = vec4(clamp(scene.rgb * t + texture(u_Lit, v_UV).rgb - texture(u_Unlit, v_UV).rgb * t, 0.0, 1.0), 1.0);
+        vec3 lit = texture(u_Lit, v_UV).rgb, unlit = texture(u_Unlit, v_UV).rgb * t;
+        // Liste 1 item 7: a light multiplies what the surface shows: the detail TAAU has beyond the internal resolution grows or fades with it (0.055: sRGB's offset, as in
+        // ExactHist.cqsh's MoveVignette). Only the difference added, the asphalt behind a car whose brake light goes out was 3.5 levels from SSAA, now 3.0. Not under a particle (its
+        // own light is in the difference)
+        vec3 ratio = t > 0.999 ? clamp((lit + 0.055) / (unlit + 0.055), vec3(0.0), vec3(3.0)) : vec3(1.0);
+        FragColor = vec4(clamp(lit + (scene.rgb * t - unlit) * ratio, 0.0, 1.0), 1.0);
         return;
     }
     vec4 gn = texelFetch(u_GNormal, p, 0);

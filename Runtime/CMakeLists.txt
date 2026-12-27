@@ -1,4 +1,4 @@
-project(ConquerorRuntime)
+project(ConquerorsRuntime)
 
 # Collect all source files
 file(GLOB_RECURSE RUNTIME_SOURCES CONFIGURE_DEPENDS

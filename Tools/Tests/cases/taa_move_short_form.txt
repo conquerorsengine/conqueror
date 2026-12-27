@@ -1,0 +1,112 @@
+# template: fps
+# Liste 1 item 14: while the camera moves the 16x16 pixel regions without an edge or a moving object are drawn by a short form of native TAA
+# (TAAMovePlain.cqsh; TAAMoveCells / TAAMoveRegions.cqsh find them), the others by the whole one (TAAMove.cqsh: 4.5 ms at 1080p on an RX 580 when it drew the
+# whole image). r.TAAMoveRegions 2 runs both in the plain regions: darker where the colour, the state and the coverage agree, magenta where not. Strafing past
+# the bridge, walking with a jump, over the floor, under the sky, turning on the spot, up the ramp: no magenta pixel in any of the 186 frames, and the short
+# form has at least a quarter of the picture in each of the six
+# check: python3 -I {dir}/checks/taa_check_picture.py {work} rect=432,188,1526,776 least=0.25 check_strafe check_jump check_floor check_sky check_turn check_ramp
+timeout 900
+fixed_step 60
+wait 60
+focus Game
+random_seed 7
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 0
+cvar r.TAAMoveRegions 2
+play
+wait 30
+render_setting Post.CloudWindSpeed 0
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 4
+script set Player@FirstPersonShooter pitch float 2
+wait 60
+key_down D
+wait 6
+screenshot_frames {work}/check_strafe 30
+wait 34
+key_up D
+wait 4
+key_down W
+key Space
+wait 2
+screenshot_frames {work}/check_jump 44
+wait 48
+key_up W
+wait 4
+script set Player@FirstPersonShooter pitch float -35
+key_down A
+wait 4
+screenshot_frames {work}/check_floor 24
+wait 28
+key_up A
+wait 4
+script set Player@FirstPersonShooter pitch float 30
+key_down D
+wait 4
+screenshot_frames {work}/check_sky 24
+wait 28
+key_up D
+wait 4
+script set Player@FirstPersonShooter pitch float 0
+screenshot_frames {work}/check_turn 24
+script set Player@FirstPersonShooter yaw float 7
+wait 1
+script set Player@FirstPersonShooter yaw float 10
+wait 1
+script set Player@FirstPersonShooter yaw float 13
+wait 1
+script set Player@FirstPersonShooter yaw float 16
+wait 1
+script set Player@FirstPersonShooter yaw float 19
+wait 1
+script set Player@FirstPersonShooter yaw float 22
+wait 1
+script set Player@FirstPersonShooter yaw float 25
+wait 1
+script set Player@FirstPersonShooter yaw float 28
+wait 1
+script set Player@FirstPersonShooter yaw float 31
+wait 1
+script set Player@FirstPersonShooter yaw float 34
+wait 1
+script set Player@FirstPersonShooter yaw float 37
+wait 1
+script set Player@FirstPersonShooter yaw float 40
+wait 1
+script set Player@FirstPersonShooter yaw float 43
+wait 1
+script set Player@FirstPersonShooter yaw float 46
+wait 1
+script set Player@FirstPersonShooter yaw float 49
+wait 1
+script set Player@FirstPersonShooter yaw float 52
+wait 1
+script set Player@FirstPersonShooter yaw float 55
+wait 1
+script set Player@FirstPersonShooter yaw float 58
+wait 1
+script set Player@FirstPersonShooter yaw float 61
+wait 1
+script set Player@FirstPersonShooter yaw float 64
+wait 1
+script set Player@FirstPersonShooter yaw float 67
+wait 1
+script set Player@FirstPersonShooter yaw float 70
+wait 1
+script set Player@FirstPersonShooter yaw float 73
+wait 1
+wait 6
+entity move Player 0 0.9 0
+script set Player@FirstPersonShooter yaw float 0
+wait 4
+key_down W
+wait 4
+screenshot_frames {work}/check_ramp 40
+wait 44
+key_up W
+wait 4
+stop
+wait 10
+quit

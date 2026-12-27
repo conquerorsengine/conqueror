@@ -149,6 +149,13 @@ namespace Conqueror::GLEmu
             { "u_GIProbeData", FixedSamplerKind::LinearClamp },         // texelFetch
             { "u_APVPositionTex", FixedSamplerKind::LinearClamp },      // texelFetch
             { "u_APVSHTex", FixedSamplerKind::LinearClamp },            // texelFetch
+            // TAA with an upscaler: sixteen textures in the resolve program and the map of the regions in its vertex stage (one sampler more than Direct3D 11
+            // has); these are read with texelFetch only
+            { "u_RegionMask", FixedSamplerKind::LinearClamp },
+            { "u_ExactShare", FixedSamplerKind::LinearClamp },
+            { "u_ExactPrevShare", FixedSamplerKind::LinearClamp },
+            { "u_InternalMask", FixedSamplerKind::LinearClamp },
+            { "u_ShadowHistory", FixedSamplerKind::LinearClamp },
             { "u_IBLPrefiltered", FixedSamplerKind::TrilinearClamp },   // EnvironmentMap prefiltered: LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE
             { "u_ReflectionProbes", FixedSamplerKind::TrilinearClamp }, // the prefiltered cubes of the captured EnvironmentMaps
         };

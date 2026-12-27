@@ -1,0 +1,61 @@
+# template: fps
+# matrix: TILES=0 1
+# Liste 1 item 14: the ambient occlusion's 16 samples per pixel look at the nearest depth of each 4x4 block first (r.RayDepthTiles, DepthTiles.cqsh):
+# one with nothing in front of it does not read the depth itself. The answer is the same as from the full depth: two editors, one without and one with it,
+# must show five views identical in every pixel (the floor from near, the cubes' gaps from near, three wide ones; edit mode, nothing moves; no clouds, no
+# auto exposure: those change by themselves). "off" has no occlusion: every view really shows some
+# check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=440,230,1520,770 on0_0=on1_0 on0_1=on1_1 on0_2=on1_2 on0_3=on1_3 on0_4=on1_4 on1_0!=off1_0 on1_1!=off1_1 on1_2!=off1_2 on1_3!=off1_3 on1_4!=off1_4
+timeout 300
+fixed_step 60
+wait_until 3000 layout_settled
+wait 10
+focus Viewport
+random_seed 7
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+cvar r.RayDepthTiles {matrix}
+camera 2 1.6 6 2.4 0 3.6
+wait 20
+screenshot_frames {work}/on{matrix}_0 1
+wait 3
+camera 1.2 0.7 -14.5 0 1 -20
+wait 20
+screenshot_frames {work}/on{matrix}_1 1
+wait 3
+camera 0 3 5 0 1 -20
+wait 20
+screenshot_frames {work}/on{matrix}_2 1
+wait 3
+camera 8 2 -5 -6 1 -22
+wait 20
+screenshot_frames {work}/on{matrix}_3 1
+wait 3
+camera 6 1 -20 0 1 -30
+wait 20
+screenshot_frames {work}/on{matrix}_4 1
+wait 3
+render_setting Post.AmbientOcclusion 0
+camera 2 1.6 6 2.4 0 3.6
+wait 20
+screenshot_frames {work}/off{matrix}_0 1
+wait 3
+camera 1.2 0.7 -14.5 0 1 -20
+wait 20
+screenshot_frames {work}/off{matrix}_1 1
+wait 3
+camera 0 3 5 0 1 -20
+wait 20
+screenshot_frames {work}/off{matrix}_2 1
+wait 3
+camera 8 2 -5 -6 1 -22
+wait 20
+screenshot_frames {work}/off{matrix}_3 1
+wait 3
+camera 6 1 -20 0 1 -30
+wait 20
+screenshot_frames {work}/off{matrix}_4 1
+wait 3
+quit

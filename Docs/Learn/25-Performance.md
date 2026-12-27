@@ -38,21 +38,28 @@ Keep the editor window open while it records: a minimized window renders nothing
 after 45 seconds with what it has).
 
 The TAA pass also shows which of its three programs ran: `TAA program: still (TAAStill)` while the camera stands still,
-`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with particles, water, a light change,
-a widening field of view or the TAA debug view. The still program runs only in the 16x16 pixel regions a moving object reaches
-(the object, its shadow, its occlusion); the rest of the image runs its shorter form, `TAA program: still, plain regions
-(TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the regions. Together they are the `TAA` row;
-`r.TAARegions 0` turns the split off to compare.
+`TAA program: moving (TAAMove)` while it moves and `TAA program: full (TAA)` in frames with a widening field of view or the TAA
+debug view. In a frame in which a light changes, such as a muzzle flash, the first two run with that change in them (`TAAStillLight`,
+`TAAMoveLight`), at about the same cost. Particles cost TAA nothing extra: their layer is laid over the finished image. Water and moving
+transparent objects need the full program only where they are, in the 16x16 pixel regions they reach (`TAA program: full (TAA),
+near water or a transparent object`); `r.TAAQuiet 0` runs the full program over the whole image to compare. The still program
+runs only in the regions a moving object reaches (the object, its shadow, its occlusion); the rest of the image runs its shorter
+form, `TAA program: still, plain regions (TAAStillPlain)`, with the same result. `TAA regions` is the small pass that finds the
+regions. Together they are the `TAA` row; `r.TAARegions 0` turns the split off to compare.
 
 The `SSGI` row (bounce light) contains `SSGI rays`, `SSGI accumulation` and `SSGI filter`. The filter exists in two versions with the same image; the
 engine times both in the first seconds and keeps the one that is faster on this graphics card. The report's `SSGI filter:` line shows the choice and both
 times, `r.SSGIFilterGroups` sets one by hand.
 
-The `Opaque` row is the scene's surfaces. Opaque materials with the standard shading model run a program less than half as long
-while no point, spot or area light, reflection or light probe, traced GI or lightmap reaches anything on screen; as soon as one does,
-the whole program takes over, with the same result. A light with an intensity of 0, or whose range ends outside the view, costs
-nothing. So a scene lit by the sun and the sky draws fastest, and a small **Range** on local lights helps.
+The `Opaque` row is the scene's surfaces. In frames without reflection or light probes, traced GI or a lightmap, opaque materials with
+the standard shading model run a program less than half as long; objects a point, spot or area light reaches run it with the light loops.
+Other opaque surfaces run the whole program without its alpha clip, only **Cutout** and transparent materials run all of it. The result is the
+same. A light with an intensity of 0, or whose range ends outside the view, costs nothing. So a scene lit by the sun and the sky draws fastest,
+and a small **Range** on local lights helps: only the objects inside it pay for the light.
 `r.PlainSurfaces 0` turns the short programs off to compare.
+
+On the CPU side, a value a shader program already holds is not sent to the graphics driver again. Objects whose materials differ in a
+few values only, or not at all, therefore cost little to draw. `r.UniformCache 0` sends every value to compare.
 
 > Sending a report with a bug about speed helps most: it names the GPU and shows exactly which pass costs the time.
 
@@ -103,7 +110,7 @@ paths in the Game view while playing.
 |------|-------|
 | Resolution | An upscaler with a temporal anti-aliasing method ([Anti-Aliasing & Upscaling](11-AntiAliasing.md)) |
 | Screen-space GI, AO and reflections | The Lighting window's Post FX tab |
-| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab). Objects that share a mesh are drawn into each cascade in one call, so many copies of one mesh cost far fewer calls than many different meshes |
+| Shadows | Shadow Distance and Cascade Count (Lighting window > Shadows tab). Objects that share a mesh are drawn into each cascade in one call, so many copies of one mesh cost far fewer calls than many different meshes. A mesh of 200 triangles or more casts its shadow from a smaller copy that holds the positions only (about a quarter of the mesh's own graphics memory), without the triangles turned away from the sun; `r.ShadowMeshes 0` draws the meshes themselves to compare, the shadow is the same. A cascade in which nothing changed since the last frame (the light, the camera's place, every object in it) is not drawn again: a still view of a still scene costs no shadow drawing. Animated characters, wind, cutout materials and virtual geometry are drawn in every frame. **Stats** shows how many cascades were reused; `r.ShadowReuse 0` draws all of them |
 
 ## Related
 

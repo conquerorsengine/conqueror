@@ -46,7 +46,7 @@ namespace Conqueror
 
         glm::ivec4 FeatureFlags;
         glm::ivec4 DebugParams;   // x: view mode (0 normal, 1 unlit, 2 normals, 3 lighting only, 4 metal/rough, 5 AO), y: area light count
-        glm::vec4 RenderParams;   // x: material texture mip bias (the upscaler's internal resolution: log2(scale), 0 at native), y, z: GetCurrentTemporalDetailLodBias / NearDetailLod
+        glm::vec4 RenderParams;   // x: material texture mip bias (the upscaler's internal resolution: log2(scale), 0 at native), y, z, w: GetCurrentTemporalDetailLodBias / NearDetailLod / RawFrames
 
         // Ray Traced GI probe volume (RayTracedGI): zero = off
         glm::vec4 GIVolume0;      // xyz the smallest cell, w the probe spacing

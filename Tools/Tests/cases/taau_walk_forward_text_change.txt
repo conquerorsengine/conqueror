@@ -1,0 +1,214 @@
+# template: fps
+# serial
+# Walking towards a large board with a page of small text; at frame 20 the board shows another page. Where the picture grows TAA + NIS makes its pixels of the raw samples of the last
+# eight frames (ExactHist.cqsh RawColor): the samples of the old page have to go at once (PictureChanged). TAA + NIS against SSAA (mean difference in levels, the first frame with the
+# new page / the mean of the 18 frames): 2.89 / 2.09 before the raw samples, 3.45 / 2.02 with them but without PictureChanged, 2.92 / 1.97 with it
+# check: python3 -I {dir}/checks/light_change_against_ssaa.py {work} walk_ssaa walk_nis 20 37 3.15 2.03
+timeout 600
+fixed_step 60
+wait 60
+content_drop "{dir}/assets/boards/board_a.png"
+wait 5
+content_drop "{dir}/assets/boards/board_b.png"
+wait 10
+content_drop "{dir}/assets/boards/BoardA.cqmat"
+wait 5
+content_drop "{dir}/assets/boards/BoardB.cqmat"
+wait 10
+create_primitive Cube Board 0 1.75 -16.5
+entity scale Board 4 2 0.1
+material assign Board Assets/BoardA.cqmat
+wait 10
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 0 0.9 -9.0
+material assign Board Assets/BoardA.cqmat
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/walk_ssaa
+entity move Player 0.0000 0.9000 -9.0900
+frame
+entity move Player 0.0000 0.9000 -9.1800
+frame
+entity move Player 0.0000 0.9000 -9.2700
+frame
+entity move Player 0.0000 0.9000 -9.3600
+frame
+entity move Player 0.0000 0.9000 -9.4500
+frame
+entity move Player 0.0000 0.9000 -9.5400
+frame
+entity move Player 0.0000 0.9000 -9.6300
+frame
+entity move Player 0.0000 0.9000 -9.7200
+frame
+entity move Player 0.0000 0.9000 -9.8100
+frame
+entity move Player 0.0000 0.9000 -9.9000
+frame
+entity move Player 0.0000 0.9000 -9.9900
+frame
+entity move Player 0.0000 0.9000 -10.0800
+frame
+entity move Player 0.0000 0.9000 -10.1700
+frame
+entity move Player 0.0000 0.9000 -10.2600
+frame
+entity move Player 0.0000 0.9000 -10.3500
+frame
+entity move Player 0.0000 0.9000 -10.4400
+frame
+entity move Player 0.0000 0.9000 -10.5300
+frame
+entity move Player 0.0000 0.9000 -10.6200
+frame
+entity move Player 0.0000 0.9000 -10.7100
+frame
+entity move Player 0.0000 0.9000 -10.8000
+frame
+material assign Board Assets/BoardB.cqmat
+entity move Player 0.0000 0.9000 -10.8900
+frame
+entity move Player 0.0000 0.9000 -10.9800
+frame
+entity move Player 0.0000 0.9000 -11.0700
+frame
+entity move Player 0.0000 0.9000 -11.1600
+frame
+entity move Player 0.0000 0.9000 -11.2500
+frame
+entity move Player 0.0000 0.9000 -11.3400
+frame
+entity move Player 0.0000 0.9000 -11.4300
+frame
+entity move Player 0.0000 0.9000 -11.5200
+frame
+entity move Player 0.0000 0.9000 -11.6100
+frame
+entity move Player 0.0000 0.9000 -11.7000
+frame
+entity move Player 0.0000 0.9000 -11.7900
+frame
+entity move Player 0.0000 0.9000 -11.8800
+frame
+entity move Player 0.0000 0.9000 -11.9700
+frame
+entity move Player 0.0000 0.9000 -12.0600
+frame
+entity move Player 0.0000 0.9000 -12.1500
+frame
+entity move Player 0.0000 0.9000 -12.2400
+frame
+entity move Player 0.0000 0.9000 -12.3300
+frame
+entity move Player 0.0000 0.9000 -12.4200
+frame
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 0 0.9 -9.0
+material assign Board Assets/BoardA.cqmat
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/walk_nis
+entity move Player 0.0000 0.9000 -9.0900
+frame
+entity move Player 0.0000 0.9000 -9.1800
+frame
+entity move Player 0.0000 0.9000 -9.2700
+frame
+entity move Player 0.0000 0.9000 -9.3600
+frame
+entity move Player 0.0000 0.9000 -9.4500
+frame
+entity move Player 0.0000 0.9000 -9.5400
+frame
+entity move Player 0.0000 0.9000 -9.6300
+frame
+entity move Player 0.0000 0.9000 -9.7200
+frame
+entity move Player 0.0000 0.9000 -9.8100
+frame
+entity move Player 0.0000 0.9000 -9.9000
+frame
+entity move Player 0.0000 0.9000 -9.9900
+frame
+entity move Player 0.0000 0.9000 -10.0800
+frame
+entity move Player 0.0000 0.9000 -10.1700
+frame
+entity move Player 0.0000 0.9000 -10.2600
+frame
+entity move Player 0.0000 0.9000 -10.3500
+frame
+entity move Player 0.0000 0.9000 -10.4400
+frame
+entity move Player 0.0000 0.9000 -10.5300
+frame
+entity move Player 0.0000 0.9000 -10.6200
+frame
+entity move Player 0.0000 0.9000 -10.7100
+frame
+entity move Player 0.0000 0.9000 -10.8000
+frame
+material assign Board Assets/BoardB.cqmat
+entity move Player 0.0000 0.9000 -10.8900
+frame
+entity move Player 0.0000 0.9000 -10.9800
+frame
+entity move Player 0.0000 0.9000 -11.0700
+frame
+entity move Player 0.0000 0.9000 -11.1600
+frame
+entity move Player 0.0000 0.9000 -11.2500
+frame
+entity move Player 0.0000 0.9000 -11.3400
+frame
+entity move Player 0.0000 0.9000 -11.4300
+frame
+entity move Player 0.0000 0.9000 -11.5200
+frame
+entity move Player 0.0000 0.9000 -11.6100
+frame
+entity move Player 0.0000 0.9000 -11.7000
+frame
+entity move Player 0.0000 0.9000 -11.7900
+frame
+entity move Player 0.0000 0.9000 -11.8800
+frame
+entity move Player 0.0000 0.9000 -11.9700
+frame
+entity move Player 0.0000 0.9000 -12.0600
+frame
+entity move Player 0.0000 0.9000 -12.1500
+frame
+entity move Player 0.0000 0.9000 -12.2400
+frame
+entity move Player 0.0000 0.9000 -12.3300
+frame
+entity move Player 0.0000 0.9000 -12.4200
+frame
+record_stop
+stop
+wait 20
+quit

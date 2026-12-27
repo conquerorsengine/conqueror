@@ -1,0 +1,24 @@
+# template: fps
+# serial
+# A path to a point no way leads to (the top of a crate or a wall) ends at the nearest point the start reaches. The search went through the whole floor to
+# find it: 45 ms for one path in the Third Person Shooter and Arena Shooter templates, one frame of Play each time a bot chose such a goal (26 December). It
+# now looks from the goal's side as well and stops as soon as the goal turns out to be cut off, with the same path. 40 such paths in one frame, from beside
+# the goal, end at the same distance from it as the path from across the arena
+timeout 300
+wait_until 60000 layout_settled
+idle_hold off
+click_item Game
+play
+wait 60
+run_cqs_file "{dir}/checks/nav_bake.cqs"
+wait 5
+expect_entities 1 Nav_Goal
+wait 30
+frame_time mark
+run_cqs_file "{dir}/checks/nav_unreachable.cqs"
+wait 5
+frame_time expect_max 300
+expect_entities 1 Nav_Right
+stop
+wait 5
+quit

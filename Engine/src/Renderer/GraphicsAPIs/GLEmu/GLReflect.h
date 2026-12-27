@@ -105,6 +105,11 @@ namespace Conqueror::GLEmu
 
     bool ReflectProgram(const std::vector<ShaderSource>& shaders, const ResourceLimits& limits, ReflectedProgram& out, std::string& log);
 
+    // Would a program stay within Direct3D 11's registers (16 samplers for its stages together, 128 textures, 14 constant buffers)? Answered on every system, so a
+    // program that only fails on Windows is found by the tests on Linux ("gpu compile_all_shaders direct3d11").
+    // log: why not (" exceeds ": the limit; anything else: the program could not be translated)
+    CQ_API bool FitsDirect3D11(const std::string& vertex, const std::string& fragment, std::string& log);
+
     // The GL parameters of the fixed-state shared sampler (in the layer's texture type; it becomes a sampler through the same path as
     // GetSampler(params, ...)). The states are the same as the GL parameters the engine sets these textures up with (GLShaderUtil.h
     // EngineGroupedSamplers)

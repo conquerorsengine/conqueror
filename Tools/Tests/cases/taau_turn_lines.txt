@@ -1,0 +1,264 @@
+# template: fps
+# serial
+# Liste 1 items 2, 4, 7, 11: turning with the mouse (30 degrees a second) the history of TAA + NIS was resampled in every frame and lost its fine lines; since then the pixels are made of the
+# raw samples of the last eight frames (r.TAAURawFrames, RawFrame.cqsh, ExactHist.cqsh). And no light dots along an edge where two colours meet: pixels more than 25 levels
+# lighter than SSAA's. The same turn with SSAA and TAA + NIS, each in its own play session (the moving targets start equal)
+# Mean error 1.54 -> 0.97 levels (without the raw samples 1.23), the lines' depth 0.76 -> 0.93 of SSAA's (0.82), light dots a frame 493 -> 169 (335)
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} turn_ssaa turn_nis 20 53 1.1 0.1 0.88
+# check: python3 -I {dir}/checks/light_dots.py {work} turn_ssaa turn_nis 12 52 250
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 0 0.9 -4
+wait 4
+script set Player@FirstPersonShooter yaw float -13
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/turn_ssaa
+script set Player@FirstPersonShooter yaw float -12.5
+frame
+script set Player@FirstPersonShooter yaw float -12.0
+frame
+script set Player@FirstPersonShooter yaw float -11.5
+frame
+script set Player@FirstPersonShooter yaw float -11.0
+frame
+script set Player@FirstPersonShooter yaw float -10.5
+frame
+script set Player@FirstPersonShooter yaw float -10.0
+frame
+script set Player@FirstPersonShooter yaw float -9.5
+frame
+script set Player@FirstPersonShooter yaw float -9.0
+frame
+script set Player@FirstPersonShooter yaw float -8.5
+frame
+script set Player@FirstPersonShooter yaw float -8.0
+frame
+script set Player@FirstPersonShooter yaw float -7.5
+frame
+script set Player@FirstPersonShooter yaw float -7.0
+frame
+script set Player@FirstPersonShooter yaw float -6.5
+frame
+script set Player@FirstPersonShooter yaw float -6.0
+frame
+script set Player@FirstPersonShooter yaw float -5.5
+frame
+script set Player@FirstPersonShooter yaw float -5.0
+frame
+script set Player@FirstPersonShooter yaw float -4.5
+frame
+script set Player@FirstPersonShooter yaw float -4.0
+frame
+script set Player@FirstPersonShooter yaw float -3.5
+frame
+script set Player@FirstPersonShooter yaw float -3.0
+frame
+script set Player@FirstPersonShooter yaw float -2.5
+frame
+script set Player@FirstPersonShooter yaw float -2.0
+frame
+script set Player@FirstPersonShooter yaw float -1.5
+frame
+script set Player@FirstPersonShooter yaw float -1.0
+frame
+script set Player@FirstPersonShooter yaw float -0.5
+frame
+script set Player@FirstPersonShooter yaw float 0.0
+frame
+script set Player@FirstPersonShooter yaw float 0.5
+frame
+script set Player@FirstPersonShooter yaw float 1.0
+frame
+script set Player@FirstPersonShooter yaw float 1.5
+frame
+script set Player@FirstPersonShooter yaw float 2.0
+frame
+script set Player@FirstPersonShooter yaw float 2.5
+frame
+script set Player@FirstPersonShooter yaw float 3.0
+frame
+script set Player@FirstPersonShooter yaw float 3.5
+frame
+script set Player@FirstPersonShooter yaw float 4.0
+frame
+script set Player@FirstPersonShooter yaw float 4.5
+frame
+script set Player@FirstPersonShooter yaw float 5.0
+frame
+script set Player@FirstPersonShooter yaw float 5.5
+frame
+script set Player@FirstPersonShooter yaw float 6.0
+frame
+script set Player@FirstPersonShooter yaw float 6.5
+frame
+script set Player@FirstPersonShooter yaw float 7.0
+frame
+script set Player@FirstPersonShooter yaw float 7.5
+frame
+script set Player@FirstPersonShooter yaw float 8.0
+frame
+script set Player@FirstPersonShooter yaw float 8.5
+frame
+script set Player@FirstPersonShooter yaw float 9.0
+frame
+script set Player@FirstPersonShooter yaw float 9.5
+frame
+script set Player@FirstPersonShooter yaw float 10.0
+frame
+script set Player@FirstPersonShooter yaw float 10.5
+frame
+script set Player@FirstPersonShooter yaw float 11.0
+frame
+script set Player@FirstPersonShooter yaw float 11.5
+frame
+script set Player@FirstPersonShooter yaw float 12.0
+frame
+script set Player@FirstPersonShooter yaw float 12.5
+frame
+script set Player@FirstPersonShooter yaw float 13.0
+frame
+script set Player@FirstPersonShooter yaw float 13.5
+frame
+script set Player@FirstPersonShooter yaw float 14.0
+frame
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 0 0.9 -4
+wait 4
+script set Player@FirstPersonShooter yaw float -13
+script set Player@FirstPersonShooter pitch float 4
+jitter_phase 0 game
+wait 155
+record_start png fixed fps=60 out={work}/turn_nis
+script set Player@FirstPersonShooter yaw float -12.5
+frame
+script set Player@FirstPersonShooter yaw float -12.0
+frame
+script set Player@FirstPersonShooter yaw float -11.5
+frame
+script set Player@FirstPersonShooter yaw float -11.0
+frame
+script set Player@FirstPersonShooter yaw float -10.5
+frame
+script set Player@FirstPersonShooter yaw float -10.0
+frame
+script set Player@FirstPersonShooter yaw float -9.5
+frame
+script set Player@FirstPersonShooter yaw float -9.0
+frame
+script set Player@FirstPersonShooter yaw float -8.5
+frame
+script set Player@FirstPersonShooter yaw float -8.0
+frame
+script set Player@FirstPersonShooter yaw float -7.5
+frame
+script set Player@FirstPersonShooter yaw float -7.0
+frame
+script set Player@FirstPersonShooter yaw float -6.5
+frame
+script set Player@FirstPersonShooter yaw float -6.0
+frame
+script set Player@FirstPersonShooter yaw float -5.5
+frame
+script set Player@FirstPersonShooter yaw float -5.0
+frame
+script set Player@FirstPersonShooter yaw float -4.5
+frame
+script set Player@FirstPersonShooter yaw float -4.0
+frame
+script set Player@FirstPersonShooter yaw float -3.5
+frame
+script set Player@FirstPersonShooter yaw float -3.0
+frame
+script set Player@FirstPersonShooter yaw float -2.5
+frame
+script set Player@FirstPersonShooter yaw float -2.0
+frame
+script set Player@FirstPersonShooter yaw float -1.5
+frame
+script set Player@FirstPersonShooter yaw float -1.0
+frame
+script set Player@FirstPersonShooter yaw float -0.5
+frame
+script set Player@FirstPersonShooter yaw float 0.0
+frame
+script set Player@FirstPersonShooter yaw float 0.5
+frame
+script set Player@FirstPersonShooter yaw float 1.0
+frame
+script set Player@FirstPersonShooter yaw float 1.5
+frame
+script set Player@FirstPersonShooter yaw float 2.0
+frame
+script set Player@FirstPersonShooter yaw float 2.5
+frame
+script set Player@FirstPersonShooter yaw float 3.0
+frame
+script set Player@FirstPersonShooter yaw float 3.5
+frame
+script set Player@FirstPersonShooter yaw float 4.0
+frame
+script set Player@FirstPersonShooter yaw float 4.5
+frame
+script set Player@FirstPersonShooter yaw float 5.0
+frame
+script set Player@FirstPersonShooter yaw float 5.5
+frame
+script set Player@FirstPersonShooter yaw float 6.0
+frame
+script set Player@FirstPersonShooter yaw float 6.5
+frame
+script set Player@FirstPersonShooter yaw float 7.0
+frame
+script set Player@FirstPersonShooter yaw float 7.5
+frame
+script set Player@FirstPersonShooter yaw float 8.0
+frame
+script set Player@FirstPersonShooter yaw float 8.5
+frame
+script set Player@FirstPersonShooter yaw float 9.0
+frame
+script set Player@FirstPersonShooter yaw float 9.5
+frame
+script set Player@FirstPersonShooter yaw float 10.0
+frame
+script set Player@FirstPersonShooter yaw float 10.5
+frame
+script set Player@FirstPersonShooter yaw float 11.0
+frame
+script set Player@FirstPersonShooter yaw float 11.5
+frame
+script set Player@FirstPersonShooter yaw float 12.0
+frame
+script set Player@FirstPersonShooter yaw float 12.5
+frame
+script set Player@FirstPersonShooter yaw float 13.0
+frame
+script set Player@FirstPersonShooter yaw float 13.5
+frame
+script set Player@FirstPersonShooter yaw float 14.0
+frame
+record_stop
+stop
+wait 20
+quit

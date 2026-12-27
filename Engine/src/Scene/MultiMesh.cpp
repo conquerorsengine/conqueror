@@ -625,7 +625,7 @@ namespace Conqueror
         }
 
         void ForEachShadowBatch(Scene& scene, const glm::vec4* planes,
-                                const std::function<void(const Mesh&, const glm::mat4&, uint32_t, uint32_t, uint32_t, bool)>& fn)
+                                const std::function<void(const Mesh&, const glm::mat4&, uint32_t, uint32_t, uint32_t, bool, uint64_t)>& fn)
         {
             auto sceneIt = s_Batches.find(&scene);
             if (sceneIt == s_Batches.end())
@@ -650,10 +650,10 @@ namespace Conqueror
                         if (c.RuntimeModel)
                             for (const auto& mesh : c.RuntimeModel->Meshes)
                                 if (mesh && mesh->GetVertexArray())
-                                    fn(*mesh, tc.WorldTransform, batch.Buffer, first, count, false);
+                                    fn(*mesh, tc.WorldTransform, batch.Buffer, first, count, false, batch.Version);
                     }
                     else if (auto mesh = PrimitiveMesh(c.Primitive); mesh && mesh->GetVertexArray())
-                        fn(*mesh, tc.WorldTransform, batch.Buffer, first, count, c.Primitive == 2);
+                        fn(*mesh, tc.WorldTransform, batch.Buffer, first, count, c.Primitive == 2, batch.Version);
                 }
             }
         }

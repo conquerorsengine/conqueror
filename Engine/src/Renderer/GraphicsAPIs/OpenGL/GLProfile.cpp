@@ -1089,7 +1089,7 @@ namespace Conqueror::GLProfile
             CQ_LOAD(glShaderSource); CQ_LOAD(glStencilFunc); CQ_LOAD(glStencilMask); CQ_LOAD(glStencilOp); CQ_LOAD(glTexImage2D);
             CQ_LOAD(glTexImage3D); CQ_LOAD(glTexParameterf); CQ_LOAD(glTexParameterfv); CQ_LOAD(glTexParameteri); CQ_LOAD(glTexStorage2D);
             CQ_LOAD(glTexStorage3D); CQ_LOAD(glTexSubImage2D); CQ_LOAD(glTexSubImage3D); CQ_LOAD(glUniform1f); CQ_LOAD(glUniform1fv);
-            CQ_LOAD(glUniform1i); CQ_LOAD(glUniform1iv); CQ_LOAD(glUniform2f); CQ_LOAD(glUniform3f); CQ_LOAD(glUniform3fv);
+            CQ_LOAD(glUniform1i); CQ_LOAD(glUniform1iv); CQ_LOAD(glUniform2f); CQ_LOAD(glUniform2fv); CQ_LOAD(glUniform3f); CQ_LOAD(glUniform3fv);
             CQ_LOAD(glUniform4f); CQ_LOAD(glUniform4fv); CQ_LOAD(glUniformBlockBinding); CQ_LOAD(glUniformMatrix3fv); CQ_LOAD(glUniformMatrix4fv);
             CQ_LOAD(glUseProgram); CQ_LOAD(glVertexAttribDivisor); CQ_LOAD(glVertexAttribIPointer); CQ_LOAD(glVertexAttribPointer);
             CQ_LOAD(glViewport); CQ_LOAD(glGetTexLevelParameteriv); CQ_LOAD(glCopyTexSubImage2D);

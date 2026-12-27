@@ -1,0 +1,31 @@
+# template: fps
+# serial
+# Liste 1 item 14: the instances of the particles are new in every frame. They were written with glBufferSubData into the buffer the graphics card was still reading for the frame before,
+# and the driver (AMD, Mesa) made the main thread wait until the card was through: 19 to 98 ms in the frames of a shot in the third-person template. Now the buffer gets fresh storage first
+# (Renderer/StreamBuffer.h). A fire and a smoke column with four samples per pixel in each direction (the card is behind, as in a heavy scene): the particles' own part of the frame
+# must not wait in any of the last 60 frames
+# check: python3 -I {dir}/checks/longest_part.py {work}/particles.json Particles.Render 4
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+idle_hold off
+cvar r.VSync 0
+cvar t.MaxFPS 0
+profiler open
+focus Game
+play
+wait 30
+entity move Player 0 0.9 9
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+particles create Fire "Test Fire" -1.2 0.2 4.5
+particles create Smoke "Test Smoke" 1.3 0.2 4
+cvar r.AntiAliasing 7
+wait 90
+profiler record on
+wait 70
+profiler export {work}/particles.json
+profiler record off
+stop
+wait 5
+quit

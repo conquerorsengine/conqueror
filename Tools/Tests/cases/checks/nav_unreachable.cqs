@@ -1,0 +1,16 @@
+using nativebridge;
+// 40 paths to the unreachable point from beside it: each must end where the path from across the arena ended
+var goal = EntityGetPosition(FindEntity("Nav_Goal"));
+var last = EntityGetPosition(FindEntity("Nav_End"));
+var right = 0;
+for (var i = 0; i < 40; i++)
+{
+    var path = NavFindPath(last.x + 0.05 * i, last.y, last.z, goal.x, goal.y, goal.z);
+    if (path.Count == 0) { continue; }
+    var end = path[path.Count - 1];
+    var ex = end.x - goal.x; var ey = end.y - goal.y; var ez = end.z - goal.z;
+    var lx = last.x - goal.x; var ly = last.y - goal.y; var lz = last.z - goal.z;
+    if (MathAbs(MathSqrt(ex * ex + ey * ey + ez * ez) - MathSqrt(lx * lx + ly * ly + lz * lz)) < 0.02) { right += 1; }
+}
+LogInfo("REGRESSION nav right " + right);
+if (right == 40) { CreateEntity("Nav_Right"); }

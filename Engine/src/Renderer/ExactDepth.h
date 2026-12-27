@@ -27,12 +27,12 @@ namespace Conqueror
 
         // Renders the view's recorded draws with viewProj (unjittered) and resolves the per-pixel range; projection gives the eye-depth
         // conversion. Returns false (and the textures keep no valid data) if the view recorded nothing, the targets cannot be created
-        // (size limit) or the view is in wireframe. Saves and restores the GL state it touches. neighbourhoodRadius r > 0: also fill
-        // WideTexture() (r <= 5). withRange false: only DepthTexture() (the editor grid finds the range itself, and only where a line needs it)
+        // (size limit) or the view is in wireframe. Saves and restores the GL state it touches. wide: also fill WideTexture()
+        // (the nearest / farthest over the 5x5 pixels around each). withRange false: only DepthTexture() (the editor grid finds the range itself, and only where a line needs it)
         bool Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                    int neighbourhoodRadius = 0, bool withRange = true);
+                    bool wide = false, bool withRange = true);
         // RangeTexture() / ShareTexture() of the depth Render left (for a caller that asked for the depth alone)
-        bool RenderRange(const glm::mat4& projection, int neighbourhoodRadius = 0);
+        bool RenderRange(const glm::mat4& projection, bool wide = false);
         void Release();
 
         uint32_t DepthTexture() const { return m_Depth; }
@@ -49,14 +49,13 @@ namespace Conqueror
 
     private:
         bool EnsureTargets(uint32_t width, uint32_t height);
-        bool EnsureRangeTargets();
-        void DrawRange(const glm::mat4& projection, int neighbourhoodRadius);
+        bool EnsureRangeTargets(bool wide);
+        void DrawRange(const glm::mat4& projection, bool wide);
 
         int m_Factor = 3;
         uint32_t m_Depth = 0, m_DepthFramebuffer = 0;
         uint32_t m_Range = 0, m_RangeFramebuffer = 0, m_Share = 0;
         uint32_t m_Wide = 0, m_WideFramebuffer = 0;
-        uint32_t m_WideTmp = 0, m_WideTmpFramebuffer = 0;   // intermediate result of the horizontal pass
         uint32_t m_Width = 0, m_Height = 0;
         bool m_Failed = false;
     };

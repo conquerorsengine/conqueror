@@ -1,0 +1,55 @@
+#language GLSL
+// Liste 1 item 14: the 16x16 pixel regions of a frame with a still camera that a moving object or its shadow reaches: one texel per region, 1: TAAUStill.cqsh
+// draws it, 0: TAAUStillPlain.cqsh (Include/TAARegionVertex.glsl). Reach is what TAAUFragment.glsl reads around a pixel: the 3x3 internal pixels of
+// MovingShadowMask.cqsh's r (the shadow volume of a moving object) and b (an opaque object moving this frame), and the 4x4 tile of its place (MotionTiles.cqsh)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#include "Include/GatherCompat.glsl"
+layout(location = 0) out vec4 Region;
+uniform sampler2D u_Mask;
+uniform int u_HasMask = 0;
+uniform int u_HasReactive = 0;   // 0.5: something transparent (the mask's g) in reach: TAAUStillReactive.cqsh draws the region
+uniform sampler2D u_MotionTiles;
+uniform int u_HasMotionTiles = 0;
+uniform vec2 u_InSize;     // the internal resolution
+uniform vec2 u_OutTexel;
+uniform vec2 u_JitterUV;
+void main()
+{
+    vec2 first = floor(gl_FragCoord.xy) * 16.0;
+    // The internal pixels of the region's first and last pixel, and two around them (one more than is read: rounding)
+    ivec2 a = ivec2(floor(((first + 0.5) * u_OutTexel + u_JitterUV) * u_InSize)) - 2;
+    ivec2 b = ivec2(floor(((first + 15.5) * u_OutTexel + u_JitterUV) * u_InSize)) + 2;
+    float marked = 0.0;
+    vec4 covered = vec4(0.0);
+    if (u_HasMotionTiles == 1)
+    {
+        ivec2 last = textureSize(u_MotionTiles, 0) - 1;
+        for (int y = max(a.y, 0) / 4; y <= max(b.y, 0) / 4; ++y)
+            for (int x = max(a.x, 0) / 4; x <= max(b.x, 0) / 4; ++x)
+                marked = max(marked, texelFetch(u_MotionTiles, min(ivec2(x, y), last), 0).r);
+    }
+    if (u_HasMask == 1)
+    {
+        vec2 texel = 1.0 / u_InSize;
+        vec4 most = vec4(0.0);
+        for (int y = a.y; y <= b.y; y += 2)
+            for (int x = a.x; x <= b.x; x += 2)
+            {
+                vec2 corner = vec2(x + 1, y + 1) * texel;   // between the pixels x, x + 1 and y, y + 1
+                most = max(most, max(textureGather(u_Mask, corner, 0), textureGather(u_Mask, corner, 2)));
+                if (u_HasReactive == 1)
+                    covered = max(covered, textureGather(u_Mask, corner, 1));
+            }
+        marked = max(marked, max(max(most.x, most.y), max(most.z, most.w)));
+    }
+    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.5 ? 1.0 : 0.0);
+}

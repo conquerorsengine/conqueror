@@ -8,8 +8,13 @@
 # Viewport in front, Play (the Game comes to the front), Stop (the Viewport comes to the front). Pixels changing by more than 8 levels
 # in the pyramid region in the first 20 frames: Play old 18.0 % (10.3 % over 16) -> new 0.4 % (0 %); Stop (Viewport) old 12.0 % (4.1 %)
 # -> new 0.1 % (0 %). The time of the extra draws (once): Play 65 -> 127 ms, Stop 17 -> 48 ms, AA change 17 -> 70 ms
+# The size of the views decides which gaps are thinner than a pixel, and the numbers above belong to the views of the layout of November. Since the Inspector is narrower (5a85f21f) the Game
+# view of a 1920 window is 65 pixels wider: 0.47 % over 16 there instead of 0.28 %, with the engine from before that change just the same (0.466 / 0.473 at 1099 x 595, 0.281 / 0.270 at
+# 1034 x 595). The window makes up for it
 wait_until 3000 layout_settled
 wait 10
+app_window_size 1855 1043
+wait 40
 focus Viewport
 cvar r.AntiAliasing 26
 cvar r.Upscaler 3

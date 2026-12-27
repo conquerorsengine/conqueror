@@ -11,6 +11,7 @@
 #include "Renderer/SpriteSheet.h"
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RHI/Texture.h"
+#include "Renderer/StreamBuffer.h"
 
 #include <glad/glad.h>
 #include <IconsFontAwesome6.h>
@@ -78,13 +79,7 @@ namespace Conqueror
             if (verts.empty())
                 return;
             State& st = S();
-            const size_t bytes = verts.size() * sizeof(glm::vec4);
-            if (bytes > st.VboCapacity)
-            {
-                st.VboCapacity = std::max(bytes, st.VboCapacity * 2);
-                glNamedBufferData(st.Vbo, (GLsizeiptr)st.VboCapacity, nullptr, GL_DYNAMIC_DRAW);
-            }
-            glNamedBufferSubData(st.Vbo, 0, (GLsizeiptr)bytes, verts.data());
+            StreamBufferData(st.Vbo, st.VboCapacity, verts.data(), verts.size() * sizeof(glm::vec4));
             glBindVertexArray(st.Vao);
             glDrawArrays(GL_TRIANGLES, 0, (GLsizei)verts.size());
             glBindVertexArray(0);

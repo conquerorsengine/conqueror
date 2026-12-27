@@ -1,4 +1,4 @@
-project(ConquerorLauncher)
+project(ConquerorsLauncher)
 
 # Collect all source files
 file(GLOB_RECURSE LAUNCHER_SOURCES CONFIGURE_DEPENDS

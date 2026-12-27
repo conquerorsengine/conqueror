@@ -139,7 +139,7 @@ def build_runtime(build_root, threads):
     flags = f"-DCQ_WEB_THREADS={'ON' if threads else 'OFF'}"
     script = (f'source "{env_sh}" >/dev/null 2>&1 && '
               f'emcmake cmake -S "{ENGINE_ROOT}" -B "{out}" -G Ninja -DCMAKE_BUILD_TYPE=Release {flags} && '
-              f'cmake --build "{out}" --target ConquerorRuntime --parallel {build_jobs()}')
+              f'cmake --build "{out}" --target ConquerorsRuntime --parallel {build_jobs()}')
     log(f"building the web player ({'threads' if threads else 'single thread'}) in {out}")
     if subprocess.call(["bash", "-c", script]) != 0:
         fail("web player build failed")

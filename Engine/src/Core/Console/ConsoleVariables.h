@@ -54,6 +54,11 @@ namespace Conqueror
         int RTReflections = -1, RTAO = -1;   // 316: ray-traced reflections / AO
         int SSAOFullRes = -1;                // SSAO at full resolution (Full Resolution)
         int PlainSurfaces = -1;   // 0: every surface is drawn with the whole surface program (Renderer3D::SurfaceShader)
+        int TAAMoveRegions = -1;   // 0: TAA runs its whole program over the whole image while the camera moves, 2: a check of the short one (magenta: not the same)
+        int ShadowMeshes = -1; // 0: the sun's shadow map draws the meshes themselves
+        int ShadowReuse = -1;  // 0: every cascade of the sun's shadow map is drawn in every frame
+        int ParallelAnimation = -1; // 0: the characters' poses are worked out one after the other
+        int TAAQuiet = -1;     // 0: every frame runs the full TAA program, with the paths of all events
         int SSGIFilterGroups = -1;   // the bounce light's spatial filter: 0 as a pixel shader, 1 in compute groups that share their reads, -1 the faster one here (FasterOf)
         int TAARegions = -1;   // 0: TAA runs its whole program over the whole image (1: only in the regions a moving object reaches)
         int TAADebug = -1;   // 1: the TAA debug view (each pixel's history path in colour)

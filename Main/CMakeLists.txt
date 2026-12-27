@@ -1,15 +1,15 @@
-project(ConquerorEngine)
+project(ConquerorsEngine)
 
-# HarmonyOS: the editor is the shared library the HAP loads: lib/<OHOS_ARCH>/libConquerorEditor.so (the NAPI module
-# "ConquerorEditor", XComponent libraryname). The resources are not copied next to the .so: Tools/HarmonyOS/package_hap.py puts
+# HarmonyOS: the editor is the shared library the HAP loads: lib/<OHOS_ARCH>/libConquerorsEditor.so (the NAPI module
+# "ConquerorsEditor", XComponent libraryname). The resources are not copied next to the .so: Tools/HarmonyOS/package_hap.py puts
 # them into the HAP's rawfile folder, the app extracts them on first launch
 if(CMAKE_SYSTEM_NAME STREQUAL "OHOS")
     add_library(${PROJECT_NAME} SHARED Main.cpp OhosMain.cpp)
     target_include_directories(${PROJECT_NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../Engine/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../Editor/src)
-    target_link_libraries(${PROJECT_NAME} PRIVATE Engine ConquerorEditor)
-    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ConquerorEditor
+    target_link_libraries(${PROJECT_NAME} PRIVATE Engine ConquerorsEditor)
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME ConquerorsEditor
                           LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/${OHOS_ARCH})
     foreach(_cfg RELEASE DEBUG RELWITHDEBINFO MINSIZEREL)
         set_target_properties(${PROJECT_NAME} PROPERTIES LIBRARY_OUTPUT_DIRECTORY_${_cfg} ${CMAKE_BINARY_DIR}/lib/${OHOS_ARCH})
@@ -43,7 +43,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 # Link libraries
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Engine
-    ConquerorEditor
+    ConquerorsEditor
 )
 
 # Prefer Engine from this build tree (Linux often picks up another libEngine.so otherwise).

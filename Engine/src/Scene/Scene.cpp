@@ -19,6 +19,8 @@
 #include "Scene/MeshRendererMaterial.h"
 #include "Renderer/Utilities/Renderer3D/MaterialAsset.h"
 #include "Scene.h"
+#include <array>
+#include <atomic>
 #include <random>
 #include "Core/Localization/Localization.h"
 #include "Core/Animation/PropertyAnimation.h"
@@ -126,6 +128,7 @@
 #include "Core/Animation/AnimationStateMachine.h"
 #include "Core/Time/TimeManager.h"
 #include "Core/Utils/PlayerPrefs.h"
+#include "Core/Utils/ParallelFor.h"
 #include "Renderer/EditorGrid.h"
 #include "Renderer/IBL/EnvironmentMap.h"
 #include <glm/gtc/matrix_transform.hpp>
@@ -1197,7 +1200,7 @@ namespace Conqueror
                 DestroyEntity(Entity{ e, this });
         m_Registry.clear();
         m_EntityChildren.clear();
-        m_EntityParent.clear();
+        m_EntityParent.Clear();
     }
 
     Entity Scene::DuplicateEntity(Entity source, const std::string& newName)
@@ -3906,12 +3909,24 @@ namespace Conqueror
 
     Entity Scene::FindEntityByUUID(uint64_t uuid)
     {
+        // Where the last searches ended, by the ID (for every scene; only a place to look first): splines and scripts ask for the same objects every frame, and each
+        // time the search went through all the objects of the scene
+        static std::array<std::atomic<uint32_t>, 1024> s_Places{};
+        std::atomic<uint32_t>& place = s_Places[(uuid * 0x9E3779B97F4A7C15ull) >> 54];
+        const auto last = (entt::entity)place.load(std::memory_order_relaxed);
+        if (m_Registry.valid(last))
+            if (const auto* id = m_Registry.try_get<IDComponent>(last); id && id->ID == uuid)
+                return Entity{ last, this };
+
         auto view = m_Registry.view<IDComponent>();
         for (auto entity : view)
         {
             const auto& id = view.get<IDComponent>(entity);
             if (id.ID == uuid)
+            {
+                place.store((uint32_t)entity, std::memory_order_relaxed);
                 return Entity{ entity, this };
+            }
         }
         return {};
     }
@@ -4392,8 +4407,8 @@ namespace Conqueror
             if (m_Registry.all_of<RectTransformComponent>(e))
                 return m_Registry.get<TransformComponent>(entity).WorldTransform;
             chain.push_back(e);
-            auto it = m_EntityParent.find(e);
-            e = it != m_EntityParent.end() ? it->second : entt::null;
+            const entt::entity* parent = m_EntityParent.Find(e);
+            e = parent ? *parent : entt::null;
         }
         glm::mat4 m(1.0f);
         for (auto it = chain.rbegin(); it != chain.rend(); ++it)
@@ -4427,7 +4442,7 @@ namespace Conqueror
         RemoveEntityParent(entity);
 
         // Add to the new parent
-        m_EntityParent[entityHandle] = parentHandle;
+        m_EntityParent.Set(entityHandle, parentHandle);
         m_EntityChildren[parentHandle].push_back(entityHandle);
 
         // If there is a new parent, compute the Local relative to it to keep the entity's position in
@@ -4452,10 +4467,9 @@ namespace Conqueror
     {
         entt::entity entityHandle = entity;
 
-        auto it = m_EntityParent.find(entityHandle);
-        if (it != m_EntityParent.end())
+        if (const entt::entity* parent = m_EntityParent.Find(entityHandle))
         {
-            entt::entity parentHandle = it->second;
+            entt::entity parentHandle = *parent;
             const glm::mat4 world = entity.HasComponent<TransformComponent>() ? ComputeWorldMatrix(entityHandle) : glm::mat4(1.0f);
 
             // Remove from the parent's child list
@@ -4463,7 +4477,7 @@ namespace Conqueror
             children.erase(std::remove(children.begin(), children.end(), entityHandle), children.end());
 
             // Delete the parent relation
-            m_EntityParent.erase(it);
+            m_EntityParent.Remove(entityHandle);
 
             // Keep its position in the world (Keep World Transform)
             if (entity.HasComponent<TransformComponent>())
@@ -4481,9 +4495,8 @@ namespace Conqueror
     Entity Scene::GetEntityParent(Entity entity) const
     {
         entt::entity entityHandle = entity;
-        auto it = m_EntityParent.find(entityHandle);
-        if (it != m_EntityParent.end())
-            return Entity{ it->second, const_cast<Scene*>(this) };
+        if (const entt::entity* parent = m_EntityParent.Find(entityHandle))
+            return Entity{ *parent, const_cast<Scene*>(this) };
         
         return Entity{}; // Null entity
     }
@@ -4557,10 +4570,10 @@ namespace Conqueror
             if (from.HasComponent<AudioSourceComponent>() && to.HasComponent<AudioSourceComponent>())
                 to.GetComponent<AudioSourceComponent>().RuntimeSound = from.GetComponent<AudioSourceComponent>().RuntimeSound;
             m_Adopted.push_back(src);
-            if (auto it = previous.m_EntityParent.find(src); it != previous.m_EntityParent.end() && !previous.m_Persistent.count(src))
+            if (const entt::entity* parent = previous.m_EntityParent.Find(src); parent && !previous.m_Persistent.count(src))
             {
-                m_EntityParent[dst] = it->second;
-                m_EntityChildren[it->second].push_back(dst);
+                m_EntityParent.Set(dst, *parent);
+                m_EntityChildren[*parent].push_back(dst);
             }
             if (previous.m_ProcessDisabled.count((uint32_t)src))
                 m_ProcessDisabled.insert((uint32_t)dst);
@@ -4637,10 +4650,10 @@ namespace Conqueror
         {
             if (m_ProcessDisabled.count((uint32_t)current))
                 return true;
-            auto it = m_EntityParent.find(current);
-            if (it == m_EntityParent.end())
+            const entt::entity* parent = m_EntityParent.Find(current);
+            if (!parent)
                 return false;
-            current = it->second;
+            current = *parent;
         }
         return false;
     }
@@ -4657,10 +4670,10 @@ namespace Conqueror
             auto active = m_Registry.try_get<ActiveComponent>(current);
             if (active && !active->Active)
                 return false;
-            auto it = m_EntityParent.find(current);
-            if (it == m_EntityParent.end())
+            const entt::entity* parent = m_EntityParent.Find(current);
+            if (!parent)
                 return true;
-            current = it->second;
+            current = *parent;
         }
         return true;
     }
@@ -6188,6 +6201,34 @@ namespace Conqueror
 
         // State machine (AnimationComponent + AnimationController) + montages
         std::vector<std::pair<entt::entity, std::vector<AnimNotifyEvent>>> notifyBatches;
+        const auto takeNotifies = [&](entt::entity entity, AnimationComponent& ac)
+        {
+            if (ac.PendingNotifies.empty())
+                return;
+            notifyBatches.emplace_back(entity, std::move(ac.PendingNotifies));
+            ac.PendingNotifies.clear();
+        };
+        // Characters whose pose depends on nothing but their own component and the (unchanged) model and controller are worked out side by side; a hundred of them
+        // took 15 % of the main thread. One with constraints, a customizer or an avatar mask waits for those before it and runs here, as always
+        struct Character { entt::entity Entity; AnimationComponent* Animation; const Model* ModelRef; float Seconds; };
+        static std::vector<Character> s_Characters;
+        s_Characters.clear();
+        const auto runCharacters = [&]
+        {
+            const auto update = [](size_t i)
+            {
+                const Character& c = s_Characters[i];
+                AnimationStateMachine::Update(*c.Animation, *c.ModelRef, c.Seconds);
+            };
+            if (ConsoleSystem::Overrides().ParallelAnimation != 0)
+                Threads::ParallelFor(s_Characters.size(), update);
+            else
+                for (size_t i = 0; i < s_Characters.size(); ++i)
+                    update(i);
+            for (const Character& c : s_Characters)
+                takeNotifies(c.Entity, *c.Animation);
+            s_Characters.clear();
+        };
         auto animView = m_Registry.view<AnimationComponent, MeshRendererComponent>();
         for (auto entity : animView)
         {
@@ -6204,6 +6245,17 @@ namespace Conqueror
                 continue;
             const bool hasRig = RigConstraints::HasConstraints((uint32_t)entity);
             auto* customizer = m_Registry.try_get<CharacterCustomizerComponent>(entity);
+            const bool masked = ac.Controller && std::any_of(ac.Controller->Layers.begin(), ac.Controller->Layers.end(), [](const AnimLayer& layer) { return !layer.AvatarMask.empty(); });
+            if (!hasRig && !customizer && !masked)
+            {
+                // What the characters share is made ready before they start
+                Animator::Flatten(*mc.ModelData->SkeletonData);
+                if (ac.Controller && ac.Controller->PendingClipResolve && !ac.Controller->Layers.empty())
+                    ac.Controller->ResolveClips(*mc.ModelData);
+                s_Characters.push_back({ entity, &ac, mc.ModelData.get(), ac.Playing ? dt : 0.0f });
+                continue;
+            }
+            runCharacters();
             if (hasRig || customizer)
             {
                 // After the pose: the Animation Rigging constraints, then the Character Customizer
@@ -6221,12 +6273,9 @@ namespace Conqueror
             }
             else
                 AnimationStateMachine::Update(ac, *mc.ModelData, ac.Playing ? dt : 0.0f);
-            if (!ac.PendingNotifies.empty())
-            {
-                notifyBatches.emplace_back(entity, std::move(ac.PendingNotifies));
-                ac.PendingNotifies.clear();
-            }
+            takeNotifies(entity, ac);
         }
+        runCharacters();
 
         // Anim Notify / montage events: to the entity's scripts, or if the entity has no script to the first ancestor
         // with a script (the character root). Notifies named "Sound:<path>" play the sound at the entity's position.

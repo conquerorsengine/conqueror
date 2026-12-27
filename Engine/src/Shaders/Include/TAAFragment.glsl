@@ -20,6 +20,7 @@
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 #include "Include/GatherCompat.glsl"
+#include "Include/HistoryGrowth.glsl"
 
 layout(location = 0) out vec4 FragColor;
 // Shadow state: y = this pixel's sun shadow (the next frame compares it); x unused
@@ -68,6 +69,9 @@ uniform vec2 u_ShadowFade = vec2(0.0);   // the shadow distance (the last cascad
 uniform vec4 u_ShadowBoxes[64];   // the world boxes of moving shadow casters (this + the previous frame): [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
 uniform vec4 u_ShadowGroups[12];  // the boxes in at most 6 groups of neighbours: [2i] the group's min and its first box, [2i+1] max and its last box + 1
+// How far a shadow may slide in a frame, per view distance, for its history to slide along (Liste 6 item 4): eight pixels. That path is for slides of less
+// than half a pixel on the surface; what moves faster than this (a walking player's weapon) never gets there, and TAAMoveRegions.cqsh can tell beforehand
+uniform float u_SlideLimit = 0.0;
 uniform int u_ShadowGroupCount = 0;
 uniform vec3 u_TowardSun = vec3(0.0, 1.0, 0.0);
 uniform sampler2D u_Velocity;     // object motion vectors: xy uv velocity (current - previous), z 1 exact / 0.5 approximate; x > 5000: none
@@ -113,10 +117,15 @@ uniform int u_HasTranslucency = 0;      // 397: the particles are not in u_Curre
 // 566 spilled scalar registers on GCN; the still one is 23 KB (75), the moving one 37 KB (177): the GPU's 32 KB instruction cache
 #ifdef CQ_TAA_QUIET
 #define u_Debug 0
+// CQ_TAA_LIGHT: a frame in which a light's power changed (a muzzle flash, reported by the engine). A shot has four of them, and each ran the full program over the whole image: 10 ms
+// instead of 1.5-4 (RX 580 at a low clock), a hitch at every shot
+#ifdef CQ_TAA_LIGHT
+#define u_LightingChanged 1
+#else
 #define u_LightingChanged 0
 #define u_LightingFreeze 0
+#endif
 #define u_HasReactive 0
-#define u_HasTranslucency 0
 #define u_EditRestart 0
 #define u_HistoryCarry 0
 #define u_MinifyHold 0
@@ -545,6 +554,142 @@ void WidenBox(inout vec3 lo, inout vec3 hi)
     }
 }
 
+#if !defined(CQ_TAA_QUIET) || defined(CQ_TAA_LIGHT)
+// A lighting change (only in frames where the engine reports that a light's power changed, e.g. a muzzle flash): the
+// history's 3x3 mean differs from this frame's 3x3 mean by more than the two neighbourhoods' own texture. In the single
+// frame of the flash the dark line pixels were pulled to the new (lit) darkest value in the history, and when the light
+// faded this faint line was not clipped and came back slowly with 0.95-0.98 weight (when firing the cube's lines were erased
+// and then sharpened). If checked every frame while moving, the neighbourhood mean wobbled with the jitter at a thin gap /
+// staircase / sky edge and blinked: so only in those frames
+// Carries the history to this frame's light and returns whether the light changed here. particleSamples: the 3x3 samples a particle covers, one bit each
+bool FollowLight(inout vec3 historyLin, ivec2 hn, ivec2 histSize, vec3 curLinSum, int particleSamples)
+{
+    bool lightChanged = false, particleNear = particleSamples != 0;
+    float lightWeight = 0.0;
+    bool lightUneven = false;   // the light change in the neighbourhood cannot be explained by a single ratio (a shadowed ground / lit face edge)
+    vec3 histLinSum = vec3(0.0);
+    vec3 histLin[9];
+    CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+    CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
+    {
+        vec3 hs = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
+        CQ_BRANCH if (any(isnan(hs)))
+            hs = vec3(0.0);
+        histLin[(y + 1) * 3 + (x + 1)] = hs;
+        histLinSum += hs;
+    }
+    // The light ratio is measured from the lit surface of the neighbourhood (those above 80 % of the brightest sample): a thin dark
+    // line may be in the neighbourhood this frame with the jitter and not in the history; the ratio of the 3x3 mean wobbled with it
+    // and overlit the pixels beside the line, and when firing the lines in the circle lit by the flash stayed white-edged and the
+    // ground speckled. The decision is continuous too (no threshold): a threshold turned on and off pixel by pixel in the ring where
+    // the flash was weak
+    float maxC = 0.0, maxH = 0.0;
+    CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
+    {
+        CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
+            continue;
+        maxC = max(maxC, Luminance(SampleLin(i)));
+        maxH = max(maxH, Luminance(histLin[i]));
+    }
+    vec3 brightC = vec3(0.0), brightH = vec3(0.0);
+    float nC = 0.0, nH = 0.0;
+    CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
+    {
+        CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
+            continue;
+        CQ_BRANCH if (Luminance(SampleLin(i)) >= 0.8 * maxC) { brightC += SampleLin(i); nC += 1.0; }
+        CQ_BRANCH if (Luminance(histLin[i]) >= 0.8 * maxH) { brightH += histLin[i]; nH += 1.0; }
+    }
+    vec3 robustRatio = clamp((brightC / max(nC, 1.0) + 1e-4) / (brightH / max(nH, 1.0) + 1e-4), vec3(0.2), vec3(5.0));
+    lightWeight = (nC > 0.0 && nH > 0.0) ? smoothstep(0.02, 0.06, abs(Luminance(robustRatio) - 1.0)) : 0.0;
+    lightChanged = lightWeight > 0.5;
+    // A neighbourhood at a sun shadow boundary (a cube's edge and its shadow): since the neighbourhood's own difference
+    // is large, the threshold above did not see the light change; when the muzzle flash lit the ground in the shadow,
+    // the edge kept the old shadow and became jagged
+    bool shadowEdge = false;
+    CQ_BRANCH if (u_HasShadowMask == 1)
+    {
+        // 3x3 + ±2 axis samples: a face pixel within 1 pixel of the edge too (whose 3x3 does not touch the shadow)
+        // carried the old brightness for a frame when the flash faded and left a thin light line at the edge
+        float shMin = 1.0, shMax = 0.0;
+        CQ_LOOP for (int k = 0; k < 13 * cqLoopOne; ++k)
+        {
+            vec2 o = k < 9 ? vec2(k % 3 - 1, k / 3 - 1) : (k == 9 ? vec2(2.0, 0.0) : k == 10 ? vec2(-2.0, 0.0) : k == 11 ? vec2(0.0, 2.0) : vec2(0.0, -2.0));
+            float sv = texture(u_GShadow, v_UV + o * u_Texel).r;
+            shMin = min(shMin, sv);
+            shMax = max(shMax, sv);
+        }
+        shadowEdge = shMax - shMin > 0.5;
+    }
+    float lumHist = Luminance(histLinSum), lumCur = Luminance(curLinSum);
+    CQ_BRANCH if (shadowEdge && !particleNear && abs(lumCur - lumHist) > 0.05 * max(lumHist, 1e-4))
+    {
+        lightChanged = true;
+        lightWeight = 1.0;
+    }
+    // The light changed: the history is not dropped, it is scaled to the new light (the channel-by-channel ratio of the linear
+    // means of the two neighbourhoods). Since the light added to a surface is multiplied by the albedo, the face and the thin
+    // dark line on it brighten by the same ratio: the lines and the anti-aliasing in the history are kept, and the brightness is
+    // in the new light at once. The history used to be clipped tightly to this frame's neighbourhood and take 25 % weight: when
+    // firing over a cube the corners became stair-stepped in the flash frame, the lines (those not sampled in this frame's
+    // jitter) were erased, and they did not come back in the recoil motion right after either and stayed faint
+    CQ_BRANCH if (lightWeight > 0.0)
+    {
+        // If the two sides of an edge brightened by different ratios (the flash lights the ground in the cube's shadow many
+        // times more than the blue face), a single ratio left the old shadow in the edge pixel: dark teeth along the edge in
+        // the flash frame. If the ratios of the left / right columns and the top / bottom rows differ a lot, the two surfaces
+        // are carried to the new light separately: a per-channel linear mapping (least squares) from the history to this
+        // frame in the 3x3. The history of an edge pixel is a mix of the two surfaces, and the mapping takes every face to
+        // its own new colour while keeping the mix ratio (the edge stays soft, no old shadow stays)
+        float rMin = 1e9, rMax = 0.0;
+        vec3 sh = vec3(0.0), sc = vec3(0.0), shh = vec3(0.0), shc = vec3(0.0);
+        CQ_LOOP for (int gi = 0; gi < 4 * cqLoopOne; ++gi)
+        {
+            float maxCs = 0.0, maxHs = 0.0;
+            CQ_LOOP for (int k = -1; k <= 1 * cqLoopOne; ++k)
+            {
+                ivec2 o = gi == 0 ? ivec2(-1, k) : gi == 1 ? ivec2(1, k) : gi == 2 ? ivec2(k, -1) : ivec2(k, 1);
+                vec3 cv = max(texture(u_Current, v_UV + vec2(o) * u_Texel).rgb, vec3(0.0));
+                vec3 hv = max(texelFetch(u_History, clamp(hn + o, ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
+                maxCs = max(maxCs, any(isnan(cv)) ? 0.0 : Luminance(cv));
+                maxHs = max(maxHs, any(isnan(hv)) ? 0.0 : Luminance(hv));
+            }
+            float r = (maxCs + 1e-4) / (maxHs + 1e-4);
+            rMin = min(rMin, r);
+            rMax = max(rMax, r);
+        }
+        lightUneven = (rMax > 1.6 * rMin || shadowEdge) && !particleNear;
+        CQ_BRANCH if (lightUneven)
+        {
+            CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
+            CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
+            {
+                vec3 cv = max(texture(u_Current, v_UV + vec2(x, y) * u_Texel).rgb, vec3(0.0));
+                vec3 hv = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
+                cv = any(isnan(cv)) ? vec3(0.0) : cv;
+                hv = any(isnan(hv)) ? vec3(0.0) : hv;
+                sh += hv;
+                sc += cv;
+                shh += hv * hv;
+                shc += hv * cv;
+            }
+            vec3 varH = 9.0 * shh - sh * sh;
+            vec3 slope = clamp((9.0 * shc - sh * sc) / max(varH, vec3(1e-8)), vec3(0.0), vec3(8.0));
+            // The history is almost flat in the channel (the two faces are the same in that channel):
+            // the mapping is meaningless, the ratio is used
+            bvec3 flatCh = lessThan(varH, 81.0 * 1e-6 * max(sh * sh / 81.0, vec3(1e-6)));
+            vec3 mapped = (sc - slope * sh) / 9.0 + slope * historyLin;
+            historyLin = mix(historyLin, max(mix(mapped, historyLin * robustRatio, vec3(flatCh)), vec3(0.0)), lightWeight);
+        }
+        else
+            historyLin *= mix(vec3(1.0), robustRatio, lightWeight);
+    }
+    return lightChanged;
+}
+#else
+bool FollowLight(inout vec3 historyLin, ivec2 hn, ivec2 histSize, vec3 curLinSum, int particleSamples) { return false; }
+#endif
+
 void ResolveTAA()
 {
 #if !(defined(CQ_TAA_QUIET) && CQ_TAA_CAMERA_STILL)
@@ -847,7 +992,7 @@ void ResolveTAA()
         wp /= wp.w;
         vec2 shift;
         nearMovingShadow = InMovingShadow(wp.xyz, shift);
-        CQ_BRANCH if (nearMovingShadow && abs(shift.x) < 1e5 && u_HasMotionFlag == 1 && !hasObjectVelocity && !movingNow && !vacated)
+        CQ_BRANCH if (nearMovingShadow && length(shift) < u_SlideLimit * ViewW(v_UV, centerDepth) && u_HasMotionFlag == 1 && !hasObjectVelocity && !movingNow && !vacated)
         {
             vec3 n = OctDecode(texture(u_GNormal, v_UV).xy);
             vec3 slid = vec3(shift.x, 0.0, shift.y);
@@ -1141,142 +1286,16 @@ void ResolveTAA()
             historyLin = max(CQ_Frame.FogColor.rgb + (historyLin - CQ_Frame.FogColor.rgb) * ((1.0 - fogNow) / (1.0 - fogPrev)), vec3(0.0));
     }
     const vec3 historyBeforeLight = historyLin;   // the history before the light scaling (written as it is to a frozen pixel)
-    // A lighting change (only in frames where the engine reports that a light's power changed, e.g. a muzzle flash): the
-    // history's 3x3 mean differs from this frame's 3x3 mean by more than the two neighbourhoods' own texture. In the single
-    // frame of the flash the dark line pixels were pulled to the new (lit) darkest value in the history, and when the light
-    // faded this faint line was not clipped and came back slowly with 0.95-0.98 weight (when firing the cube's lines were erased
-    // and then sharpened). If checked every frame while moving, the neighbourhood mean wobbled with the jitter at a thin gap /
-    // staircase / sky edge and blinked: so only in those frames
+    // A lighting change, only in frames in which the engine reports one (FollowLight)
     bool lightChanged = false;
-    float lightWeight = 0.0;
-    bool lightUneven = false;   // the light change in the neighbourhood cannot be explained by a single ratio (a shadowed ground / lit face edge)
     // Spark / smoke samples do not enter the light ratio: the particle's brightness inflated the ratio, the history was scaled
     // wrongly, and round trails stayed where the sparks passed
     int particleSamples = 0;   // one bit per 3x3 sample
     CQ_BRANCH if (u_HasReactive == 1 && u_LightingChanged == 1)
         CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
             particleSamples |= texture(u_Reactive, v_UV + vec2(i % 3 - 1, i / 3 - 1) * u_Texel).r > 0.003 ? 1 << i : 0;
-    bool particleNear = particleSamples != 0;
     CQ_BRANCH if (u_LightingChanged == 1 && closestDepth < 1.0)
-    {
-        vec3 histLinSum = vec3(0.0);
-        vec3 histLin[9];
-        CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
-        CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
-        {
-            vec3 hs = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
-            CQ_BRANCH if (any(isnan(hs)))
-                hs = vec3(0.0);
-            histLin[(y + 1) * 3 + (x + 1)] = hs;
-            histLinSum += hs;
-        }
-        // The light ratio is measured from the lit surface of the neighbourhood (those above 80 % of the brightest sample): a thin dark
-        // line may be in the neighbourhood this frame with the jitter and not in the history; the ratio of the 3x3 mean wobbled with it
-        // and overlit the pixels beside the line, and when firing the lines in the circle lit by the flash stayed white-edged and the
-        // ground speckled. The decision is continuous too (no threshold): a threshold turned on and off pixel by pixel in the ring where
-        // the flash was weak
-        float maxC = 0.0, maxH = 0.0;
-        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
-        {
-            CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
-                continue;
-            maxC = max(maxC, Luminance(SampleLin(i)));
-            maxH = max(maxH, Luminance(histLin[i]));
-        }
-        vec3 brightC = vec3(0.0), brightH = vec3(0.0);
-        float nC = 0.0, nH = 0.0;
-        CQ_LOOP for (int i = 0; i < 9 * cqLoopOne; ++i)
-        {
-            CQ_BRANCH if ((particleSamples & (1 << i)) != 0)
-                continue;
-            CQ_BRANCH if (Luminance(SampleLin(i)) >= 0.8 * maxC) { brightC += SampleLin(i); nC += 1.0; }
-            CQ_BRANCH if (Luminance(histLin[i]) >= 0.8 * maxH) { brightH += histLin[i]; nH += 1.0; }
-        }
-        vec3 robustRatio = clamp((brightC / max(nC, 1.0) + 1e-4) / (brightH / max(nH, 1.0) + 1e-4), vec3(0.2), vec3(5.0));
-        lightWeight = (nC > 0.0 && nH > 0.0) ? smoothstep(0.02, 0.06, abs(Luminance(robustRatio) - 1.0)) : 0.0;
-        lightChanged = lightWeight > 0.5;
-        // A neighbourhood at a sun shadow boundary (a cube's edge and its shadow): since the neighbourhood's own difference
-        // is large, the threshold above did not see the light change; when the muzzle flash lit the ground in the shadow,
-        // the edge kept the old shadow and became jagged
-        bool shadowEdge = false;
-        CQ_BRANCH if (u_HasShadowMask == 1)
-        {
-            // 3x3 + ±2 axis samples: a face pixel within 1 pixel of the edge too (whose 3x3 does not touch the shadow)
-            // carried the old brightness for a frame when the flash faded and left a thin light line at the edge
-            float shMin = 1.0, shMax = 0.0;
-            CQ_LOOP for (int k = 0; k < 13 * cqLoopOne; ++k)
-            {
-                vec2 o = k < 9 ? vec2(k % 3 - 1, k / 3 - 1) : (k == 9 ? vec2(2.0, 0.0) : k == 10 ? vec2(-2.0, 0.0) : k == 11 ? vec2(0.0, 2.0) : vec2(0.0, -2.0));
-                float sv = texture(u_GShadow, v_UV + o * u_Texel).r;
-                shMin = min(shMin, sv);
-                shMax = max(shMax, sv);
-            }
-            shadowEdge = shMax - shMin > 0.5;
-        }
-        float lumHist = Luminance(histLinSum), lumCur = Luminance(curLinSum);
-        CQ_BRANCH if (shadowEdge && !particleNear && abs(lumCur - lumHist) > 0.05 * max(lumHist, 1e-4))
-        {
-            lightChanged = true;
-            lightWeight = 1.0;
-        }
-        // The light changed: the history is not dropped, it is scaled to the new light (the channel-by-channel ratio of the linear
-        // means of the two neighbourhoods). Since the light added to a surface is multiplied by the albedo, the face and the thin
-        // dark line on it brighten by the same ratio: the lines and the anti-aliasing in the history are kept, and the brightness is
-        // in the new light at once. The history used to be clipped tightly to this frame's neighbourhood and take 25 % weight: when
-        // firing over a cube the corners became stair-stepped in the flash frame, the lines (those not sampled in this frame's
-        // jitter) were erased, and they did not come back in the recoil motion right after either and stayed faint
-        CQ_BRANCH if (lightWeight > 0.0)
-        {
-            // If the two sides of an edge brightened by different ratios (the flash lights the ground in the cube's shadow many
-            // times more than the blue face), a single ratio left the old shadow in the edge pixel: dark teeth along the edge in
-            // the flash frame. If the ratios of the left / right columns and the top / bottom rows differ a lot, the two surfaces
-            // are carried to the new light separately: a per-channel linear mapping (least squares) from the history to this
-            // frame in the 3x3. The history of an edge pixel is a mix of the two surfaces, and the mapping takes every face to
-            // its own new colour while keeping the mix ratio (the edge stays soft, no old shadow stays)
-            float rMin = 1e9, rMax = 0.0;
-            vec3 sh = vec3(0.0), sc = vec3(0.0), shh = vec3(0.0), shc = vec3(0.0);
-            CQ_LOOP for (int gi = 0; gi < 4 * cqLoopOne; ++gi)
-            {
-                float maxCs = 0.0, maxHs = 0.0;
-                CQ_LOOP for (int k = -1; k <= 1 * cqLoopOne; ++k)
-                {
-                    ivec2 o = gi == 0 ? ivec2(-1, k) : gi == 1 ? ivec2(1, k) : gi == 2 ? ivec2(k, -1) : ivec2(k, 1);
-                    vec3 cv = max(texture(u_Current, v_UV + vec2(o) * u_Texel).rgb, vec3(0.0));
-                    vec3 hv = max(texelFetch(u_History, clamp(hn + o, ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
-                    maxCs = max(maxCs, any(isnan(cv)) ? 0.0 : Luminance(cv));
-                    maxHs = max(maxHs, any(isnan(hv)) ? 0.0 : Luminance(hv));
-                }
-                float r = (maxCs + 1e-4) / (maxHs + 1e-4);
-                rMin = min(rMin, r);
-                rMax = max(rMax, r);
-            }
-            lightUneven = (rMax > 1.6 * rMin || shadowEdge) && !particleNear;
-            CQ_BRANCH if (lightUneven)
-            {
-                CQ_LOOP for (int y = -1; y <= 1 * cqLoopOne; ++y)
-                CQ_LOOP for (int x = -1; x <= 1 * cqLoopOne; ++x)
-                {
-                    vec3 cv = max(texture(u_Current, v_UV + vec2(x, y) * u_Texel).rgb, vec3(0.0));
-                    vec3 hv = max(texelFetch(u_History, clamp(hn + ivec2(x, y), ivec2(0), histSize - 1), 0).rgb, vec3(0.0));
-                    cv = any(isnan(cv)) ? vec3(0.0) : cv;
-                    hv = any(isnan(hv)) ? vec3(0.0) : hv;
-                    sh += hv;
-                    sc += cv;
-                    shh += hv * hv;
-                    shc += hv * cv;
-                }
-                vec3 varH = 9.0 * shh - sh * sh;
-                vec3 slope = clamp((9.0 * shc - sh * sc) / max(varH, vec3(1e-8)), vec3(0.0), vec3(8.0));
-                // The history is almost flat in the channel (the two faces are the same in that channel):
-                // the mapping is meaningless, the ratio is used
-                bvec3 flatCh = lessThan(varH, 81.0 * 1e-6 * max(sh * sh / 81.0, vec3(1e-6)));
-                vec3 mapped = (sc - slope * sh) / 9.0 + slope * historyLin;
-                historyLin = mix(historyLin, max(mix(mapped, historyLin * robustRatio, vec3(flatCh)), vec3(0.0)), lightWeight);
-            }
-            else
-                historyLin *= mix(vec3(1.0), robustRatio, lightWeight);
-        }
-    }
+        lightChanged = FollowLight(historyLin, hn, histSize, curLinSum, particleSamples);
     vec3 history = RGBToYCoCg(Compress(historyLin));
     CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && farDepth > closestDepth && !hasObjectVelocity && !offsetBand && !movingNow && !freezeHistory)
     {
@@ -1865,7 +1884,7 @@ void ResolveTAA()
     // history). The history weight drops with the magnification ratio: the mean magnification of the blended history does not
     // exceed ~12 %. In a slow approach (distant thin gaps, growth < 1 %) it does not change
     CQ_BRANCH if (magnify > 0.0 && !restart)
-        feedback = min(feedback, 0.12 / (0.12 + magnify));
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAA));
     feedback *= 1.0 - shadowReset;
     // History age (like the per-pixel sample count in Unreal TSR / FSR 2): in a pixel whose history was just rejected (disoccluded) an
     // equal-weight accumulation for the first 16 frames (1/2, 1/3 ... 1/16), while moving too. When coming out from behind a wall, the newly
@@ -2091,20 +2110,423 @@ void ResolveTAA()
     }
 }
 
-#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
+#ifdef CQ_TAA_CHECK
+uniform int u_RegionValue;   // (TAARegionVertex.glsl)
+#endif
+#ifdef CQ_TAA_PLAIN
+// Liste 1 item 14: the plain pixels of a frame in which the camera moves (TAAMoveRegions.cqsh leaves their 16x16 regions unmarked): no moving object, no stored
+// offset and no motion flag of the previous frame in reach, and either only surfaces without a deep step in the 3x3 and two pixels away, or only sky
+// (without a surface's share in the history). This is what ResolveTAA comes to for such a pixel, the same arithmetic step by step: whoever changes
+// the one changes the other (test taa_plain_same_picture). The history is sampled first, while few values are in use: the whole program needs all of
+// its 128 registers (AMD), so its reads wait for each other in only two groups of pixels
+void ResolvePlain()
+{
+    cqLoopOne = min(textureSize(u_Depth, 0).x, 1);   // (see ResolveTAA)
+    vec2 jitterPx = u_JitterUV / u_Texel;
+    float closestDepth = 1.0, farDepth = 0.0, narrowCoverage = 0.0;
+    vec2 closestUV = v_UV, farUV = v_UV;
+    ivec2 pix = ivec2(gl_FragCoord.xy), pixLast = textureSize(u_Current, 0) - 1;
+    float centerDepth;
+    {
+        // Four gathers hold the nine depths: x, y, z, w are the upper left, upper right, lower right, lower left texel
+        vec4 a = textureGather(u_Depth, vec2(pix) * u_Texel, 0), b = textureGather(u_Depth, vec2(pix + ivec2(1, 0)) * u_Texel, 0);
+        vec4 c = textureGather(u_Depth, vec2(pix + ivec2(0, 1)) * u_Texel, 0), d = textureGather(u_Depth, vec2(pix + 1) * u_Texel, 0);
+        centerDepth = a.y;
+        int nearTap = 4, farTap = 4;
+#define CQ_TAP(k, dep) narrowCoverage += dep < 0.99999 ? u_FilterW[k].y : 0.0; if (dep < closestDepth) { closestDepth = dep; nearTap = k; } if (dep > farDepth) { farDepth = dep; farTap = k; }
+        CQ_TAP(0, a.w) CQ_TAP(1, a.z) CQ_TAP(2, b.z) CQ_TAP(3, a.x) CQ_TAP(4, a.y) CQ_TAP(5, b.y) CQ_TAP(6, c.x) CQ_TAP(7, c.y) CQ_TAP(8, d.y)
+        closestUV = SampleUV(nearTap);
+        farUV = SampleUV(farTap);
+    }
+    bool sky = closestDepth >= 1.0;
+    float closestW = ViewW(closestUV, closestDepth);
+    // The motion on the screen and the view direction's turn
+    vec2 velocity;
+    vec4 prevClip;
+    float viewTurn = 0.0;
+    vec4 world;
+    if (sky)   // (apart, as in ResolveTAA: the same sums, rounded alike)
+    {
+        world = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, 1.0, 1.0);
+        world /= world.w;
+        prevClip = u_PrevViewProj * world;
+        velocity = (v_UV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+    }
+    else
+    {
+        world = u_InvViewProj * vec4(closestUV * 2.0 - 1.0, closestDepth * 2.0 - 1.0, 1.0);
+        world /= world.w;
+        prevClip = u_PrevViewProj * world;
+        viewTurn = length(cross(normalize(world.xyz - u_CameraPos), normalize(world.xyz - u_PrevCameraPos)));
+        velocity = (closestUV - u_JitterUV) - (prevClip.xy / prevClip.w * 0.5 + 0.5);
+        vec2 rel = (v_UV + u_JitterUV - closestUV) / u_Texel;
+        float ownDepth = closestDepth;
+        ownDepth += DepthSlope(closestUV, closestDepth, vec2(u_Texel.x, 0.0), rel.x) * rel.x + DepthSlope(closestUV, closestDepth, vec2(0.0, u_Texel.y), rel.y) * rel.y;
+        ownDepth = clamp(ownDepth, 0.0, 0.9999999);
+        vec4 own = u_InvViewProj * vec4((v_UV + u_JitterUV) * 2.0 - 1.0, ownDepth * 2.0 - 1.0, 1.0);
+        vec4 ownPrev = u_PrevViewProj * (own / own.w);
+        if (ownPrev.w > 0.0)
+            velocity = v_UV - (ownPrev.xy / ownPrev.w * 0.5 + 0.5);
+    }
+    vec2 prevUV = v_UV - velocity;
+    // The history's state there
+    ivec2 histSize = textureSize(u_History, 0);
+    vec2 hp = prevUV * vec2(histSize) - 0.5;
+    ivec2 h0 = clamp(ivec2(floor(hp)), ivec2(0), histSize - 1);
+    vec4 corners = abs(textureGather(u_History, (floor(hp) + 1.0) / vec2(histSize), 3));
+    ivec2 hn = clamp(ivec2(floor(prevUV * vec2(histSize))), ivec2(0), histSize - 1);
+    float storedW = hn.y == h0.y ? (hn.x == h0.x ? corners.w : corners.z) : (hn.x == h0.x ? corners.x : corners.y);
+    float fpMaxW = max(max(corners.x, corners.y), max(corners.z, corners.w));
+    float farW = ViewW(farUV, farDepth);
+    float depthOff = abs(storedW - prevClip.w), tol = 0.03 * prevClip.w + 0.02;
+    bool sameSurface = !sky && depthOff < tol;
+    bool disoccluded = !sky && depthOff > 0.06 * prevClip.w + 0.04 && farW < closestW * 1.05 + 0.05;
+    float speed = length(velocity / u_Texel);
+    float turnTrust = 1.0 - smoothstep(0.003, 0.006, viewTurn);
+    float stillness = (1.0 - clamp(speed / 0.75, 0.0, 1.0)) * turnTrust;
+    // This frame's fog against the previous one's
+    bool fogChanged = false;
+    float fogShare = 1.0;
+    if (!sky && CQ_Frame.FogColor.a > 0.5)
+    {
+        float fogNow = CQ_FogAmountFrom(world.xyz, u_CameraPos), fogPrev = CQ_FogAmountFrom(world.xyz, u_PrevCameraPos);
+        fogChanged = fogPrev < 0.98;
+        fogShare = (1.0 - fogNow) / (1.0 - fogPrev);
+    }
+    float zoomRate = 0.0, magnify = 0.0;
+    if (!sky && prevClip.w > 0.0)
+    {
+        float distRatio = prevClip.w / max(closestW, 1e-4) * u_ProjScale;
+        zoomRate = abs(distRatio - 1.0);
+        magnify = max(distRatio - 1.0, 0.0);
+    }
+    // The two depths' motion against each other, and is the nearest surface on both sides (a thin gap)
+    float parallaxPx = 0.0;
+    if (!sky && farDepth > closestDepth)
+    {
+        vec4 qb = u_InvViewProj * vec4(farUV * 2.0 - 1.0, farDepth * 2.0 - 1.0, 1.0);
+        vec4 pb = u_PrevViewProj * (qb / qb.w);
+        parallaxPx = length(((closestUV - (prevClip.xy / prevClip.w * 0.5 + 0.5)) - (farUV - (pb.xy / pb.w * 0.5 + 0.5))) / u_Texel);
+    }
+    if (parallaxPx >= 0.06)
+    {
+        int near = 0;
+        for (int k = 0; k < 8 * cqLoopOne; ++k)
+        {
+            float ad = AxisDepth(k);
+            near |= ad < 1.0 && abs(ViewW(v_UV, ad) - closestW) < 0.02 * closestW + 0.02 ? 1 << k : 0;
+        }
+        if (((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0))
+            parallaxPx = 0.0;
+    }
+    bool revealedPD = false;
+    bool edgeDisoccluded = !disoccluded && prevClip.w > 0.0 && fpMaxW < prevClip.w * 0.85 - 0.05 && (!sky || fpMaxW < 1e9 * 0.85 - 0.05);   // (the sky: only after a turn of tens of degrees in a frame)
+    if (!disoccluded && !edgeDisoccluded && u_HasPrevDepth == 1)
+    {
+        vec4 cw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+        vec4 cp = u_PrevViewProj * (cw / cw.w);
+        float occW = 1e9;
+        float shiftPx = cp.w > 0.0 ? RevealShift(v_UV - u_JitterUV, cp.xy / cp.w * 0.5 + 0.5, cp.w, occW) : -1.0;
+        revealedPD = shiftPx >= (sky && occW >= 1e9 * 0.85 - 0.05 ? 3.0 : 1.5);
+    }
+    vec3 historyLin = SampleHistory(prevUV);
+    if (fogChanged)
+        historyLin = max(CQ_Frame.FogColor.rgb + (historyLin - CQ_Frame.FogColor.rgb) * fogShare, vec3(0.0));
+#ifdef CQ_TAA_LIGHT
+    // A flash: the history is kept as it is (below), its shown copy follows the light
+    const vec3 historyBeforeLight = historyLin;
+    bool freezeHistory = u_LightingFreeze == 1 && (sky ? storedW > 0.5 * ViewW(v_UV, 1.0) : sameSurface);
+    vec3 curLinSum = vec3(0.0);
+#endif
+    vec3 rawHistory = RGBToYCoCg(Compress(historyLin));
+    // Its low frequencies there, where the view direction turns (clipTrust below)
+    float depthMatch = 1.0 - smoothstep(tol, 2.0 * tol, depthOff), lowY = 0.0;
+    bool readLow = !sky && turnTrust < 1.0 && depthMatch > 0.0;
+    if (readLow)
+    {
+        vec2 ht = u_Texel * 0.75;
+        vec3 histLow = 0.25 * (texture(u_History, prevUV + vec2(-ht.x, -ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, -ht.y)).rgb
+                             + texture(u_History, prevUV + vec2(-ht.x, ht.y)).rgb + texture(u_History, prevUV + vec2(ht.x, ht.y)).rgb);
+        lowY = RGBToYCoCg(Compress(max(histLow, vec3(0.0)))).x;
+    }
+    float shadowNow = 1.0;
+    if (u_HasShadowMask == 1)
+        shadowNow = ShadowMean();
+    vec4 stateBefore = texelFetch(u_State, hn, 0);
+    float ageBefore = floor(max(stateBefore.y, 0.0) * 0.5 + 1e-3);
+    float shadowBefore = stateBefore.y - 2.0 * ageBefore;
+    float blurBefore = floor(stateBefore.w * 0.5 + 1e-3);
+    float meanBefore = stateBefore.w - 2.0 * blurBefore;
+    float zHi = floor(max(stateBefore.z, 0.0) / 32.0 + 1e-3);
+    float stillBefore = max(stateBefore.z, 0.0) - 32.0 * zHi;
+    float flickerBefore = floor(zHi * 0.5 + 1e-3);
+    bool outsideBefore = zHi - 2.0 * flickerBefore > 0.5;
+    bool shadowShift = false;
+    if (u_HasShadowMask == 1 && u_ShadowFade.y > 0.0 && !sky && (shadowNow < 0.99 || shadowBefore < 0.99))
+    {
+        vec4 fw = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+        float wPrev = (u_PrevViewProj * (fw / fw.w)).w;
+        float fadeStart = u_ShadowFade.x - u_ShadowFade.y;
+        float fadeNow = clamp((ViewW(v_UV, centerDepth) - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
+        float fadePrev = clamp((wPrev - fadeStart) / u_ShadowFade.y, 0.0, 1.0);
+        shadowShift = abs(fadeNow - fadePrev) > 0.01;
+    }
+    // Within reach of a moving object's shadow or occlusion (TAAMoveNear.cqsh: such regions, without a shadow that only slid): as in ResolveTAA
+    bool nearShadow = false, shadowChanged = false;
+    float shadowReset = 0.0;
+#ifdef CQ_TAA_NEAR
+    if (!sky && u_ShadowBoxCount > 0)
+    {
+        vec4 wp = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, centerDepth * 2.0 - 1.0, 1.0);
+        wp /= wp.w;
+        vec2 shift;
+        nearShadow = u_HasShadowMask == 1 && InMovingShadow(wp.xyz, shift);
+        shadowChanged = nearShadow && (shadowNow < 0.9 || shadowBefore < 0.9) && abs(shadowNow - shadowBefore) > 0.12;
+        if (shadowChanged)
+            shadowReset = smoothstep(0.2, 0.5, abs(shadowNow - shadowBefore));
+        if (u_HasAOChange == 1 && !shadowChanged && NearMovingBox(wp.xyz, u_AOReach))
+        {
+            float aoDelta = abs(texture(u_AONow, v_UV).r - texture(u_AOPrev, prevUV).r);
+            shadowChanged = aoDelta > 0.03;
+            shadowReset = shadowChanged ? smoothstep(0.03, 0.25, aoDelta) : 0.0;
+        }
+        if (shadowChanged)
+        {
+            stillness = 0.0;
+            sameSurface = false;
+        }
+    }
+#endif
+    // This frame's 3x3
+    vec3 m1 = vec3(0.0), m2 = vec3(0.0), nmin = vec3(1e9), nmax = vec3(-1e9), narrowSum = vec3(0.0);
+    float maxCurL = 0.0;
+    for (int k = 0; k < 9 * cqLoopOne; ++k)
+    {
+        vec3 lin = max(texelFetch(u_Current, clamp(pix + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), pixLast), 0).rgb, vec3(0.0));
+        vec3 raw = Compress(lin);
+        if (isnan(raw.r + raw.g + raw.b))
+            raw = vec3(0.0);
+#ifdef CQ_TAA_LIGHT
+        curLinSum += any(isnan(lin)) ? vec3(0.0) : lin;
+#endif
+        narrowSum += raw * u_FilterW[k].y;
+        vec3 c = RGBToYCoCg(raw);
+        m1 += c;
+        m2 += c * c;
+        nmin = min(nmin, c);
+        nmax = max(nmax, c);
+        maxCurL = max(maxCurL, Luminance(raw));
+    }
+    vec3 mean = m1 / 9.0;
+    vec3 sigma = sqrt(max(m2 / 9.0 - mean * mean, vec3(0.0)));
+    bool lightChanged = false;
+#ifdef CQ_TAA_LIGHT
+    if (!sky)
+    {
+        lightChanged = FollowLight(historyLin, hn, histSize, curLinSum, 0);
+        rawHistory = RGBToYCoCg(Compress(historyLin));
+        if (lightChanged)
+            meanBefore = mean.x;
+    }
+#endif
+    float trust = 0.0, clipTrust = 0.0;
+    if (!sky && !shadowShift && !nearShadow && !shadowChanged)
+    {
+        trust = depthMatch * (1.0 - smoothstep(1.5, 3.0, speed)) * turnTrust;
+        float agree = readLow ? 1.0 - smoothstep(0.35, 0.8, abs(lowY - mean.x) / (sigma.x + 0.01)) : 0.0;
+        clipTrust = depthMatch * max(turnTrust, agree);
+    }
+    float wide = max(stillness, clipTrust);
+    float gamma = mix(1.25, mix(2.5, 4.0, clipTrust), wide);
+    float slide = smoothstep(0.06, 0.25, parallaxPx);
+    vec3 lo = mix(max(mean - sigma * gamma, nmin), mean - sigma * gamma, wide);
+    vec3 hi = mix(min(mean + sigma * gamma, nmax), mean + sigma * gamma, wide);
+    lo = mix(lo, max(lo, nmin), slide);
+    hi = mix(hi, min(hi, nmax), slide);
+    vec3 center = 0.5 * (hi + lo);
+    vec3 extent = max(0.5 * (hi - lo), vec3(1e-5));
+    vec3 current = narrowSum / max(u_FilterWSum.y, 1e-4);
+    vec3 history = rawHistory;
+    vec3 offset = history - center;
+    vec3 unit = abs(offset / extent);
+    if (max(unit.x, max(unit.y, unit.z)) > 1.0)
+    {
+        history = clamp(history, center - extent, center + extent);
+        if (any(lessThan(YCoCgToRGB(history), vec3(-1e-4))))
+        {
+            // (against the wide filter's colour: added up only here, 63 pixels in a million)
+            vec3 wideSum = vec3(0.0);
+            for (int k = 0; k < 9 * cqLoopOne; ++k)
+            {
+                vec3 raw = Compress(max(texelFetch(u_Current, clamp(pix + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), pixLast), 0).rgb, vec3(0.0)));
+                wideSum += (isnan(raw.r + raw.g + raw.b) ? vec3(0.0) : raw) * u_FilterW[k].x;
+            }
+            vec3 clo = center - extent, chi = center + extent, d = RGBToYCoCg(wideSum / max(u_FilterWSum.x, 1e-4)) - rawHistory;
+            float t = 0.0;
+            for (int c = 0; c < 3 * cqLoopOne; ++c)
+            {
+                if (rawHistory[c] < clo[c]) t = max(t, (clo[c] - rawHistory[c]) / max(d[c], 1e-6));
+                else if (rawHistory[c] > chi[c]) t = max(t, (chi[c] - rawHistory[c]) / min(d[c], -1e-6));
+            }
+            history = rawHistory + clamp(t, 0.0, 1.0) * d;
+        }
+    }
+    if (sameSurface)
+    {
+        float stillHold = nearShadow ? 0.0 : stillness * (1.0 - clamp(speed / 0.1, 0.0, 1.0));
+        history = clamp(rawHistory, history - vec3(0.2, 0.015, 0.015) * stillHold, history + vec3(0.04, 0.015, 0.015) * stillHold);
+    }
+    float feedback = clamp(u_Feedback - clamp(speed * 0.01, 0.0, 0.2), 0.5, 0.97);
+    feedback = mix(feedback, max(feedback, 0.96), trust);
+    float stillAge = stillness > 0.99 ? min(stillBefore + 1.0, 31.0) : 0.0;
+    float blurAge = (speed > 1.0 || zoomRate > 0.05) ? 8.0 : (stillAge >= 18.0 ? 0.0 : blurBefore);
+    bool restart = stillAge >= 3.0 && blurAge > 0.0;
+    float meanY = mean.x;
+    bool settled = !nearShadow && stillAge >= 8.0 && stillness > 0.99 && abs(meanY - meanBefore) < 0.12;
+    bool calm = !nearShadow && trust > 0.9 && speed < 1.0 && zoomRate < 0.008 && abs(meanY - meanBefore) < 0.08;
+    if ((settled || calm) && !shadowChanged)
+    {
+        vec3 margin = vec3(0.04, 0.02, 0.02) * (1.0 - slide);
+        history = clamp(rawHistory, center - extent - margin, center + extent + margin);
+    }
+    bool outsideNow = any(greaterThan(abs(offset) - extent, vec3(0.01)));
+    bool historyValid = sameSurface && !nearShadow && parallaxPx < 0.06;
+    float flicker = historyValid ? clamp(flickerBefore - 1.0 + ((outsideNow != outsideBefore && !lightChanged && !shadowShift) ? 6.0 : 0.0), 0.0, 16.0) : 0.0;
+    bool brightHold = flicker >= 4.0 && rawHistory.x > center.x + extent.x && u_LightingSince > 30;
+    bool hold = historyValid && (flicker >= 8.0 || brightHold) && !restart && viewTurn < 0.008 && !shadowShift;
+    bool relit = historyValid && lightChanged && !restart && farW < closestW * 1.02 + 0.02;
+    if (hold || relit)
+        history = rawHistory;
+    bool shadowStanding = u_HasShadowMask == 1 && !nearShadow && !shadowShift && !sky && depthOff < tol && farW < closestW * 1.2 + 0.05;
+    if (shadowStanding && !lightChanged && shadowBefore < 0.95 && shadowNow > shadowBefore + 0.06 && rawHistory.x < history.x)
+        history = rawHistory;
+    float meanOut = (stillAge > 0.0 || trust > 0.5) ? mix(meanBefore, meanY, 0.25) : meanY;
+    float accumulate = stillAge >= 31.0 ? (settled ? 0.985 : 0.96) : min(1.0 - 1.0 / (stillAge + 2.0), settled ? 0.985 : 0.96);
+    feedback = mix(feedback, stillAge > 0.0 ? accumulate : max(feedback, 0.95), stillness);
+    if (calm)
+        feedback = max(feedback, 0.98);
+    if (hold)
+        feedback = max(feedback, 0.96);
+    if (relit)
+        feedback = max(feedback, 0.98);
+    if (restart)
+    {
+        history = rawHistory;
+        float n = stillAge - 2.0;
+        feedback = max(n / (n + 1.0), 0.85);
+    }
+    if (disoccluded)
+        feedback = min(feedback, 0.6);
+    if (edgeDisoccluded)
+    {
+        history = clamp(rawHistory, nmin, nmax);
+        feedback = min(feedback, 0.25);
+    }
+    if (revealedPD)
+    {
+        float cwv = ViewW(v_UV, centerDepth);
+        vec3 sMin = vec3(1e9), sMax = vec3(-1e9);
+        for (int k = 0; k < 9 * cqLoopOne; ++k)
+        {
+            float sd = textureLod(u_Depth, SampleUV(k), 0.0).r;   // (another kind of read: the compiler keeps the nine depths of the start otherwise)
+            if (sky ? sd >= 1.0 : (sd < 1.0 && abs(ViewW(v_UV, sd) - cwv) < 0.05 * cwv + 0.02))
+            {
+                sMin = min(sMin, SampleYCoCg(k));
+                sMax = max(sMax, SampleYCoCg(k));
+            }
+        }
+        history = clamp(rawHistory, sMin, sMax);
+        feedback = min(feedback, 0.25);
+    }
+    if (magnify > 0.0 && !restart)
+        feedback = min(feedback, HistoryKept(magnify, kGrowthTAA));
+    feedback *= 1.0 - shadowReset;
+    if (ageBefore < 16.0)
+        feedback = min(feedback, ageBefore / (ageBefore + 1.0));
+    float ageNow = (disoccluded || edgeDisoccluded || revealedPD) ? 1.0 : min(ageBefore + 1.0, 16.0);
+    vec3 result = mix(RGBToYCoCg(current), history, feedback);
+    CoverageOut = vec4(mix(narrowCoverage / max(u_FilterWSum.y, 1e-4), texture(u_CoverageHistory, prevUV).r, feedback), 0.0, 0.0, 0.0);
+    float shadowKept = shadowNow;
+    if (shadowStanding && !(disoccluded || edgeDisoccluded || revealedPD))
+        shadowKept = shadowNow > shadowBefore ? min(shadowNow, max(mix(shadowBefore, shadowNow, 0.25), shadowBefore + 0.05)) : mix(shadowBefore, shadowNow, 0.25);
+    StateOut = vec4((hold ? 0.0 : clamp((speed - 0.5) / 4.0, 0.0, 1.0)) + ((disoccluded || edgeDisoccluded || ageNow <= 2.0) ? 2.0 : 0.0), min(shadowKept, 0.99) + 2.0 * ageNow, stillAge + 32.0 * (2.0 * flicker + (outsideNow ? 1.0 : 0.0)), clamp(meanOut, 0.0, 0.999) + 2.0 * blurAge);
+    vec3 outRGB = max(YCoCgToRGB(result), vec3(0.0));
+    float capL = min(max(maxCurL, Luminance(max(YCoCgToRGB(rawHistory), vec3(0.0)))), 0.995);
+    float outL = Luminance(outRGB);
+    if (outL > capL)
+        outRGB *= capL / max(outL, 1e-6);
+    FragColor = vec4(Expand(outRGB), closestW);
+    DisplayOut = FragColor;
+#ifdef CQ_TAA_LIGHT
+    if (freezeHistory)
+    {
+        FragColor = vec4(historyBeforeLight, closestW);
+        StateOut = vec4(0.0, stateBefore.yzw);
+        if (sky || farW > closestW * 1.05 + 0.05)
+        {
+            // (358, as in ResolveTAA: the kept history + the light's low-frequency change)
+            vec3 histBox = vec3(0.0);
+            vec2 foot = v_UV - u_JitterUV - velocity;
+            for (int k = 0; k < 9 * cqLoopOne; ++k)
+                histBox += RGBToYCoCg(Compress(max(texture(u_History, foot + vec2(k % 3 - 1, k / 3 - 1) * u_Texel).rgb, vec3(0.0))));
+            vec3 shown = max(YCoCgToRGB(RGBToYCoCg(Compress(historyBeforeLight)) + mean - histBox / 9.0), vec3(0.0));
+            float shownL = Luminance(shown);
+            if (shownL > 0.995)
+                shown *= 0.995 / shownL;
+            DisplayOut = vec4(Expand(shown), closestW);
+        }
+    }
+#endif
+    DisplayOut = WithTranslucency(DisplayOut);
+}
+#endif
+
+#if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0 && !defined(CQ_TAA_PLAIN)
 uniform sampler2D u_RegionMask;   // TAARegions.cqsh: one texel per 16x16 pixels, 1: a moving object is in reach
 #endif
 
-void main()
+#if defined(CQ_TAA_REGION) && (CQ_TAA_REGION == 1 || defined(CQ_TAA_PLAIN))
+#define CQ_TAA_BY_REGIONS 1   // drawn with Include/TAARegionVertex.glsl
+#include "Include/TAARegionBits.glsl"
+#endif
+
+void DrawPixel()
 {
 #ifdef CQ_TAA_REGION
     v_UV = gl_FragCoord.xy * u_Texel;
 #endif
+#if defined(CQ_TAA_CHECK)
+    // r.TAAMoveRegions 2: the short form beside the whole one. The history goes on with the whole one's values; shown darker where they agree, magenta where
+    // they do not (compared in one program: in two the compiler rounds the same sums differently in the last bit, and an accumulated image carries that on)
+    ResolveTAA();
+    vec4 colour = FragColor, state = StateOut, coverage = CoverageOut, shown = DisplayOut;
+    ResolvePlain();
+    bool same = all(lessThanEqual(abs(FragColor - colour), 1e-4 * abs(colour) + 1e-5)) && all(lessThanEqual(abs(StateOut - state), 1e-4 * abs(state) + 1e-5))
+                && all(lessThanEqual(abs(CoverageOut - coverage), vec4(1e-4)));
+    FragColor = colour;
+    StateOut = state;
+    CoverageOut = coverage;
+    // (near a moving object a little green: which of the two short programs draws there)
+    DisplayOut = same ? vec4(shown.rgb * (u_RegionValue == 1 ? vec3(0.15, 0.35, 0.15) : vec3(0.25)), shown.a) : vec4(1.0, 0.0, 1.0, shown.a);
+#elif defined(CQ_TAA_PLAIN)
+    ResolvePlain();   // (drawn over its regions only: Include/TAARegionVertex.glsl)
+#else
 #if defined(CQ_TAA_REGION) && CQ_TAA_REGION == 0
     // The whole program draws this region (the resolve in the else: Direct3D's discard alone does not end the program)
-    if (texelFetch(u_RegionMask, ivec2(gl_FragCoord.xy) / 16, 0).r > 0.5)
+    if (texelFetch(u_RegionMask, ivec2(gl_FragCoord.xy) / 16, 0).r > 0.5)   // (also set in the full program's regions)
         discard;
     else
 #endif
         ResolveTAA();
+#endif
+}
+
+void main()
+{
+#ifdef CQ_TAA_BY_REGIONS
+    if (CQ_OtherRegion())
+        discard;
+    else   // (Direct3D's discard alone does not end the program)
+#endif
+        DrawPixel();
 }

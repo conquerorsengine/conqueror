@@ -146,7 +146,7 @@ def console_page(console):
     for v in variables:
         prefix = v["name"].split(".")[0] if "." in v["name"] else "misc"
         groups.setdefault(prefix, []).append(v)
-    titles = {"r": "Rendering", "t": "Time", "au": "Audio", "p": "Physics", "ai": "AI", "input": "Input", "ui": "UI", "net": "Networking"}
+    titles = {"a": "Animation", "r": "Rendering", "t": "Time", "au": "Audio", "p": "Physics", "ai": "AI", "input": "Input", "ui": "UI", "net": "Networking"}
     out = [HEADER, "# Console variables and commands\n\n",
            "Open the Console panel and type a name to read it, `name value` to set it, `name default` to restore it. Values set here "
            "override the scene / project settings at runtime. `Config/ConsoleVariables.ini` in the project is applied on load "

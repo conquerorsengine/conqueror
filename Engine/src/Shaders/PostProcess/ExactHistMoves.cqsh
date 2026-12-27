@@ -1,0 +1,44 @@
+#language GLSL
+// Liste 1 items 2, 4: ExactHist.cqsh leaves the pixels near an object that moves by itself; this draws the ones it can make of the raw samples of the last frames over them: the object's own
+// (followed back with its motion in each of those frames) and what stands still beside it, out of reach of its shadow. In one program with ExactHist.cqsh every pixel paid for it: 128
+// registers instead of 84 (RX 580)
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+void main()
+{
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+#define CQ_RAW_MOVES 1
+#include "Include/GatherCompat.glsl"
+#include "Include/Common.glsl"
+layout(location = 0) out vec4 FragColor;
+vec2 v_UV;
+
+uniform sampler2D u_Depth;           // as in ExactHist.cqsh
+uniform sampler2D u_ExactRange;
+uniform sampler2D u_ExactWide;
+uniform sampler2D u_MotionTiles;
+uniform mat4 u_InvViewProjNow;
+uniform vec2 u_ProjZ;
+uniform vec2 u_InTexel;
+uniform vec2 u_OutTexel;
+uniform vec2 u_JitterUV;
+#include "Include/Vignette.glsl"
+#include "Include/RawFrames.glsl"
+
+void main()
+{
+    v_UV = gl_FragCoord.xy * u_OutTexel;
+    ivec2 center = clamp(ivec2(floor((v_UV + u_JitterUV) / u_InTexel)), ivec2(0), ivec2(1.0 / u_InTexel) - 1);
+    if (texelFetch(u_MotionTiles, center / 4, 0).r <= 0.1)
+        discard;
+    vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
+    vec3 raw;
+    if (!RawColor(r, !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02), raw))
+        discard;
+    FragColor = vec4(raw, g_Moves ? 29.0 : 13.0);   // + 16: of an object that moves (TAAUFragment.glsl)
+}

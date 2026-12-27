@@ -30,8 +30,10 @@ uniform sampler2D u_Reactive;   // > 0.15: an uncovered area, particles, a movin
 uniform int u_HasReactive = 0;
 uniform sampler2D u_Velocity;   // the object velocity buffer (internal resolution; x >= 5000 a pixel without velocity, w > 1.5 an uncovered / new area)
 uniform int u_HasVelocity = 0;
-uniform sampler2D u_MotionTiles; // MotionTiles.cqsh: r an object velocity or a mark near the pixel, g a depth edge possible
+uniform sampler2D u_MotionTiles; // MotionTiles.cqsh: r an object velocity or a mark near the pixel, g a depth edge possible, b a moving shadow possible, a a particle near
 uniform int u_HasMotionTiles = 0;
+uniform int u_HasShadowTiles = 0;   // its b is about the same boxes
+uniform int u_HasReactiveTiles = 0; // its a is about the same texture
 uniform int u_Hold = 0;         // 1: the camera is still, the state valid, the light unchanged
 // 358: the light changed in this frame (muzzle flash) and the upscaler's output after it is clean (TAAU, C++): the state waits briefly
 // (12 frames of the upscaler's own output) before averaging again. It used to restart from this frame's output, and after the flash the
@@ -107,48 +109,69 @@ void main()
     if (u_LiveBackground == 1 && texture(u_Depth, v_UV).r >= 1.0)
         return;
     // Nothing of the 5x5 below in this tile: its reads are skipped (the same result)
-    vec2 tile = u_HasMotionTiles == 1 ? texelFetch(u_MotionTiles, ivec2(v_UV * vec2(textureSize(u_Depth, 0))) / 4, 0).rg : vec2(1.0);
+    vec4 tile = u_HasMotionTiles == 1 ? texelFetch(u_MotionTiles, ivec2(v_UV * vec2(textureSize(u_Depth, 0))) / 4, 0) : vec4(1.0);
     bool velocityNear = u_HasVelocity == 1 && tile.r > 0.5;
-    int radius = u_HasReactive == 1 || u_ShadowBoxCount > 0 || velocityNear || tile.g > 0.5 ? 2 : -3;
+    bool shadowNear = u_ShadowBoxCount > 0 && (u_HasShadowTiles == 0 || tile.b > 0.5);
+    bool reactiveNear = u_HasReactive == 1 && (u_HasReactiveTiles == 0 || tile.a > 0.5);
+    bool look = reactiveNear || shadowNear || velocityNear || tile.g > 0.5;
     float zMin = 1e30, zMax = 0.0;
     bool inShadowBox = false;
     bool vacatedMark = false;   // the old place of a deleted / hidden object (w = 2, no object velocity)
-    for (int y = -2; y <= radius; ++y)
-        for (int x = -2; x <= radius; ++x)
+    // The 5x5, one question after the other, each with its reads side by side: one loop over all of them that left at the first moving pixel read its texels one after the other
+    if (look)
+    {
+        if (reactiveNear || velocityNear)
         {
-            vec2 uv = v_UV + vec2(x, y) * u_Texel;
-            bool moving = u_HasReactive == 1 && texture(u_Reactive, uv).r > 0.15;
+            float reactive = 0.0;
+            if (reactiveNear)
+                for (int k = 0; k < 25; ++k)
+                    reactive = max(reactive, texture(u_Reactive, v_UV + vec2(k % 5 - 2, k / 5 - 2) * u_Texel).r);
+            bool moving = reactive > 0.15;
             if (velocityNear)
             {
                 // Near a moving object (the edge of a dragged cube, 287) and the area it uncovers / that newly appears (w = 2 / 3, even
                 // without object velocity); a sub-pixel physics jitter (below a quarter pixel) does not count
-                vec4 vel = texture(u_Velocity, uv);
-                vec2 vpx = vel.xy * vec2(textureSize(u_Velocity, 0));
-                if (vel.w > 1.5 && vel.w < 2.5 && vel.x >= 5000.0)
-                    vacatedMark = true;
-                else
-                    moving = moving || vel.w > 1.5 || (vel.x < 5000.0 && dot(vpx, vpx) > 0.0625);
+                vec2 size = vec2(textureSize(u_Velocity, 0));
+                for (int k = 0; k < 25; ++k)
+                {
+                    vec4 vel = texture(u_Velocity, v_UV + vec2(k % 5 - 2, k / 5 - 2) * u_Texel);
+                    vec2 vpx = vel.xy * size;
+                    bool vacated = vel.w > 1.5 && vel.w < 2.5 && vel.x >= 5000.0;
+                    vacatedMark = vacatedMark || vacated;
+                    moving = moving || (!vacated && (vel.w > 1.5 || (vel.x < 5000.0 && dot(vpx, vpx) > 0.0625)));
+                }
             }
             if (moving)
             {
                 o_State = vec4(cur, -1.0);
                 return;
             }
-            float rawDepth = texture(u_Depth, uv).r;
-            if (u_LiveBackground == 1 && rawDepth >= 1.0)
-                return;
-            // 291: the shadow volume of a moving / deleted object (the corners and centre of the 5x5 are enough:
-            // the volume is large)
-            if (u_ShadowBoxCount > 0 && rawDepth < 1.0 && (x * y == 0 || abs(x) == 2) && abs(x) + abs(y) != 3)
+        }
+        float dMin = 1.0, dMax = 0.0;
+        for (int k = 0; k < 25; ++k)
+        {
+            float d = texture(u_Depth, v_UV + vec2(k % 5 - 2, k / 5 - 2) * u_Texel).r;
+            dMin = min(dMin, d);
+            dMax = max(dMax, d);
+        }
+        if (u_LiveBackground == 1 && dMax >= 1.0)
+            return;
+        zMin = LinearDepth(dMin);
+        zMax = LinearDepth(dMax);
+        // 291: the shadow volume of a moving / deleted object (the corners, the sides' middles and the centre of the 5x5 and the four next to it are enough: the volume is large)
+        if (shadowNear)
+            for (int k = 0; k < 25; ++k)
             {
+                int x = k % 5 - 2, y = k / 5 - 2;
+                if (!((x * y == 0 || abs(x) == 2) && abs(x) + abs(y) != 3))
+                    continue;
+                vec2 uv = v_UV + vec2(x, y) * u_Texel;
+                float rawDepth = texture(u_Depth, uv).r;
                 vec4 wp = u_InvViewProj * vec4(uv * 2.0 - 1.0, rawDepth * 2.0 - 1.0, 1.0);
-                if (InMovingShadow(wp.xyz / wp.w))
+                if (rawDepth < 1.0 && InMovingShadow(wp.xyz / wp.w))
                     inShadowBox = true;
             }
-            float z = LinearDepth(rawDepth);
-            zMin = min(zMin, z);
-            zMax = max(zMax, z);
-        }
+    }
     // 291: the place of a deleted object and a shadow change wait briefly (12 frames): the 48 frames of raw output (meant for a
     // dragged object) made the top edge of the wall and the tile lines flicker with the sharpened jitter for more than half a second
     // after a delete

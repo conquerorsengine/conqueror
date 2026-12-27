@@ -21,6 +21,9 @@ in vec2 v_UV;
 const float kSize = 64.0;   // volume edge
 const float kTile = 66.0;   // tile (with border)
 
+uniform sampler2D u_Noise;   // u_Pairs 1: the finished atlas
+uniform int u_Pairs = 0;     // 1: the first channel of this layer and of the next one (CloudMarch.glsl SampleShape), the same values
+
 vec3 Hash33(vec3 p)
 {
     p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)));
@@ -93,6 +96,13 @@ void main()
     vec2 inTile = texel - tile * kTile - 1.0;
     vec2 xy = mod(inTile, kSize);
     float slice = tile.y * 8.0 + tile.x;
+    if (u_Pairs == 1)
+    {
+        float next = mod(slice + 1.0, kSize);
+        ivec2 other = ivec2(vec2(mod(next, 8.0), floor(next / 8.0)) * kTile + texel - tile * kTile);
+        FragColor = vec4(texelFetch(u_Noise, ivec2(texel), 0).r, texelFetch(u_Noise, other, 0).r, 0.0, 0.0);
+        return;
+    }
     vec3 p = vec3((xy + 0.5) / kSize, (slice + 0.5) / kSize);
     float perlin = clamp(PerlinFbm(p, 4.0) * 1.2 - 0.1, 0.0, 1.0);
     float w1 = WorleyFbm(p, 4.0);

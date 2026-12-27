@@ -1,0 +1,46 @@
+# template: archviz
+# matrix: CQ_RENDERER=opengl vulkan
+# Liste 1 item 14: a value a shader program already holds is not sent to the graphics driver again (OpenGLShader::Holds). r.UniformCache 2 compares every value that is
+# left out with the one the driver has: values are left out, and none of them is missing in the program, over the anti-aliasing methods and upscalers, new render
+# targets, the view modes, the ray traced effects' own programs in between, Play and Stop
+timeout 200
+wait_until 60000 layout_settled
+idle_hold off
+cvar r.UniformCache 2
+wait 30
+cvar r.AntiAliasing 0
+wait 5
+cvar r.AntiAliasing 1
+wait 5
+cvar r.AntiAliasing 2
+wait 5
+cvar r.AntiAliasing 5
+wait 5
+cvar r.AntiAliasing 7
+wait 5
+cvar r.AntiAliasing 3
+wait 5
+cvar r.Upscaler 3
+wait 10
+cvar r.Upscaler 10
+wait 10
+cvar r.Upscaler 0
+cvar r.SSR 1
+wait 10
+render_stats uniforms
+focus Game
+play
+wait 60
+key F1
+wait 5
+key F2
+wait 5
+key F4
+wait 5
+key F3
+wait 20
+render_stats uniforms
+stop
+wait 20
+render_stats uniforms
+quit

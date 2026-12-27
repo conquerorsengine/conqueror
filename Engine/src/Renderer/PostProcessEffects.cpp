@@ -1,4 +1,5 @@
 #include "PostProcess.h"
+#include "BoxMerge.h"
 #include "Scene/FogVolume.h"
 #include "Core/Console/ConsoleVariables.h"
 #include "Core/Profiling/FrameProfiler.h"
@@ -49,48 +50,35 @@ namespace Conqueror
             const size_t count = boxes.size() / 2;
             if (count == 0)
                 return;
-            struct Group { glm::vec3 Lo, Hi; std::vector<size_t> Boxes; };
-            std::vector<Group> open;
+            static BoxMerge s_Open;
+            static std::vector<std::vector<size_t>> s_Members;
+            s_Open.Clear();
+            s_Members.assign(count, {});
             for (size_t i = 0; i < count; ++i)
-                open.push_back({ glm::vec3(boxes[2 * i]), glm::vec3(boxes[2 * i + 1]), { i } });
-            const size_t target = (size_t)std::ceil(std::sqrt((float)count));   // 32 boxes: 6 (TAAFragment.glsl u_ShadowGroups)
-            auto volume = [](const glm::vec3& lo, const glm::vec3& hi) {
-                const glm::vec3 d = glm::max(hi - lo, glm::vec3(0.05f));
-                return d.x * d.y * d.z;
-            };
-            while (open.size() > target)
             {
-                size_t bestA = 0, bestB = 1;
-                float bestCost = std::numeric_limits<float>::max();
-                for (size_t a = 0; a < open.size(); ++a)
-                    for (size_t b = a + 1; b < open.size(); ++b)
-                    {
-                        const float cost = volume(glm::min(open[a].Lo, open[b].Lo), glm::max(open[a].Hi, open[b].Hi)) - volume(open[a].Lo, open[a].Hi)
-                                         - volume(open[b].Lo, open[b].Hi);
-                        if (cost < bestCost)
-                        {
-                            bestCost = cost;
-                            bestA = a;
-                            bestB = b;
-                        }
-                    }
-                open[bestA].Lo = glm::min(open[bestA].Lo, open[bestB].Lo);
-                open[bestA].Hi = glm::max(open[bestA].Hi, open[bestB].Hi);
-                open[bestA].Boxes.insert(open[bestA].Boxes.end(), open[bestB].Boxes.begin(), open[bestB].Boxes.end());
-                open.erase(open.begin() + (std::ptrdiff_t)bestB);
+                s_Open.Add(glm::vec3(boxes[2 * i]), glm::vec3(boxes[2 * i + 1]));
+                s_Members[i].push_back(i);
+            }
+            const size_t target = (size_t)std::ceil(std::sqrt((float)count));   // 32 boxes: 6 (TAAFragment.glsl u_ShadowGroups)
+            while (s_Open.Count() > target)
+            {
+                const auto [a, b] = s_Open.Cheapest();
+                s_Open.Join(a, b, true);
+                s_Members[a].insert(s_Members[a].end(), s_Members[b].begin(), s_Members[b].end());
+                s_Members.erase(s_Members.begin() + (std::ptrdiff_t)b);
             }
             std::vector<glm::vec4> ordered;
             ordered.reserve(boxes.size());
-            for (Group& g : open)
+            for (size_t g = 0; g < s_Open.Count(); ++g)
             {
-                std::sort(g.Boxes.begin(), g.Boxes.end());
-                groups.push_back(glm::vec4(g.Lo, (float)(ordered.size() / 2)));
-                for (size_t i : g.Boxes)
+                std::sort(s_Members[g].begin(), s_Members[g].end());
+                groups.push_back(glm::vec4(s_Open.Lo(g), (float)(ordered.size() / 2)));
+                for (size_t i : s_Members[g])
                 {
                     ordered.push_back(boxes[2 * i]);
                     ordered.push_back(boxes[2 * i + 1]);
                 }
-                groups.push_back(glm::vec4(g.Hi, (float)(ordered.size() / 2)));
+                groups.push_back(glm::vec4(s_Open.Hi(g), (float)(ordered.size() / 2)));
             }
             boxes.swap(ordered);
         }
@@ -99,6 +87,7 @@ namespace Conqueror
         // 3D texture: the same path on the GL translation layers (Vulkan / D3D11 / D3D12), GLES and Metal. Generated on the
         // GPU at first use.
         uint32_t s_CloudNoise = 0;
+        uint32_t s_CloudShape = 0;          // its first channel for two neighbouring layers in one texel (the march reads that one most)
         bool s_CloudDomeEnabled = true;     // r.CloudDome
 
         uint32_t CloudNoiseTexture()
@@ -109,13 +98,16 @@ namespace Conqueror
             if (!Valid(shader))
                 return 0;
             const int size = 64, atlas = 8 * (size + 2);
-            glGenTextures(1, &s_CloudNoise);
-            glBindTexture(GL_TEXTURE_2D, s_CloudNoise);
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, atlas, atlas);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            for (auto [texture, format] : { std::pair{ &s_CloudNoise, GL_RGBA8 }, std::pair{ &s_CloudShape, GL_RG8 } })
+            {
+                glGenTextures(1, texture);
+                glBindTexture(GL_TEXTURE_2D, *texture);
+                glTexStorage2D(GL_TEXTURE_2D, 1, format, atlas, atlas);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
 
             GLint prevFBO = 0, prevViewport[4];
             glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFBO);
@@ -126,7 +118,15 @@ namespace Conqueror
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_CloudNoise, 0);
             glViewport(0, 0, atlas, atlas);
             shader->Bind();
+            shader->SetInt("u_Noise", 0);
+            shader->SetInt("u_Pairs", 0);
+            BindTexture(0, 0);
             PostProcess::DrawFullscreenQuad();
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_CloudShape, 0);
+            shader->SetInt("u_Pairs", 1);
+            BindTexture(0, s_CloudNoise);
+            PostProcess::DrawFullscreenQuad();
+            BindTexture(0, 0);
             glDeleteFramebuffers(1, &fbo);
             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFBO);
             glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
@@ -165,9 +165,9 @@ namespace Conqueror
         ReleaseCloudDome(m_CloudDome);
         m_CloudDomeValid = false;
         for (auto* rt : { &m_HDR[0], &m_HDR[1], &m_SSR, &m_Fog, &m_Clouds, &m_DOFHalf, &m_DOFBlur, &m_History[0], &m_History[1], &m_Adapt[0], &m_Adapt[1],
-                          &m_GI, &m_GITemp, &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
+                          &m_GI, &m_GITemp, &m_DepthTiles[0], &m_DepthTiles[1], &m_GIHistory[0], &m_GIHistory[1], &m_SSRHit, &m_SSRHistory[0], &m_SSRHistory[1], &m_CloudHistory[0], &m_CloudHistory[1], &m_CloudDomeUpdate, &m_TAAState[0], &m_TAAState[1],
                           &m_TAACoverage[0], &m_TAACoverage[1],
-                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_FogDelta, &m_BackgroundBefore, &m_BackgroundShare,
+                          &m_Velocity, &m_TAADebug, &m_TAADisplay, &m_TAARegions[0], &m_TAARegions[1], &m_TAACells, &m_Reactive, &m_StabHistory[0], &m_StabHistory[1], &m_StabState[0], &m_StabState[1], &m_FSR2Reactive, &m_FSR2Composition, &m_FSR2PrevShadow, &m_EdgeMask[0], &m_EdgeMask[1], &m_EdgePairs, &m_EdgeAny, &m_MotionTiles, &m_MotionTilesRaw, &m_TAAUPlainRegions, &m_FogDelta, &m_BackgroundBefore, &m_BackgroundShare,
                           &m_TranslucencyBefore, &m_TranslucencyAfter, &m_ReactiveBeforeParticles, &m_TAAOpaqueInput, &m_ParticleTransmittance,
                           &m_TranslucencyHistory[0], &m_TranslucencyHistory[1], &m_LDRLayer[0], &m_LDRLayer[1] })
             DestroyTarget(*rt);
@@ -217,6 +217,47 @@ namespace Conqueror
 
     // ------------------------------------------------------------------ SSR + clouds + volumetric fog -> HDR
 
+    // The nearest depth of every kDepthTileSize x kDepthTileSize block of the scene depth (DepthTiles.cqsh), once per drawing. 0: not available
+    uint32_t PostProcessStack::RunDepthTiles(uint32_t depth)
+    {
+        auto shader = PostProcess::GetShader("DepthTiles");
+        if (!s_RayDepthTiles || !depth || !Valid(shader))
+            return 0;
+        if (m_DepthTilesOf == depth)
+            return m_DepthTiles[1].Texture;
+        CQ_PROFILE_GPU("Depth Tiles");
+        const uint32_t w = (m_Width + 3) / 4, h = (m_Height + 3) / 4;
+        if (m_DepthTiles[0].Width != w || m_DepthTiles[0].Height != h || !m_DepthTiles[0].Texture)
+        {
+            m_DepthTilesUsable = true;
+            for (int step = 0; step < 2; ++step)
+            {
+                EnsureTarget(m_DepthTiles[step], step ? (w + 3) / 4 : w, step ? (h + 3) / 4 : h, GL_R32F);
+                // Without filtering: a phone may not be able to filter 32-bit floats (the texture would read as 0), nor to draw into them
+                BindTexture(0, m_DepthTiles[step].Texture);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glBindFramebuffer(GL_FRAMEBUFFER, m_DepthTiles[step].Framebuffer);
+                m_DepthTilesUsable = m_DepthTilesUsable && glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            }
+        }
+        if (!m_DepthTilesUsable)
+            return 0;
+        shader->Bind();
+        shader->SetInt("u_Source", 0);
+        for (int step = 0; step < 2; ++step)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_DepthTiles[step].Framebuffer);
+            glViewport(0, 0, (GLsizei)m_DepthTiles[step].Width, (GLsizei)m_DepthTiles[step].Height);
+            shader->SetInt("u_Border", step == 0 ? 1 : 0);
+            BindTexture(0, step == 0 ? depth : m_DepthTiles[0].Texture);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
+        m_DepthTilesOf = depth;
+        return m_DepthTiles[1].Texture;
+    }
+
     void PostProcessStack::RunSceneEffects(const PostProcessSettings& settings, const RenderCamera& camera, float time)
     {
         const bool ssr = settings.ScreenSpaceReflections && !camera.Orthographic && GetSceneNormalTexture() != 0;
@@ -253,6 +294,8 @@ namespace Conqueror
         // while the camera is still: the image is the same frame to frame
         const bool cameraStill = IsCameraStill(camera.Projection * camera.View);
         const bool fixedNoise = !m_JitterActive && cameraStill;
+        // The first look of both ray marches (drawn into its own target: before the passes set theirs)
+        const uint32_t depthTiles = gi || (ssr && !settings.RayTracedReflections) ? RunDepthTiles(depth) : 0;
         if (gi)
         {
             auto shader = PostProcess::GetShader("SSGI");
@@ -266,6 +309,9 @@ namespace Conqueror
                 const glm::vec2 texel(1.0f / (float)halfW, 1.0f / (float)halfH);
                 shader->Bind();
                 shader->SetInt("u_Scene", 0);
+                shader->SetInt("u_DepthTiles", 6);
+                shader->SetInt("u_TileSize", depthTiles ? kDepthTileSize : 0);
+                BindTexture(6, depthTiles);
                 shader->SetInt("u_Depth", 1);
                 shader->SetInt("u_GNormal", 2);
                 shader->SetInt("u_Source", 3);
@@ -365,6 +411,9 @@ namespace Conqueror
                 shader->SetInt("u_Source", 3);
                 shader->SetInt("u_History", 4);
                 shader->SetInt("u_HitDistance", 5);
+                shader->SetInt("u_DepthTiles", 6);
+                shader->SetInt("u_TileSize", depthTiles ? kDepthTileSize : 0);
+                BindTexture(6, depthTiles);
                 shader->SetFloat3("u_CameraPos", camera.Position);
                 shader->SetMat4("u_Projection", projection);
                 shader->SetMat4("u_InvProjection", glm::inverse(projection));
@@ -523,6 +572,7 @@ namespace Conqueror
                 EnsureTarget(m_CloudDomeUpdate, kDomeW / 4, kDomeH / 4, GL_RGBA16F);
                 shader->Bind();
                 shader->SetInt("u_Noise", 0);
+                shader->SetInt("u_Shape", 3);
                 shader->SetInt("u_Dome", 1);
                 shader->SetInt("u_Update", 2);
                 shader->SetFloat("u_Coverage", std::clamp(settings.CloudCoverage, 0.0f, 1.0f));
@@ -541,6 +591,7 @@ namespace Conqueror
                 shader->SetFloat("u_WeightVisible", 0.25f);
                 shader->SetFloat("u_WeightHidden", m_CloudDomeHiddenFresh > 0 ? 1.0f : 0.25f);
                 shader->SetFloat("u_CamHeight", m_CloudDomeHeight);
+                BindTexture(3, s_CloudShape);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, noise);
                 BindTexture(1, 0);
@@ -563,10 +614,16 @@ namespace Conqueror
                 {
                     shader->SetInt("u_Restart", restart ? 1 : 0);
                     BindTexture(1, m_CloudDome.Texture);
-                    pass(1, m_CloudDomeUpdate);
+                    {
+                        CQ_PROFILE_GPU("Clouds March");
+                        pass(1, m_CloudDomeUpdate);
+                    }
                     BindTexture(1, 0);
                     BindTexture(2, m_CloudDomeUpdate.Texture);
-                    pass(2, m_CloudDome);
+                    {
+                        CQ_PROFILE_GPU("Clouds Dome Write");
+                        pass(2, m_CloudDome);
+                    }
                     BindTexture(2, 0);
                 }
                 glActiveTexture(GL_TEXTURE0);
@@ -596,6 +653,7 @@ namespace Conqueror
                     m_CloudWind = glm::mod(m_CloudWind, glm::vec2(9000.0f * 64.0f));
                 screen->Bind();
                 screen->SetInt("u_Noise", 0);
+                screen->SetInt("u_Shape", 3);
                 screen->SetInt("u_Depth", 1);
                 screen->SetMat4("u_InvViewProj", invViewProj);
                 screen->SetFloat3("u_CameraPos", camera.Position);
@@ -607,6 +665,7 @@ namespace Conqueror
                 screen->SetFloat2("u_Wind", m_CloudWind);
                 screen->SetFloat3("u_CloudColor", settings.CloudColor);
                 screen->SetFloat("u_Time", time);
+                BindTexture(3, s_CloudShape);
                 glActiveTexture(GL_TEXTURE0);
                 glBindTexture(GL_TEXTURE_2D, noise);
                 BindTexture(1, depth);
@@ -801,6 +860,7 @@ namespace Conqueror
         const uint32_t sceneDepth = GetSceneDepthTexture();
         if (sceneDepth && m_HasPrevViewProj && Renderer3D::HasVelocityDraws(this))
         {
+            CQ_PROFILE_GPU("Object Motion");
             EnsureTarget(m_Velocity, m_Width, m_Height, GL_RGBA16F);
             if (!m_VelocityFramebuffer)
                 glCreateFramebuffers(1, &m_VelocityFramebuffer);
@@ -880,6 +940,7 @@ namespace Conqueror
             m_PrevDepthHeight = (uint32_t)h;
             m_PrevDepthFormat = (uint32_t)fmt;
         }
+        CQ_PROFILE_GPU("Previous Depth Copy");
         glCopyImageSubData(depth, GL_TEXTURE_2D, 0, 0, 0, 0, m_PrevDepth, GL_TEXTURE_2D, 0, 0, 0, 0, w, h, 1);
         m_PrevDepthValid = true;
     }
@@ -1026,28 +1087,48 @@ namespace Conqueror
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT0, next.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT1, nextState.Texture, 0);
         glNamedFramebufferTexture(m_TAAFramebuffer[ni], GL_COLOR_ATTACHMENT2, m_TAACoverage[ni].Texture, 0);
-        // OWN-1: a frame without any of the events (light change, particles / water in the mask, an edit warm-up, a resized history, a widening
+        // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are not in the
+        // input: only the coverage drawn before them (water, moving transparent meshes)
+        const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
+        // OWN-1: a frame without any of the events (an edit warm-up, a resized history, a widening
         // field of view, the debug view) runs a program with them folded out and the camera's stillness folded in (TAAStill / TAAMove,
         // Include/TAAFragment.glsl: a third to a half of the full program's code); the uniforms below are set the same way
         // Liste 4 item 2: the Performance Report shows which TAA program ran (the full one costs far more on the laptop's Intel GPU)
         const char* taaProgramLabel = "TAA program: full (TAA)";
-        std::shared_ptr<Shader> plainShader;   // set with TAAStill
+        const std::shared_ptr<Shader> fullShader = shader;
+        std::shared_ptr<Shader> plainShader;   // set with TAAStill / TAAMove
+        std::shared_ptr<Shader> nearShader;    // set with TAAMove
+        bool movingRegions = false;
         {
             const glm::mat4 viewProjQuiet = camera.Projection * camera.View;
             const bool stillQuiet = IsCameraStill(viewProjQuiet);
-            const bool quiet = !taaDebug && !carry && !lightingChanged && !lightingFreeze && !separateTranslucency && !m_ReactiveUsed
+            // Particles are no event where they are split off (separate translucency): every program lays their layer over the shown image. Water and moving
+            // transparent objects are one only in their regions (below). One spark anywhere used to give the whole image to the full program
+            const bool quiet = ConsoleSystem::Overrides().TAAQuiet != 0 && !taaDebug && !carry
                                && !(m_EditRestartLeft > 0 && stillQuiet) && !(!stillQuiet && IsFieldOfViewWidening(viewProjQuiet));
             if (quiet)
             {
-                auto quietShader = PostProcess::GetShader(stillQuiet ? "TAAStill" : "TAAMove");
+                // Liste 1 item 14: a light's power changed (a muzzle flash, four frames of every shot): programs of their own with the light change in them. These frames ran the
+                // full program over the whole image, a hitch at every shot
+                const bool light = lightingChanged;
+                auto quietShader = PostProcess::GetShader(stillQuiet ? (light ? "TAAStillLight" : "TAAStill") : (light ? "TAAMoveLight" : "TAAMove"));
                 if (Valid(quietShader))
                 {
                     shader = quietShader;
-                    taaProgramLabel = stillQuiet ? "TAA program: still (TAAStill)" : "TAA program: moving (TAAMove)";
-                    // The regions no moving object reaches run the plain program (TAARegions.cqsh). Only while the camera stands still: a moving one needs
-                    // most of the paths everywhere, and in two parts it took longer (RX 580, strafing in the FPS template: 1.88 ms against 1.67)
+                    taaProgramLabel = stillQuiet ? (light ? "TAA program: still, a light changed (TAAStillLight)" : "TAA program: still (TAAStill)")
+                                                 : (light ? "TAA program: moving, a light changed (TAAMoveLight)" : "TAA program: moving (TAAMove)");
+                    // The regions no moving object reaches run the plain program (TAARegions.cqsh). A moving camera needs most of the paths at the edges
+                    // of the surfaces too: a map of its own (TAAMoveRegions.cqsh) and a short form of the resolve written for the rest
                     if (stillQuiet)
-                        plainShader = PostProcess::GetShader("TAAStillPlain");
+                        plainShader = PostProcess::GetShader(light ? "TAAStillPlainLight" : "TAAStillPlain");
+                    else if (m_TAAVariant == 0 && m_HistoryValid && m_HasPrevViewProj && m_TAACoverageValid && ConsoleSystem::Overrides().TAAMoveRegions != 0)
+                    {
+                        const bool check = ConsoleSystem::Overrides().TAAMoveRegions == 2;
+                        plainShader = PostProcess::GetShader(check ? (light ? "TAAMoveCheckLight" : "TAAMoveCheck") : (light ? "TAAMovePlainLight" : "TAAMovePlain"));
+                        // (beside a moving object the whole program draws these few frames)
+                        nearShader = light ? quietShader : PostProcess::GetShader(check ? "TAAMoveCheck" : "TAAMoveNear");
+                        movingRegions = true;
+                    }
                 }
             }
         }
@@ -1111,48 +1192,31 @@ namespace Conqueror
                 // became a single box, the ground and the cubes counted as "inside a moving shadow" and the history was not
                 // trusted, and the gaps between the cubes blinked while walking in the game (it did not happen in the
                 // Viewport since there were no moving objects there)
-                struct Box { glm::vec4 Lo, Hi; };   // w: the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
-                static std::vector<Box> s_Merge;
-                s_Merge.clear();
+                static BoxMerge s_Boxes;
+                static std::vector<glm::vec2> s_Shifts;   // the shadow's shift (GetMovingShadowBoxes), unknown for a merged pair that slid differently
+                s_Boxes.Clear();
+                s_Shifts.clear();
                 for (size_t i = 0; i + 1 < s_ShadowBoxes.size(); i += 2)
-                    s_Merge.push_back({ s_ShadowBoxes[i], s_ShadowBoxes[i + 1] });
-                auto volume = [](const glm::vec4& lo, const glm::vec4& hi) {
-                    const glm::vec3 d = glm::max(glm::vec3(hi - lo), glm::vec3(0.05f));
-                    return d.x * d.y * d.z;
-                };
-                while (s_Merge.size() > kMaxBoxes)
                 {
-                    size_t bestA = 0, bestB = 1;
-                    float bestCost = std::numeric_limits<float>::max();
-                    for (size_t a = 0; a < s_Merge.size(); ++a)
-                    {
-                        const float va = volume(s_Merge[a].Lo, s_Merge[a].Hi);
-                        for (size_t b = a + 1; b < s_Merge.size(); ++b)
-                        {
-                            const float cost = volume(glm::min(s_Merge[a].Lo, s_Merge[b].Lo), glm::max(s_Merge[a].Hi, s_Merge[b].Hi))
-                                             - va - volume(s_Merge[b].Lo, s_Merge[b].Hi);
-                            if (cost < bestCost)
-                            {
-                                bestCost = cost;
-                                bestA = a;
-                                bestB = b;
-                            }
-                        }
-                    }
+                    s_Boxes.Add(glm::vec3(s_ShadowBoxes[i]), glm::vec3(s_ShadowBoxes[i + 1]));
+                    s_Shifts.push_back(glm::vec2(s_ShadowBoxes[i].w, s_ShadowBoxes[i + 1].w));
+                }
+                while (s_Boxes.Count() > kMaxBoxes)
+                {
+                    const auto [a, b] = s_Boxes.Cheapest();
                     // One object's boxes of this and the previous frame are the usual pair: its speed changed a little in between
-                    const glm::vec2 shiftA(s_Merge[bestA].Lo.w, s_Merge[bestA].Hi.w), shiftB(s_Merge[bestB].Lo.w, s_Merge[bestB].Hi.w);
+                    const glm::vec2 shiftA = s_Shifts[a], shiftB = s_Shifts[b];
                     const bool sameShift = glm::length(shiftA - shiftB) <= 0.1f * std::max(glm::length(shiftA), glm::length(shiftB)) + 0.0005f;
-                    const glm::vec2 shift = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
-                    s_Merge[bestA].Lo = glm::vec4(glm::vec3(glm::min(s_Merge[bestA].Lo, s_Merge[bestB].Lo)), shift.x);
-                    s_Merge[bestA].Hi = glm::vec4(glm::vec3(glm::max(s_Merge[bestA].Hi, s_Merge[bestB].Hi)), shift.y);
-                    s_Merge[bestB] = s_Merge.back();
-                    s_Merge.pop_back();
+                    s_Shifts[a] = sameShift ? 0.5f * (shiftA + shiftB) : glm::vec2(Renderer3D::kUnknownShadowShift);
+                    s_Boxes.Join(a, b, false);
+                    s_Shifts[b] = s_Shifts.back();
+                    s_Shifts.pop_back();
                 }
                 s_ShadowBoxes.clear();
-                for (const Box& b : s_Merge)
+                for (size_t i = 0; i < s_Boxes.Count(); ++i)
                 {
-                    s_ShadowBoxes.push_back(b.Lo);
-                    s_ShadowBoxes.push_back(b.Hi);
+                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Lo(i), s_Shifts[i].x));
+                    s_ShadowBoxes.push_back(glm::vec4(s_Boxes.Hi(i), s_Shifts[i].y));
                 }
             }
             GroupBoxes(s_ShadowBoxes, s_Groups);
@@ -1160,15 +1224,13 @@ namespace Conqueror
         const auto setMovingObjects = [&](const std::shared_ptr<Shader>& program)
         {
             program->SetInt("u_MovingCount", (int)s_Rects.size());
-            for (size_t i = 0; i < s_Rects.size(); ++i)
-                program->SetFloat4("u_MovingRects[" + std::to_string(i) + "]", s_Rects[i]);
+            program->SetFloat4Array("u_MovingRects", s_Rects.data(), (uint32_t)s_Rects.size());
             program->SetInt("u_ShadowGroupCount", (int)(s_Groups.size() / 2));
-            for (size_t i = 0; i < s_Groups.size(); ++i)
-                program->SetFloat4("u_ShadowGroups[" + std::to_string(i) + "]", s_Groups[i]);
+            program->SetFloat4Array("u_ShadowGroups", s_Groups.data(), (uint32_t)s_Groups.size());
             program->SetInt("u_ShadowBoxCount", (int)(s_ShadowBoxes.size() / 2));
             program->SetFloat3("u_TowardSun", towardSun);
-            for (size_t i = 0; i < s_ShadowBoxes.size(); ++i)
-                program->SetFloat4("u_ShadowBoxes[" + std::to_string(i) + "]", s_ShadowBoxes[i]);
+            program->SetFloat("u_SlideLimit", 8.0f * 2.0f / (std::max(std::abs(camera.Projection[1][1]), 1e-6f) * (float)m_Height));
+            program->SetFloat4Array("u_ShadowBoxes", s_ShadowBoxes.data(), (uint32_t)s_ShadowBoxes.size());
         };
         // Liste 4 item 2: the regions a moving object reaches, one texel per 16x16 pixels. The normals and the depth have the image's size with native
         // TAA; were they not, the whole image would run the whole program
@@ -1179,15 +1241,40 @@ namespace Conqueror
             glGetTextureLevelParameteriv(texture, 0, GL_TEXTURE_HEIGHT, &h);
             return (uint32_t)w == m_Width && (uint32_t)h == m_Height;
         };
-        auto regionShader = PostProcess::GetShader("TAARegions");
-        const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
+        auto regionShader = PostProcess::GetShader(movingRegions ? "TAAMoveRegions" : "TAARegions");
+        auto cellShader = movingRegions ? PostProcess::GetShader("TAAMoveCells") : nullptr;
+        const bool regions = ConsoleSystem::Overrides().TAARegions != 0 && plainShader && Valid(plainShader) && Valid(regionShader) && (!movingRegions || (Valid(cellShader) && nearShader && Valid(nearShader))) && GetSceneDepthTexture() && hasImageSize(GetSceneDepthTexture())
                              && (!normals || hasImageSize(normals));
+        if (reactiveForTAA && !regions)
+        {
+            // Without the map of the regions: the full program over the whole image
+            shader = fullShader;
+            taaProgramLabel = "TAA program: full (TAA)";
+        }
         const RenderTarget& regionsBefore = m_TAARegions[m_HistoryIndex];
         RenderTarget& regionsNow = m_TAARegions[1 - m_HistoryIndex];
+        if (regions && movingRegions)
+        {
+            CQ_PROFILE_GPU("TAA cells");
+            EnsureTarget(m_TAACells, (m_Width + 3) / 4, (m_Height + 3) / 4, GL_RGBA32F);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_TAACells.Framebuffer);
+            glViewport(0, 0, (GLsizei)m_TAACells.Width, (GLsizei)m_TAACells.Height);
+            cellShader->Bind();
+            cellShader->SetInt("u_Depth", 0);
+            cellShader->SetInt("u_History", 1);
+            cellShader->SetInt("u_CoverageHistory", 2);
+            cellShader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
+            cellShader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            BindTexture(0, GetSceneDepthTexture());
+            BindTexture(1, prev.Texture);
+            BindTexture(2, m_TAACoverage[m_HistoryIndex].Texture);
+            PostProcess::DrawFullscreenQuad();
+            Renderer::GetStats().PostProcessPasses++;
+        }
         if (regions)
         {
             CQ_PROFILE_GPU("TAA regions");
-            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_R8);
+            EnsureTarget(regionsNow, (m_Width + 15) / 16, (m_Height + 15) / 16, GL_RGBA8);
             glBindFramebuffer(GL_FRAMEBUFFER, regionsNow.Framebuffer);
             glViewport(0, 0, (GLsizei)regionsNow.Width, (GLsizei)regionsNow.Height);
             // Every texture read over the whole image costs as much as the arithmetic of this pass (memory: most on a GPU without its own), so each is
@@ -1217,14 +1304,24 @@ namespace Conqueror
             regionShader->SetInt("u_Depth", 2);
             regionShader->SetInt("u_GNormal", 3);
             regionShader->SetInt("u_RegionsBefore", 4);
+            regionShader->SetInt("u_Reactive", 6);
+            regionShader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
+            BindTexture(6, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
             regionShader->SetInt("u_Chained", chained ? 1 : 0);
             regionShader->SetInt("u_HasMotionFlag", flagAlone ? 1 : 0);
             regionShader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
             regionShader->SetInt("u_DrawnCount", drawnKnown ? (int)s_Drawn.size() : -1);
-            for (size_t i = 0; drawnKnown && i < s_Drawn.size(); ++i)
-                regionShader->SetFloat4("u_Drawn[" + std::to_string(i) + "]", s_Drawn[i]);
+            if (drawnKnown)
+                regionShader->SetFloat4Array("u_Drawn", s_Drawn.data(), (uint32_t)s_Drawn.size());
             regionShader->SetInt("u_HasCoverageHistory", coverageHistory ? 1 : 0);
             regionShader->SetFloat("u_AOReach", aoChange ? 2.0f * std::max(settings.AORadius, 0.01f) : 0.0f);
+            if (movingRegions)
+            {
+                regionShader->SetMat4("u_PrevViewProj", m_PrevViewProj);
+                regionShader->SetFloat2("u_ImageSize", glm::vec2((float)m_Width, (float)m_Height));
+                regionShader->SetInt("u_Cells", 5);
+                BindTexture(5, m_TAACells.Texture);
+            }
             setMovingObjects(regionShader);
             BindTexture(0, m_TAACoverage[m_HistoryIndex].Texture);
             BindTexture(1, hasVelocity ? m_Velocity.Texture : 0);
@@ -1237,7 +1334,7 @@ namespace Conqueror
         m_TAARegionsChained = regions;
         glBindFramebuffer(GL_FRAMEBUFFER, m_TAAFramebuffer[ni]);
         glViewport(0, 0, next.Width, next.Height);
-        const auto draw = [&](const std::shared_ptr<Shader>& shader, bool plain, const char* label)
+        const auto draw = [&](const std::shared_ptr<Shader>& shader, int regionValue, const char* label)
         {
             shader->Bind();
             shader->SetInt("u_Current", 0);
@@ -1250,14 +1347,15 @@ namespace Conqueror
             {
                 // The 3x3 filter weights (TAAFragment.glsl) depend only on the frame's jitter: one evaluation here instead of 18 exp per pixel
                 const glm::vec2 jitterPx = (m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f)) / glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height);
-                glm::vec2 sum(0.0f);
+                glm::vec2 sum(0.0f), weights[9];
                 for (int k = 0; k < 9; ++k)
                 {
                     const glm::vec2 d = glm::vec2((float)(k % 3 - 1), (float)(k / 3 - 1)) - jitterPx;
                     const glm::vec2 w(std::exp(-2.29f * glm::dot(d, d)), std::exp(-4.5f * glm::dot(d, d)));
                     sum += w;
-                    shader->SetFloat2("u_FilterW[" + std::to_string(k) + "]", w);
+                    weights[k] = w;
                 }
+                shader->SetFloat2Array("u_FilterW", weights, 9);
                 shader->SetFloat2("u_FilterWSum", sum);
             }
             shader->SetFloat("u_Feedback", std::clamp(settings.TAAFeedback, 0.5f, 0.97f));
@@ -1295,7 +1393,7 @@ namespace Conqueror
             shader->SetInt("u_LightingFreeze", lightingFreeze ? 1 : 0);
             // The temporal method variant (TSAA / TSSAA); TXAA and TAA use the main path
             shader->SetInt("u_Variant", m_TAAVariant);
-            if (!plain)
+            if (regionValue > 0 || ConsoleSystem::Overrides().TAAMoveRegions == 2)
                 setMovingObjects(shader);
             shader->SetInt("u_GNormal", 3);
             shader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
@@ -1315,9 +1413,6 @@ namespace Conqueror
             shader->SetInt("u_Velocity", 6);
             shader->SetInt("u_HasVelocity", hasVelocity ? 1 : 0);
             BindTexture(6, hasVelocity ? m_Velocity.Texture : 0);
-            // The particle reactive mask: the pixels covered by smoke / dust / sparks this frame. With separate translucency the particles are
-            // not in the input: only the coverage drawn before them (water, moving transparent meshes)
-            const bool reactiveForTAA = separateTranslucency ? m_ReactiveBeforeUsed : m_ReactiveUsed;
             shader->SetInt("u_Reactive", 7);
             shader->SetInt("u_HasReactive", reactiveForTAA ? 1 : 0);
             BindTexture(7, reactiveForTAA ? (separateTranslucency ? m_ReactiveBeforeParticles.Texture : m_Reactive.Texture) : 0);
@@ -1347,17 +1442,22 @@ namespace Conqueror
             shader->SetInt("u_Regions", regions ? 1 : 0);
             BindTexture(13, regions ? regionsNow.Texture : 0);
             CQ_PROFILE_GPU(label);
-            // TAAStill makes its own triangles (Include/TAARegionVertex.glsl): over the marked regions, or the image
-            if (plain || !plainShader)
+            // Over the regions the map gives them, or the image. TAAStillPlain covers the image and leaves the marked regions out itself
+            shader->SetInt("u_RegionValue", regionValue);
+            if (regionValue == 0 && !movingRegions)
                 PostProcess::DrawFullscreenQuad();
             else
-                PostProcess::DrawWithoutBuffers(regions ? 6 * regionsNow.Width * regionsNow.Height : 3);
+                PostProcess::DrawWithoutBuffers(regions ? PostProcess::RegionVertices(regionsNow.Width, regionsNow.Height) : 3);
             Renderer::GetStats().PostProcessPasses++;
         };
         // The whole program first: its few regions take long (many reads one after another), the plain one's pixels fill the GPU beside them
-        draw(shader, false, taaProgramLabel);
+        if (regions && reactiveForTAA)
+            draw(fullShader, 3, "TAA program: full (TAA), near water or a transparent object");
+        draw(shader, 2, taaProgramLabel);
+        if (regions && movingRegions)
+            draw(nearShader, 1, "TAA program: moving, near a moving object (TAAMoveNear)");
         if (regions)
-            draw(plainShader, true, "TAA program: still, plain regions (TAAStillPlain)");
+            draw(plainShader, 0, movingRegions ? "TAA program: moving, plain regions (TAAMovePlain)" : "TAA program: still, plain regions (TAAStillPlain)");
         // Debug view: the history is not affected, only the shown image is a coloured route map
         m_Source = taaDebug ? m_TAADebug.Texture : (separateDisplay ? m_TAADisplay.Texture : next.Texture);
         if (m_DeferredSSRTexture && !taaDebug)

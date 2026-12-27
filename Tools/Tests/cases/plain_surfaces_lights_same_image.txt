@@ -1,0 +1,85 @@
+# template: vehicle
+# Liste 1 item 14: with a lamp in the scene only the objects its range reaches run the whole surface program, all others the short ones (r.PlainSurfaces 0:
+# every surface the whole one). One lamp anywhere used to give the whole frame to the long program. The image must be the same in every pixel: the car's brake
+# lights, a point, a spot and an area light beside objects, and a lamp whose range ends right at them
+# check: python3 -I {dir}/checks/same_picture.py {work} run=1 rect=440,230,1520,770 a0=b0 a1=b1 a2=b2 a3=b3 a4=b4 a0!=a1 a1!=a2 a2!=a3
+timeout 300
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.SSGI 0
+cvar r.Upscaler 0
+entity create Lamp 3 1 68
+comp add Lamp PointLightComponent
+comp set Lamp PointLightComponent Range 5
+comp set Lamp PointLightComponent Intensity 0
+entity create Spot -3 3 69
+entity rotate Spot -70 0 0
+comp add Spot SpotLightComponent
+comp set Spot SpotLightComponent Range 6
+comp set Spot SpotLightComponent Intensity 0
+entity create Panel 0 2 72
+comp add Panel AreaLightComponent
+comp set Panel AreaLightComponent Range 6
+comp set Panel AreaLightComponent Intensity 0
+camera 9 18 35 0 0.6 68
+wait 60
+camera 7 14 200 0.8 0.6 84
+cvar r.PlainSurfaces 0
+wait 12
+screenshot_frames {work}/a0 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 12
+render_stats plain 1
+screenshot_frames {work}/b0 1
+wait 3
+camera 9 18 35 0 0.6 68
+comp set Lamp PointLightComponent Intensity 6
+cvar r.PlainSurfaces 0
+wait 12
+screenshot_frames {work}/a1 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 12
+render_stats plain 1
+screenshot_frames {work}/b1 1
+wait 3
+comp set Spot SpotLightComponent Intensity 12
+entity move Lamp 6.5 1.5 65
+cvar r.PlainSurfaces 0
+wait 12
+screenshot_frames {work}/a2 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 12
+render_stats plain 1
+screenshot_frames {work}/b2 1
+wait 3
+comp set Panel AreaLightComponent Intensity 5
+comp set Lamp PointLightComponent Range 2.1
+cvar r.PlainSurfaces 0
+wait 12
+screenshot_frames {work}/a3 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 12
+render_stats plain 1
+screenshot_frames {work}/b3 1
+wait 3
+camera 26 30 35 0 0.6 68
+cvar r.PlainSurfaces 0
+wait 12
+screenshot_frames {work}/a4 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 12
+render_stats plain 1
+screenshot_frames {work}/b4 1
+wait 3
+quit
