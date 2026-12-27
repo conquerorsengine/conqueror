@@ -148,7 +148,7 @@ redoes too), Ctrl+S to save and F to frame the graph. Space or Tab with the mous
 |----------|--------|
 | Arrow keys | Move the selected element by 1 unit (Shift: 10 units) |
 | Delete | Delete the selected element |
-| F | Fit the view to the canvas |
+| F | Fit the view |
 
 ## Timeline
 
