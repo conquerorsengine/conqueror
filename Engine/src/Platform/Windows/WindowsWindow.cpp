@@ -30,6 +30,12 @@
 #include <string>
 #include <thread>
 #include "Renderer/StbFlip.h"
+#if defined(__APPLE__)
+    #include <TargetConditionals.h>
+    #if TARGET_OS_OSX
+        #include <CoreFoundation/CoreFoundation.h>
+    #endif
+#endif
 
 #ifdef CQ_PLATFORM_WINDOWS
     #ifndef NOMINMAX
@@ -105,6 +111,17 @@ namespace Conqueror
 #ifdef CQ_PLATFORM_WINDOWS
         if (!std::getenv("CQ_AUTOMATION"))   // nobody presses OK in an automated run: it would never end
             MessageBoxA(nullptr, what, "Conqueror's Engine", MB_OK | MB_ICONERROR);
+#elif defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_IOS)
+        // Started from the Finder nobody sees the text above: the program only seemed to do nothing. CoreFoundation's alert needs no window or event loop
+        if (!std::getenv("CQ_AUTOMATION"))
+        {
+            CFStringRef text = CFStringCreateWithCString(nullptr, what, kCFStringEncodingUTF8);
+            CFOptionFlags answer = 0;
+            CFUserNotificationDisplayAlert(0.0, kCFUserNotificationStopAlertLevel, nullptr, nullptr, nullptr, CFSTR("Conqueror's Engine could not start"),
+                                           text, CFSTR("OK"), nullptr, nullptr, &answer);
+            if (text)
+                CFRelease(text);
+        }
 #endif
         std::exit(1);
     }
@@ -285,6 +302,9 @@ namespace Conqueror
             if (!m_Window)
 #ifdef __ANDROID__
                 FatalWindowError("Could not create the window / OpenGL ES context (OpenGL ES 3.0+ required).");
+#elif defined(CQ_PLATFORM_MACOS)
+                FatalWindowError("This Mac offers neither Metal, Vulkan nor OpenGL 4.1, the engine needs one of them. "
+                                 "In a virtual machine, turn on 3D graphics for it.");
 #else
                 FatalWindowError("Could not create the window / OpenGL context. Update your graphics driver "
                                  "(OpenGL 4.1+ required) or start with --vulkan / --d3d11.");

@@ -31,6 +31,7 @@
 #include <unistd.h>
 #include <math.h>
 #include <assert.h>
+#include <stdlib.h>
 
 static void makeContextCurrentNSGL(_GLFWwindow* window)
 {
@@ -205,7 +206,15 @@ GLFWbool _glfwCreateContextNSGL(_GLFWwindow* window,
     NSOpenGLPixelFormatAttribute attribs[40];
     int index = 0;
 
-    ADD_ATTRIB(NSOpenGLPFAAccelerated);
+    // Conqueror: CQ_GL_SOFTWARE=1 asks for Apple's software renderer right away (the tests of a Mac without a graphics card run on every Mac)
+    const char* software = getenv("CQ_GL_SOFTWARE");
+    const bool cpu = software && *software == '1';
+    if (cpu)
+    {
+        SET_ATTRIB(NSOpenGLPFARendererID, kCGLRendererGenericFloatID);
+    }
+    else
+        ADD_ATTRIB(NSOpenGLPFAAccelerated);
     ADD_ATTRIB(NSOpenGLPFAClosestPolicy);
 
     if (ctxconfig->nsgl.offline)
@@ -309,6 +318,10 @@ GLFWbool _glfwCreateContextNSGL(_GLFWwindow* window,
 
     window->context.nsgl.pixelFormat =
         [[NSOpenGLPixelFormat alloc] initWithAttributes:attribs];
+    // Conqueror: a Mac without a graphics card macOS can use (a virtual machine) has OpenGL 4.1 only from the CPU, Apple's software renderer. The first
+    // attribute (NSOpenGLPFAAccelerated) rules it out: asked again without that one
+    if (window->context.nsgl.pixelFormat == nil && !cpu)
+        window->context.nsgl.pixelFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attribs + 1];
     if (window->context.nsgl.pixelFormat == nil)
     {
         _glfwInputError(GLFW_FORMAT_UNAVAILABLE,
