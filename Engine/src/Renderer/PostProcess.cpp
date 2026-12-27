@@ -2273,14 +2273,15 @@ namespace Conqueror
 
     // How much of the whole change stays on a pixel made of raw samples (Include/RawFrames.glsl), which has lost nothing to make up for: with all of it the walking picture was sharper than
     // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: the surface keeps its size on the screen (walking sideways), y: it grows by 4 % a frame or more (running up a ramp),
-    // there the older samples were taken from farther away and are coarser than this frame's
-    static glm::vec2 RawShare(UpscalerMode sharpener)
+    // there the older samples were taken from farther away and are coarser than this frame's. z: as x, of a change that makes the pixel lighter; w: how much of the change of weak detail goes
+    // on a surface that keeps its size. CAS sharpens weak detail and light pixels more than thin dark lines: with one share for all of them the lines were too pale or the picture too sharp
+    static glm::vec4 RawShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 0.17f, 0.85f };
-            case UpscalerMode::CAS: return { 0.2f, 0.8f };
-            default:                return { 0.05f, 0.8f };
+            case UpscalerMode::NIS: return { 0.17f, 0.85f, 0.17f, 0.0f };
+            case UpscalerMode::CAS: return { 0.35f, 0.8f, 0.0f, 1.0f };
+            default:                return { 0.05f, 0.8f, 0.05f, 0.0f };
         }
     }
 
@@ -2290,7 +2291,7 @@ namespace Conqueror
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return 0.37f;
+            case UpscalerMode::NIS: return 0.3f;    // (0.37 drew the seams of the aimed pyramid 1.3 levels too dark, 1.0 now; 0.22 was softer: 0.956 of SSAA's sharpness, 0.973 now)
             case UpscalerMode::CAS: return 0.55f;
             // (four standing views were 0.994 levels off SSAA with 0.5, 0.953 with this, as sharp as before the ring: 0.96 of SSAA)
             case UpscalerMode::FSR1: return 0.45f;
@@ -4916,7 +4917,7 @@ namespace Conqueror
             sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
             sharpen->SetFloat("u_Amount", std::min((spatialSharpen ? 0.0f : 0.5f * upSharp) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f), 1.0f));
             sharpen->SetFloat("u_UpscalerAmount", spatialSharpen ? 0.0f : 0.5f * upSharp);   // the part of it that is not the user's own Sharpen
-            sharpen->SetFloat2("u_RawShare", RawShare(m_SpatialSharpener));
+            sharpen->SetFloat4("u_RawShare", RawShare(m_SpatialSharpener));
             sharpen->SetFloat("u_SettledShare", SettledShare(m_SpatialSharpener));
             // While moving the history is resampled every frame and softens (as in TAA): if the camera moved the sharpness increases. 341: when
             // stopping, the increase fades with the motion's blurry history's share in the accumulation (8 / (8 + n); shifted so it reaches zero

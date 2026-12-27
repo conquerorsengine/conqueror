@@ -6,9 +6,10 @@
 # The mean error in levels before the plane of the samples and the ring -> now, walking: NIS 1.08 0.95, CAS 1.09 1.04, FSR 1 1.04 0.96, TAAU 1.02 0.95, TSR 1.05 0.97; standing: 0.92 0.86, 1.03 1.00, 1.17 1.15,
 # 1.14 1.08, 1.25 1.24. With the whole change of the sharpener the standing picture was sharper than SSAA's (CAS 1.08, FSR 1 1.09, TSR 1.09), with none of it softer (0.93). Before 27 December the walking pictures
 # of this test were a pixel apart and only the sharpness counted
+# CAS walking: its thin dark lines had 0.938 of SSAA's contrast (0.964 in 0.59.17), 0.976 since its change is stronger where it darkens and leaves weak detail alone (RawShare)
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_nis 20 53 1.02 0.06 0.93 0.98 1.16
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_nis_still 0.9 0.95 1.03
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.065 0.06 0.9 0.98 1.16
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.065 0.06 0.955 0.98 1.16
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_cas_still 1.02 0.95 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_fsr1 20 53 1.0 0.06 0.9 0.98 1.16
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_fsr1_still 1.163 0.97 1.03

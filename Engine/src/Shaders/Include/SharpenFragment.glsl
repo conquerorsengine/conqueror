@@ -43,7 +43,9 @@ const float kDarkerLimit = 0.07;
 // the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall tops' single dark pixels against it grew
 // (strafe_edge_sky_dots_nis)
 uniform vec3 u_SharpenerShare = vec3(1.0);   // z: the share of the whole change on a pixel not made of raw samples
-uniform vec2 u_RawShare = vec2(1.0);         // the same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more
+// The same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more; z: as x, of a change that makes the pixel lighter; w: how much of
+// weak detail's change goes there
+uniform vec4 u_RawShare = vec4(1.0, 1.0, 1.0, 0.0);
 uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its filter has a negative ring and leaves little to make up for
 uniform float u_UpscalerAmount = 0.0;        // the part of u_Amount that makes up for TAAU's softness (TAAU and TSR, no spatial sharpener): the same shares of it stay
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
@@ -168,7 +170,8 @@ void main()
     vec4 own = u_HasUnsharpened == 1 ? texelFetch(u_Unsharpened, g_Pixel, 0) : shown;   // TAAU's output without the spatial sharpener
     float edge = 0.0;
     bool raw = false;   // made of the raw samples of the last frames (ExactHist.cqsh)
-    float rawShare = 0.0;   // the share of the sharpeners' change on such a pixel
+    vec2 rawShare = vec2(0.0);   // the share of the sharpeners' change on such a pixel: x darker, y lighter
+    float rawWeak = 1.0;         // and of weak detail's
 #endif
     float kept = 1.0;   // where the picture grows little of the resampled history is kept, and what makes up for its softness is needed as little
     // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
@@ -194,7 +197,9 @@ void main()
             {
                 raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25;
                 kept = raw ? kRawKept : kept;
-                rawShare = mix(u_RawShare.x, u_RawShare.y, smoothstep(0.0, 0.04, growth));
+                float grows = smoothstep(0.0, 0.04, growth);
+                rawShare = mix(u_RawShare.xz, u_RawShare.yy, grows);
+                rawWeak = raw ? 1.0 - u_RawShare.w * (1.0 - grows) : 1.0;
             }
 #endif
         }
@@ -221,13 +226,14 @@ void main()
         vec3 plain = own.rgb;
         vec2 em = texelFetch(u_EdgeMask, g_Pixel, 0).rg;
         // (a thin gap, em.g, keeps the whole change: between distant cubes it is narrower than a pixel and stays paler than SSAA's even so)
-        vec3 change = (c - plain) * (raw ? rawShare : mix(u_SharpenerShare.z, u_SettledShare, smoothstep(5.0, 16.0, weight) * (1.0 - em.g)));
+        vec3 change = c - plain;
+        change *= raw ? (change.r + change.g + change.b < 0.0 ? rawShare.x : rawShare.y) : mix(u_SharpenerShare.z, u_SettledShare, smoothstep(5.0, 16.0, weight) * (1.0 - em.g));
         float weak = 1.0 - smoothstep(0.008, 0.02, max(abs(change.r), max(abs(change.g), abs(change.b))));
         // 1: the history was resampled this frame while the camera moves slowly, away from the sky (see the constants)
         bool slow = u_SlowMove > 0.0 && (raw || (weight > 3.75 && weight < 4.25));
         bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
         float soft = slow && !skyNear ? u_SlowMove * kept : 0.0;
-        float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft), weak);
+        float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft) * rawWeak, weak);
         float limit = mix(kSharpenerLimit, 2.0 * kSharpenerLimit, soft);
         c = clamp(plain + clamp(change * share, vec3(-limit), vec3(limit)), vec3(0.0), vec3(1.0));
         // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on
@@ -267,7 +273,7 @@ void main()
     float strength = Strength(amount);
 #ifndef CQ_SHARPEN_PLAIN
     if (u_UpscalerAmount > 0.0)
-        strength = mix(Strength(amount - u_UpscalerAmount), strength, raw ? rawShare : mix(1.0, u_SettledShare, smoothstep(5.0, 16.0, AccumulatedWeight(own.a))));
+        strength = mix(Strength(amount - u_UpscalerAmount), strength, raw ? rawShare.x : mix(1.0, u_SettledShare, smoothstep(5.0, 16.0, AccumulatedWeight(own.a))));
 #endif
     if (strength <= 0.0 || u_WeightScale <= 0.0)
     {
