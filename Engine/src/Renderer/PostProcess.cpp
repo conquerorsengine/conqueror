@@ -2263,18 +2263,41 @@ namespace Conqueror
     // How much of the sharpener's change of weak detail stays after TAAU (Sharpen.cqsh; x the camera still, y walking). NIS draws it too softly, CAS
     // sharpens it more than SSAA shows it. Mean error against SSAA in the FPS template, still / walking (levels):
     // FSR 1 with NIS's shares 0.700 / 1.399, with its own 0.699 / 1.330; CAS 0.798 / 1.564 -> 0.720 / 1.405; TSR 0.674 / 1.397 -> 0.675 / 1.328
-    // z: how much of the whole change stays on a pixel made of raw samples (ExactHist.cqsh), which has lost nothing to make up for. With all of it the walking picture was sharper than
-    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10; now 1.08, 1.05, 1.02) and its lines too dark: error walking sideways NIS 2.77 -> 2.51 levels, CAS 2.83 -> 2.03, FSR 1 1.96 -> 1.83.
-    // NIS with half of it came nearer still (1.07, 2.37), but thin lines were paler than before the raw samples (taau_walk_forward, taau_walk_lines).
     // CAS standing: 0.5 was right for the coarser textures surfaces had before (1.08 of SSAA's sharpness with it, now 1.01)
-    // w: how much of the whole change stays on the other pixels: standing, CAS on the finer textures was 0.780 levels off SSAA (0.760 on the coarser ones), with 0.85 of it 0.753
-    static glm::vec4 SharpenerShare(UpscalerMode sharpener)
+    // z: how much of the whole change stays on a pixel that has not settled and is not made of raw samples: standing, CAS on the finer textures was 0.780 levels off SSAA (0.760 on the
+    // coarser ones), with 0.85 of it 0.753
+    static glm::vec3 SharpenerShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 1.15f, 1.85f, 0.65f, 1.0f };
-            case UpscalerMode::CAS: return { 0.2f, 0.7f, 0.15f, 0.85f };
-            default:                return { 1.0f, 1.0f, 0.1f, 1.0f };
+            case UpscalerMode::NIS: return { 1.15f, 1.85f, 1.0f };
+            case UpscalerMode::CAS: return { 0.2f, 0.7f, 0.85f };
+            default:                return { 1.0f, 1.0f, 1.0f };
+        }
+    }
+
+    // How much of the whole change stays on a pixel made of raw samples (Include/RawFrames.glsl), which has lost nothing to make up for: with all of it the walking picture was sharper than
+    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: the surface keeps its size on the screen (walking sideways), y: it grows by 4 % a frame or more (running up a ramp),
+    // there the older samples were taken from farther away and are coarser than this frame's
+    static glm::vec2 RawShare(UpscalerMode sharpener)
+    {
+        switch (sharpener)
+        {
+            case UpscalerMode::NIS: return { 0.17f, 0.85f };
+            case UpscalerMode::CAS: return { 0.2f, 0.8f };
+            default:                return { 0.05f, 0.8f };
+        }
+    }
+
+    // The same share on a pixel that has settled while the camera stands (TAAUFragment.glsl, kStillRing), also of TAAU's and TSR's own amount. With the whole change the standing picture was
+    // sharper than SSAA's (CAS 1.08, FSR 1 1.09, TSR 1.09), with none of it softer than before the ring (0.93)
+    static float SettledShare(UpscalerMode sharpener)
+    {
+        switch (sharpener)
+        {
+            case UpscalerMode::NIS: return 0.37f;
+            case UpscalerMode::CAS: return 0.55f;
+            default:                return 0.5f;
         }
     }
 
@@ -4567,6 +4590,7 @@ namespace Conqueror
                 {
                     CQ_PROFILE_GPU("Exact History Objects");
                     movesShader->Bind();
+                    movesShader->SetInt("u_History", 0);
                     movesShader->SetInt("u_Depth", 1);
                     movesShader->SetInt("u_ExactRange", 2);
                     movesShader->SetInt("u_ExactWide", 4);
@@ -4891,6 +4915,9 @@ namespace Conqueror
             sharpen->SetInt("u_ScreenTexture", 0);
             sharpen->SetFloat2("u_InverseScreenSize", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
             sharpen->SetFloat("u_Amount", std::min((spatialSharpen ? 0.0f : 0.5f * upSharp) + ((settings.Sharpen && !m_CASSharpen) ? settings.SharpenAmount : 0.0f), 1.0f));
+            sharpen->SetFloat("u_UpscalerAmount", spatialSharpen ? 0.0f : 0.5f * upSharp);   // the part of it that is not the user's own Sharpen
+            sharpen->SetFloat2("u_RawShare", RawShare(m_SpatialSharpener));
+            sharpen->SetFloat("u_SettledShare", SettledShare(m_SpatialSharpener));
             // While moving the history is resampled every frame and softens (as in TAA): if the camera moved the sharpness increases. 341: when
             // stopping, the increase fades with the motion's blurry history's share in the accumulation (8 / (8 + n); shifted so it reaches zero
             // continuously in 90 frames, no jump at the end of the fade). It used to be removed at once on the settling frame: after a fast turn
@@ -4916,7 +4943,7 @@ namespace Conqueror
                 // Liste 1 item 7: walking / sliding (not a fast turn) the resampled history gets more of the sharpener's change (Sharpen.cqsh)
                 const float turnPx = m_CameraStill ? 0.0f : GetCurrentCameraMotion(m_FinalViewProj).w;
                 sharpen->SetFloat("u_SlowMove", m_CameraStill ? 0.0f : 1.0f - std::clamp((turnPx - 2.0f) / 4.0f, 0.0f, 1.0f));
-                sharpen->SetFloat4("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
+                sharpen->SetFloat3("u_SharpenerShare", SharpenerShare(m_SpatialSharpener));
                 sharpen->SetInt("u_Unsharpened", 2);
                 sharpen->SetInt("u_EdgeMask", 3);
                 // 286: the unsharpened TAAU output on edges is sharpened as much as in native TAA (TAA Sharpness + Sharpen)
@@ -4946,6 +4973,7 @@ namespace Conqueror
             sharpen->SetInt("u_HasMotionState", 0);
             sharpen->SetInt("u_HasUnsharpened", 0);
             sharpen->SetInt("u_StateInAlpha", 0);
+            sharpen->SetFloat("u_UpscalerAmount", 0.0f);
             sharpen->SetFloat("u_WeightScale", 1.0f);
             Renderer::GetStats().PostProcessPasses += 2;
             return;

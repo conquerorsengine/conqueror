@@ -4,8 +4,9 @@
 # raw samples of the last eight frames (r.TAAURawFrames, RawFrame.cqsh, ExactHist.cqsh). And no light dots along an edge where two colours meet: pixels more than 25 levels
 # lighter than SSAA's. The same turn with SSAA and TAA + NIS, each in its own play session (the moving targets start equal)
 # Mean error 1.54 -> 0.97 levels (without the raw samples 1.23), the lines' depth 0.76 -> 0.93 of SSAA's (0.82), light dots a frame 493 -> 169 (335)
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} turn_ssaa turn_nis 20 53 1.1 0.1 0.88
-# check: python3 -I {dir}/checks/light_dots.py {work} turn_ssaa turn_nis 12 52 250
+# With the plane and the direction of the samples: error 0.92 -> 0.83, the lines 0.92 -> 0.97, light dots 156 -> 100
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} turn_ssaa turn_nis 20 53 0.88 0.1 0.94
+# check: python3 -I {dir}/checks/light_dots.py {work} turn_ssaa turn_nis 12 52 130
 timeout 600
 fixed_step 60
 wait 60
