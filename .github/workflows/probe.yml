@@ -1,0 +1,20 @@
+name: Probe players with their own files
+on: { push: { branches: ["ci/probe5"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  windows:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { include: [ { os: windows-2022, m: windows }, { os: windows-11-arm, m: windows-arm64 } ] } }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - name: Run
+        shell: bash
+        run: |
+          git checkout -q v0.59.17 -- Engine/src/Shaders Resources
+          mkdir m && curl -fsSL $REL/module-${{ matrix.m }}-any.tar.gz | tar -xz -C m; b=$(find m -name conquerorsruntime.exe | head -1)
+          s=0; for r in d3d11 d3d12 vulkan opengl; do echo "=== $r"; python Tools/Tests/player_run.py --runtime $b --renderer $r --out out/$r || s=1; done; exit $s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe5-player-${{ matrix.m }}", path: out, retention-days: 7, if-no-files-found: ignore }
