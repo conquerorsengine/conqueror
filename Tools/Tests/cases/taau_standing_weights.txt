@@ -1,0 +1,217 @@
+# template: fps
+# serial
+# Liste 1 items 2, 4, 7: the camera stands. Every pixel gets the same few samples in every jitter cycle; they count with the weights that come nearest to SSAA's picture for the places where
+# they lie (TemporalKernel.h), and the textures have SSAA's own mip level. One curve for all pixels drew thin lines and the rings of the targets too pale and uneven. The targets that move by
+# themselves are made of the raw samples of the last frames, as while the camera moves
+# Mean error against SSAA 1.03 -> 0.74 levels (the cubes 0.78 -> 0.61), the targets' boards 9.4 -> 5.1, the depth of their thin dark frame 0.67 -> 0.94 of SSAA's (NIS)
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} board_ssaa board_nis 0.88 0.95 1.04
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} board_ssaa board_taau 0.86 0.955 1.04
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} cubes_ssaa cubes_nis 0.7 0.955 1.04
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} cubes_ssaa cubes_taau 0.83 0.96 1.05
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} board_ssaa board_nis 0 18 6.0 0.86
+# check: python3 -I {dir}/checks/boards_against_ssaa.py {work} board_ssaa board_taau 0 18 6.0 0.86
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+wait 110
+record_start png fixed fps=60 out={work}/board_ssaa
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/board_ssaa 4
+wait 8
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 110
+record_start png fixed fps=60 out={work}/cubes_ssaa
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/cubes_ssaa 4
+wait 8
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+wait 110
+record_start png fixed fps=60 out={work}/board_nis
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/board_nis 4
+wait 8
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 110
+record_start png fixed fps=60 out={work}/cubes_nis
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/cubes_nis 4
+wait 8
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 4
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+wait 110
+record_start png fixed fps=60 out={work}/board_taau
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/board_taau 4
+wait 8
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+wait 110
+record_start png fixed fps=60 out={work}/cubes_taau
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+frame
+record_stop
+screenshot_frames {work}/cubes_taau 4
+wait 8
+stop
+wait 20

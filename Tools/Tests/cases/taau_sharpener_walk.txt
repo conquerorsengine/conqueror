@@ -12,17 +12,19 @@
 # off, now 7.0 (SSAA with 4 samples: 10.3)
 # Items 2, 4, 7: the raw samples have been weighted as SSAA weights its own since 28 December (Lanczos-2, Include/RawFrames.glsl), and a silhouette's pixels have SSAA's share of each other
 # (SharpenFragment.glsl BesideSurface). Walking, before -> now, the mean error: NIS 0.944 0.848, CAS 1.032 0.964, FSR 1 0.955 0.886, TAAU 0.944 0.890, TSR 0.964 0.896; the depth of the thin
-# dark lines (SSAA 1): 0.958 0.970, 0.976 0.995, 0.921 0.961, 0.925 0.966, 0.921 0.961. Standing nothing changed
+# dark lines (SSAA 1): 0.958 0.970, 0.976 0.995, 0.921 0.961, 0.925 0.966, 0.921 0.961
+# Standing, since every sample counts with SSAA's weight for its place (TemporalKernel.h) and the textures have SSAA's level: NIS 0.833 0.659, CAS 0.987 0.811, FSR 1 1.111 0.913, TAAU 1.073 0.945,
+# TSR 1.195 0.998
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_nis 20 53 0.9 0.06 0.96 0.98 1.12
-# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_nis_still 0.9 0.95 1.03
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_nis_still 0.75 0.95 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.0 0.06 0.98 0.98 1.16
-# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_cas_still 1.02 0.95 1.03
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_cas_still 0.9 0.95 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_fsr1 20 53 0.92 0.06 0.945 0.98 1.12
-# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_fsr1_still 1.163 0.97 1.03
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_fsr1_still 1.01 0.97 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_taau 20 53 0.92 0.06 0.945 0.98 1.12
-# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_taau_still 1.115 0.955 1.03
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_taau_still 1.02 0.955 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_tsr 20 53 0.93 0.06 0.945 0.98 1.12
-# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_tsr_still 1.247 0.97 1.03
+# check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_tsr_still 1.1 0.97 1.03
 # check: python3 -I {dir}/checks/moving_board_rim.py {work} shpw_ssaa shpw_nis 6 53 3 15
 # check: python3 -I {dir}/checks/moving_board_rim.py {work} shpw_ssaa shpw_cas 6 53 5 26
 timeout 900

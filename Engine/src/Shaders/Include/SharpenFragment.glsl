@@ -46,7 +46,7 @@ uniform vec3 u_SharpenerShare = vec3(1.0);   // z: the share of the whole change
 // The same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more; z: as x, of a change that makes the pixel lighter; w: how much of
 // weak detail's change goes there
 uniform vec4 u_RawShare = vec4(1.0, 1.0, 1.0, 0.0);
-uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its filter has a negative ring and leaves little to make up for
+uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its samples have the weights of SSAA's and leave little to make up for
 uniform float u_UpscalerAmount = 0.0;        // the part of u_Amount that makes up for TAAU's softness (TAAU and TSR, no spatial sharpener): the same shares of it stay
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
 // levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
@@ -60,7 +60,7 @@ uniform sampler2D u_SkyRange;     // 366: the sky mask: 1 the exact depth range 
 uniform sampler2D u_SkyWide;      // u_SkyMode 1: the nearest / farthest view distance of the 5x5 pixels around each pixel (ExactDepth::WideTexture)
 #endif
 uniform vec2 u_ProjZ = vec2(0.0, 1.0);    // with u_SkyMode 2 and a growth: distance = y / (z_ndc + x)
-uniform int u_RawFrames = 0;               // TAAU made pixels of the raw samples of the last frames
+uniform int u_RawFrames = 0;               // 1: TAAU made pixels of the raw samples of the last frames, 2: only those of moving objects (the camera stands)
 uniform vec2 u_Growth = vec2(0.0, 1.0);   // with u_SkyMode: how far the camera came forward since the previous frame, its focal length / the previous one
 uniform int u_SkyMode = 0;        // sky > 1e29), 2 the scene depth (native TAA, the same resolution as the output; sky 1.0), 0 none
 
@@ -170,14 +170,14 @@ bool OneSurface(vec2 r)
 vec3 BesideSurface(vec3 own, ivec2 pix, ivec2 size, bool moves)
 {
     vec2 r = texelFetch(u_SkyRange, pix, 0).rg;
-    if (!OneSurface(r))
+    if (!OneSurface(r) || !moves && r.x <= 1e29)
         return own;
     vec3 more = vec3(0.0);
     for (int k = 0; k < 4; ++k)
     {
         ivec2 o = k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5);
         vec2 q = texelFetch(u_SkyRange, clamp(pix + o, ivec2(0), size - 1), 0).rg;
-        if (OneSurface(q) && (moves ? r.x > q.y * 1.03 + 0.03 || q.x > r.y * 1.03 + 0.03 : r.x > 1e29))
+        if (OneSurface(q) && (!moves || r.x > q.y * 1.03 + 0.03 || q.x > r.y * 1.03 + 0.03))
         {
             vec3 c = At(u_Unsharpened, o);
             more += c * c - own * own;
@@ -222,9 +222,10 @@ void main()
             float growth = (away + u_Growth.x) / away * u_Growth.y - 1.0;
             kept = HistoryKept(growth, u_SkyMode == 1 ? kGrowthTAAU : kGrowthTAA);
 #ifndef CQ_SHARPEN_PLAIN
-            if (u_SkyMode == 1 && u_RawFrames == 1 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
+            if (u_SkyMode == 1 && u_RawFrames > 0 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
             {
-                raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25;
+                // (2: the others pass that weight while they gather)
+                raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25 && (u_RawFrames == 1 || own.a > 8191.5);
                 kept = raw ? kRawKept : kept;
                 float grows = smoothstep(0.0, 0.04, growth);
                 rawShare = mix(u_RawShare.xz, u_RawShare.yy, grows);
