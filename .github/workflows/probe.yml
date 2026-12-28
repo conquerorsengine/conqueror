@@ -1,0 +1,35 @@
+name: Probe software OpenGL coloured dots 2
+on: { push: { branches: ["ci/probe40"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  linux:
+    name: Dots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-linux, run-id: 52235992447, github-token: "${{ github.token }}" }
+      - name: Unpack
+        run: |
+          zstd -dc linux.tar.zst | tar -xf - && rm linux.tar.zst
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 libegl-dev libgl-dev python3-numpy python3-pil zstd > /dev/null
+      - name: Tests
+        run: |
+          set +e; mkdir -p out; lscpu | grep 'Model name'
+          gcc -O1 -o edge probe/edge.c -lEGL -lGL -lm && timeout 200 ./edge | tail -12
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=600 CQ_PROCESS_TIMEOUT=700 CQ_AUTOMATION_SLOWER=4
+          try() { n=$1; shift; echo "=== $n"; rm -f ~/.cache/cq-build/regression/many_*.png; env "$@" python3 -u Tools/Tests/regression.py zz_dots2 | head -3; python3 probe/dots1.py 1220,530,1420,785 $(ls -v ~/.cache/cq-build/regression/many_*.png) > out/$n.txt; awk '$2>1{n++; s+=$2} END{print n+0, "of", NR, "pictures with dots, together", s+0}' out/$n.txt; mkdir -p out/$n; for k in 0 1 2; do cp ~/.cache/cq-build/regression/many_$k.png out/$n/; done; }
+          try base A=1
+          try base2 A=1
+          try thread1 LP_NUM_THREADS=1
+          try noaniso MESA_EXTENSION_OVERRIDE="-GL_EXT_texture_filter_anisotropic -GL_ARB_texture_filter_anisotropic"
+          try noaos GALLIVM_PERF=no_aos_sampling
+          try nopt GALLIVM_PERF=nopt
+          try norastlinear LP_PERF=no_rast_linear
+          try quality GALLIVM_PERF=no_quad_lod,no_brilinear,no_rho_approx
+          try avx1 LP_NATIVE_VECTOR_WIDTH=128 GALLIVM_DEBUG=nopt
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: p40, path: out, retention-days: 3, if-no-files-found: ignore }
