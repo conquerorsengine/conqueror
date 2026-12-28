@@ -1,0 +1,24 @@
+name: CI jobs openbsd
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  openbsd:
+    name: OpenBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v5
+    - name: Build inside OpenBSD
+      uses: vmactions/openbsd-vm@v1
+      with:
+        mem: 12288
+        prepare: 'pkg_add -I cmake ninja
+
+          '
+        run: 'cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
+
+          cmake --build build --target ConquerorsRuntime
+
+          '
