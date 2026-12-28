@@ -1,19 +1,19 @@
-import resource
+import os
 import sys
 from pathlib import Path
 
-resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
-from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import picture
 
 red = {}
 for name in "abcd":
-    picture = Image.open(sorted(Path(sys.argv[1], name).glob("*/frame_*.png"))[-1]).convert("RGB")
-    pixels = picture.load()
+    width, height, rows = picture.read(sorted(Path(sys.argv[1], name).glob("*/frame_*.png"))[-1])
+    redness = [[row[x] - row[x + 1] for x in range(0, width * 3, 3)] for row in rows]
     if name == "a":
         # How much redder the surface is than what lies behind it: a pixel at an edge belongs to the surface when it is covered by more than a half
-        redder = sorted(pixels[x, y][0] - pixels[x, y][1] for y in range(picture.height) for x in range(picture.width))
+        redder = sorted(value for row in redness for value in row)
         half = (redder[-len(redder) // 20] + redder[len(redder) // 2]) / 2
-    red[name] = {(x, y) for y in range(picture.height) for x in range(picture.width) if pixels[x, y][0] - pixels[x, y][1] > half}
+    red[name] = {(x, y) for y, row in enumerate(redness) for x, value in enumerate(row) if value > half}
 size = len(red["a"])
 if size < 20000:
     sys.exit(f"FAIL the square is not drawn: {size} red pixels")
