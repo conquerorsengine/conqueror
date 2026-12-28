@@ -289,6 +289,8 @@ namespace Conqueror
         LoadShader("FSR2Hold", "Engine/src/Shaders/PostProcess/FSR2Hold.cqsh");
         LoadShader("FSR2FreezeMask", "Engine/src/Shaders/PostProcess/FSR2FreezeMask.cqsh");
         LoadShader("TransientLight", "Engine/src/Shaders/PostProcess/TransientLight.cqsh");
+        LoadShader("SunLit", "Engine/src/Shaders/PostProcess/SunLit.cqsh");
+        LoadShader("SunNow", "Engine/src/Shaders/PostProcess/SunNow.cqsh");
         LoadShader("ExactHist", "Engine/src/Shaders/PostProcess/ExactHist.cqsh");
         LoadShader("ExactHistMoves", "Engine/src/Shaders/PostProcess/ExactHistMoves.cqsh");
         LoadShader("ExactFill", "Engine/src/Shaders/PostProcess/ExactFill.cqsh");
@@ -447,6 +449,9 @@ namespace Conqueror
         DestroyTarget(m_TAAUShadowHist[0]);
         DestroyTarget(m_TAAUShadowHist[1]);
         m_TAAUShadowHistValid = false;
+        for (RenderTarget* rt : { &m_TAAUSunRegions, &m_TAAUSunLit, &m_TAAUSunTone, &m_TAAUSunNow[0], &m_TAAUSunNow[1], &m_TAAUSunState[0], &m_TAAUSunState[1] })
+            DestroyTarget(*rt);
+        m_TAAUSunValid = false;
         DestroyTarget(m_LDRUnlit);
         DestroyTarget(m_FSR2Display);
         DestroyTarget(m_TAAUTransientDisplay);
@@ -2968,6 +2973,179 @@ namespace Conqueror
         return true;
     }
 
+    // The settings of the composite's display chain (Include/Display.glsl) and of what goes into it, for the bound program; the textures: BindDisplayTextures
+    void PostProcessStack::SetDisplayUniforms(Shader& shader, const PostProcessSettings& settings, float time)
+    {
+        const bool on = settings.Enabled;
+        shader.SetInt("u_Scene", 0);
+        shader.SetInt("u_Bloom", 1);
+        shader.SetInt("u_AO", 2);
+        shader.SetInt("u_Depth", 3);
+        shader.SetFloat2("u_AONearFar", m_AONearFar);
+        shader.SetInt("u_LitScene", m_LitScene ? 1 : 0);
+        shader.SetInt("u_UseBloom", (on && settings.Bloom && m_BloomResult) ? 1 : 0);
+        // Only if AO was computed this frame (skipped with an orthographic camera; an old result is
+        // not used)
+        shader.SetInt("u_UseAO", ((on || m_AOView) && settings.AmbientOcclusion && m_AOBlur.Texture && m_AOValid && !m_AOApplied) ? 1 : 0);
+        // 290: AO only on the indirect lighting (Unreal / HDRP); on the whole colour if there is no attachment
+        // (the AO view, orthographic ...)
+        const uint32_t indirect = GetSceneIndirectTexture();
+        shader.SetInt("u_Indirect", 5);
+        // 356: if native TAA resolved this frame, the tone mapper base with its accumulated geometry coverage (a binary decision from
+        // the jittered depth made the edge against the sky flash with the jitter cycle)
+        const bool toeCoverage = m_TAAResolved && m_TAACoverageValid && m_TAACoverageFrame == m_FrameIndex && m_TAACoverage[m_HistoryIndex].Texture;
+        shader.SetInt("u_ToeCoverage", 6);
+        shader.SetInt("u_HasToeCoverage", toeCoverage ? 1 : 0);
+        shader.SetInt("u_AOIndirectOnly", indirect && !m_AOView ? 1 : 0);
+        shader.SetInt("u_AutoExposure", 4);
+        shader.SetInt("u_UseAutoExposure", m_UseAutoExposure ? 1 : 0);
+        shader.SetFloat2("u_AutoExposureRange", glm::vec2(settings.AutoExposureMin, std::max(settings.AutoExposureMax, settings.AutoExposureMin)));
+        shader.SetFloat("u_AutoExposureCompensation", settings.AutoExposureCompensation);
+        shader.SetFloat("u_BloomIntensity", settings.BloomIntensity);
+        shader.SetFloat3("u_BloomTint", settings.BloomTint);
+        shader.SetFloat("u_Exposure", on ? std::exp2(settings.Exposure) : 1.0f);
+        shader.SetInt("u_Tonemapper", on ? (int)settings.Tonemap : 0);
+        shader.SetInt("u_UseGrading", (on && settings.ColorGrading) ? 1 : 0);
+        shader.SetFloat("u_Contrast", settings.Contrast);
+        shader.SetFloat("u_Saturation", settings.Saturation);
+        shader.SetFloat3("u_WhiteBalance", WhiteBalance(settings.Temperature, settings.Tint));
+        shader.SetFloat3("u_Lift", settings.Lift);
+        shader.SetFloat3("u_Gamma", settings.Gamma);
+        shader.SetFloat3("u_Gain", settings.Gain);
+        shader.SetInt("u_UseVignette", (on && settings.Vignette) ? 1 : 0);
+        shader.SetFloat("u_VignetteIntensity", settings.VignetteIntensity);
+        shader.SetFloat("u_VignetteSmoothness", settings.VignetteSmoothness);
+        shader.SetFloat3("u_VignetteColor", settings.VignetteColor);
+        shader.SetInt("u_UseCA", (on && settings.ChromaticAberration) ? 1 : 0);
+        shader.SetFloat("u_CAIntensity", settings.ChromaticAberrationIntensity);
+        shader.SetInt("u_UseGrain", (on && settings.FilmGrain) ? 1 : 0);
+        shader.SetFloat("u_GrainIntensity", settings.FilmGrainIntensity);
+        shader.SetFloat("u_Time", time);
+        shader.SetFloat("u_DitherOffset", m_DitherAnimate ? 5.588238f * (float)(m_DitherFrame & 63u) : 0.0f);
+        shader.SetFloat2("u_ScreenSize", glm::vec2((float)m_Width, (float)m_Height));
+    }
+
+    // Units 0 - 6: the scene colour, bloom, ambient occlusion, depth, auto exposure, the indirect light and native TAA's coverage
+    void PostProcessStack::BindDisplayTextures(uint32_t scene)
+    {
+        const bool toeCoverage = m_TAAResolved && m_TAACoverageValid && m_TAACoverageFrame == m_FrameIndex && m_TAACoverage[m_HistoryIndex].Texture;
+        BindTexture(0, scene);
+        BindTexture(1, m_BloomResult);
+        BindTexture(2, m_AOBlur.Texture);
+        BindTexture(3, GetSceneDepthTexture());
+        BindTexture(4, m_UseAutoExposure ? m_Adapt[m_AdaptIndex].Texture : 0);
+        BindTexture(5, GetSceneIndirectTexture());
+        BindTexture(6, toeCoverage ? m_TAACoverage[m_HistoryIndex].Texture : 0);
+    }
+
+    // Can RunSunShadow draw: its programs and this frame's shadow map are there
+    bool PostProcessStack::SunShadowReady() const
+    {
+        const ShadowPass& shadows = Renderer3D::GetShadowPass();
+        return s_TAAUSunShadow && shadows.HasValidData() && shadows.GetAtlasTextureID() && Valid(PostProcess::GetShader("SunLit")) && Valid(PostProcess::GetShader("SunNow"))
+            && Valid(PostProcess::GetShader("TAAUStillRegions"));
+    }
+
+    // The two passes that take the moving shadows out of TAAU's history (SunLit.cqsh, SunNow.cqsh)
+    bool PostProcessStack::RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH)
+    {
+        if (!exactDepth || !SunShadowReady())
+            return false;
+        const uint32_t atlas = Renderer3D::GetShadowPass().GetAtlasTextureID();
+        auto lit = PostProcess::GetShader("SunLit"), now = PostProcess::GetShader("SunNow");
+        CQ_PROFILE_GPU("Moving Shadows");
+        // The regions of 16x16 output pixels in reach of a moving shadow (the mask's r): the two passes are drawn only there, over the rest of the picture the clear values say "nothing here"
+        auto regions = PostProcess::GetShader("TAAUStillRegions");
+        EnsureTarget(m_TAAUSunRegions, (outW + 15) / 16, (outH + 15) / 16, GL_R8);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUSunRegions.Framebuffer);
+        glViewport(0, 0, (GLsizei)m_TAAUSunRegions.Width, (GLsizei)m_TAAUSunRegions.Height);
+        regions->Bind();
+        regions->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+        regions->SetInt("u_Mask", 0);
+        regions->SetInt("u_HasMask", 1);
+        regions->SetInt("u_HasReactive", 0);
+        regions->SetInt("u_MotionTiles", 1);
+        regions->SetInt("u_HasMotionTiles", 0);
+        regions->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
+        regions->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+        BindTexture(0, m_TAAUMask.Texture);
+        BindTexture(1, 0);
+        PostProcess::DrawFullscreenQuad();
+        const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+        const auto drawInto = [&](Shader& shader, RenderTarget& first, const RenderTarget& second, const glm::vec4& firstEmpty, const glm::vec4& secondEmpty)
+        {
+            shader.SetInt("u_RegionMask", 12);
+            shader.SetInt("u_Regions", 1);
+            shader.SetInt("u_RegionValue", 2);
+            shader.SetFloat2("u_Texel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+            BindTexture(12, m_TAAUSunRegions.Texture);
+            glNamedFramebufferTexture(first.Framebuffer, GL_COLOR_ATTACHMENT1, second.Texture, 0);
+            glNamedFramebufferDrawBuffers(first.Framebuffer, 2, buffers);
+            glBindFramebuffer(GL_FRAMEBUFFER, first.Framebuffer);
+            glViewport(0, 0, (GLsizei)first.Width, (GLsizei)first.Height);
+            glClearBufferfv(GL_COLOR, 0, &firstEmpty[0]);   // (of the bound framebuffer: the Vulkan / Direct3D back end has no clear by name)
+            glClearBufferfv(GL_COLOR, 1, &secondEmpty[0]);
+            PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(m_TAAUSunRegions.Width, m_TAAUSunRegions.Height));
+            glNamedFramebufferDrawBuffers(first.Framebuffer, 1, buffers);
+            glNamedFramebufferTexture(first.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
+            Renderer::GetStats().PostProcessPasses++;
+        };
+        EnsureTarget(m_TAAUSunLit, m_Width, m_Height, GL_RGBA16F);
+        EnsureTarget(m_TAAUSunTone, m_Width, m_Height, GL_RGBA16F);
+        lit->Bind();
+        SetDisplayUniforms(*lit, settings, m_CompositeTime);
+        lit->SetInt("u_BackgroundExchange", 0);
+        lit->SetInt("u_Current", 7);
+        lit->SetInt("u_Mask", 8);
+        lit->SetInt("u_GNormal", 9);
+        lit->SetInt("u_GAlbedo", 10);
+        lit->SetInt("u_BRDFLUT", 11);
+        lit->SetMat4("u_InvViewProj", m_FinalInvViewProj);
+        lit->SetFloat3("u_CameraPos", m_FinalCameraPos);
+        // (the scene the input was composited from: RenderLDRSplit)
+        BindDisplayTextures(m_LDRSplitLight ? m_TransientHDR.Texture : m_LDRSplitParticles ? m_TAAOpaqueInput.Texture : m_Source ? m_Source : GetSceneColorTexture());
+        BindTexture(7, input);
+        BindTexture(8, m_TAAUMask.Texture);
+        BindTexture(9, GetSceneNormalTexture());
+        BindTexture(10, GetSceneAlbedoTexture());
+        BindTexture(11, EnvironmentMap::GetBRDFLUT());
+        drawInto(*lit, m_TAAUSunLit, m_TAAUSunTone, glm::vec4(0.0f), glm::vec4(0.0f));
+
+        const int next = m_TAAUSunIndex ^ 1;
+        for (int i = 0; i < 2; ++i)
+        {
+            m_TAAUSunValid = m_TAAUSunValid && m_TAAUSunNow[i].Width == outW && m_TAAUSunNow[i].Height == outH;
+            EnsureTarget(m_TAAUSunNow[i], outW, outH, GL_RGBA16F);
+            EnsureTarget(m_TAAUSunState[i], outW, outH, GL_RGBA16F);
+        }
+        now->Bind();
+        now->SetInt("u_ExactDepth", 0);
+        now->SetInt("u_Mask", 1);
+        now->SetInt("u_Depth", 2);
+        now->SetInt("u_Tone", 3);
+        now->SetInt("u_BeforeNow", 4);
+        now->SetInt("u_BeforeState", 5);
+        now->SetInt("u_ShadowMap", 6);
+        now->SetInt("u_HasBefore", m_TAAUSunValid ? 1 : 0);
+        now->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
+        now->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
+        now->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+        now->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+        now->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
+        BindTexture(0, exactDepth);
+        BindTexture(1, m_TAAUMask.Texture);
+        BindTexture(2, GetSceneDepthTexture());
+        BindTexture(3, m_TAAUSunTone.Texture);
+        BindTexture(4, m_TAAUSunNow[m_TAAUSunIndex].Texture);
+        BindTexture(5, m_TAAUSunState[m_TAAUSunIndex].Texture);
+        BindTexture(6, atlas);
+        drawInto(*now, m_TAAUSunNow[next], m_TAAUSunState[next], glm::vec4(0.0f), glm::vec4(1.0f));
+        BindTexture(12, 0);
+        m_TAAUSunIndex = next;
+        m_TAAUSunValid = true;
+        return true;
+    }
+
     void PostProcessStack::RunComposite(const PostProcessSettings& settings, float time, RenderTarget* target, uint32_t source)
     {
         CQ_PROFILE_GPU("Composite");
@@ -3017,54 +3195,8 @@ namespace Conqueror
             glNamedFramebufferDrawBuffers(dst.Framebuffer, 2, buffers);
         }
 
-        const bool on = settings.Enabled;
         composite->Bind();
-        composite->SetInt("u_Scene", 0);
-        composite->SetInt("u_Bloom", 1);
-        composite->SetInt("u_AO", 2);
-        composite->SetInt("u_Depth", 3);
-        composite->SetFloat2("u_AONearFar", m_AONearFar);
-        composite->SetInt("u_LitScene", m_LitScene ? 1 : 0);
-        composite->SetInt("u_UseBloom", (on && settings.Bloom && m_BloomResult) ? 1 : 0);
-        // Only if AO was computed this frame (skipped with an orthographic camera; an old result is
-        // not used)
-        composite->SetInt("u_UseAO", ((on || m_AOView) && settings.AmbientOcclusion && m_AOBlur.Texture && m_AOValid && !m_AOApplied) ? 1 : 0);
-        // 290: AO only on the indirect lighting (Unreal / HDRP); on the whole colour if there is no attachment
-        // (the AO view, orthographic ...)
-        const uint32_t indirect = GetSceneIndirectTexture();
-        composite->SetInt("u_Indirect", 5);
-        // 356: if native TAA resolved this frame, the tone mapper base with its accumulated geometry coverage (a binary decision from
-        // the jittered depth made the edge against the sky flash with the jitter cycle)
-        const bool toeCoverage = m_TAAResolved && m_TAACoverageValid && m_TAACoverageFrame == m_FrameIndex && m_TAACoverage[m_HistoryIndex].Texture;
-        composite->SetInt("u_ToeCoverage", 6);
-        composite->SetInt("u_HasToeCoverage", toeCoverage ? 1 : 0);
-        composite->SetInt("u_AOIndirectOnly", indirect && !m_AOView ? 1 : 0);
-        composite->SetInt("u_AutoExposure", 4);
-        composite->SetInt("u_UseAutoExposure", m_UseAutoExposure ? 1 : 0);
-        composite->SetFloat2("u_AutoExposureRange", glm::vec2(settings.AutoExposureMin, std::max(settings.AutoExposureMax, settings.AutoExposureMin)));
-        composite->SetFloat("u_AutoExposureCompensation", settings.AutoExposureCompensation);
-        composite->SetFloat("u_BloomIntensity", settings.BloomIntensity);
-        composite->SetFloat3("u_BloomTint", settings.BloomTint);
-        composite->SetFloat("u_Exposure", on ? std::exp2(settings.Exposure) : 1.0f);
-        composite->SetInt("u_Tonemapper", on ? (int)settings.Tonemap : 0);
-        composite->SetInt("u_UseGrading", (on && settings.ColorGrading) ? 1 : 0);
-        composite->SetFloat("u_Contrast", settings.Contrast);
-        composite->SetFloat("u_Saturation", settings.Saturation);
-        composite->SetFloat3("u_WhiteBalance", WhiteBalance(settings.Temperature, settings.Tint));
-        composite->SetFloat3("u_Lift", settings.Lift);
-        composite->SetFloat3("u_Gamma", settings.Gamma);
-        composite->SetFloat3("u_Gain", settings.Gain);
-        composite->SetInt("u_UseVignette", (on && settings.Vignette) ? 1 : 0);
-        composite->SetFloat("u_VignetteIntensity", settings.VignetteIntensity);
-        composite->SetFloat("u_VignetteSmoothness", settings.VignetteSmoothness);
-        composite->SetFloat3("u_VignetteColor", settings.VignetteColor);
-        composite->SetInt("u_UseCA", (on && settings.ChromaticAberration) ? 1 : 0);
-        composite->SetFloat("u_CAIntensity", settings.ChromaticAberrationIntensity);
-        composite->SetInt("u_UseGrain", (on && settings.FilmGrain) ? 1 : 0);
-        composite->SetFloat("u_GrainIntensity", settings.FilmGrainIntensity);
-        composite->SetFloat("u_Time", time);
-        composite->SetFloat("u_DitherOffset", m_DitherAnimate ? 5.588238f * (float)(m_DitherFrame & 63u) : 0.0f);
-        composite->SetFloat2("u_ScreenSize", glm::vec2((float)m_Width, (float)m_Height));
+        SetDisplayUniforms(*composite, settings, time);
         composite->SetInt("u_FogDelta", fogDelta ? 1 : 0);
         composite->SetInt("u_BackgroundExchange", 0);
         composite->SetInt("u_BackgroundNow", 7);
@@ -3076,13 +3208,7 @@ namespace Conqueror
             composite->SetFloat3("u_FogPrevCameraPos", m_FogPrevCameraPos);
         }
 
-        BindTexture(0, source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
-        BindTexture(1, m_BloomResult);
-        BindTexture(2, m_AOBlur.Texture);
-        BindTexture(3, GetSceneDepthTexture());
-        BindTexture(4, m_UseAutoExposure ? m_Adapt[m_AdaptIndex].Texture : 0);
-        BindTexture(5, indirect);
-        BindTexture(6, toeCoverage ? m_TAACoverage[m_HistoryIndex].Texture : 0);
+        BindDisplayTextures(source ? source : (m_Source ? m_Source : GetSceneColorTexture()));
         PostProcess::DrawFullscreenQuad();
         Renderer::GetStats().PostProcessPasses++;
         if (fogDelta)
@@ -4304,6 +4430,69 @@ namespace Conqueror
             const ExactDepth* exactPrev = m_TAAUExact[m_TAAUExactIndex].get();
             const bool exactPrevOk = historyValid && m_TAAUExactValid[exactNow] && exactPrev && m_TAAUExactValid[m_TAAUExactIndex]
                                      && exactPrev->Width() == outW && exactPrev->Height() == outH;
+            // 324: the shadow volumes of moving objects (the same boxes as TAA / Temporal Stability): so the edge of a sliding shadow is not
+            // held on the static ground (with TAA + NIS the shadow of a lifting target stayed dotted / blotchy). 386: the box test is done
+            // once at the internal resolution (MovingShadowMask.cqsh), and TAAU reads the 3x3's mask: done nine times in every output pixel
+            // it took 8.6 ms in a maximised view
+            static std::vector<glm::vec4> s_TAAUShadowBoxes;
+            glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
+            if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
+                s_TAAUShadowBoxes.clear();
+            MergeShadowBoxes(s_TAAUShadowBoxes, 32);
+            // The shadows of moving objects while the camera stands: accumulated without them, put on in every frame at the output resolution (SunLit.cqsh). Then
+            // also the shadows that slide too slowly to count as moving: a far target's thin one was a dashed, too pale smear in the history
+            const bool sunReady = GetSceneShadowMaskTexture() && historyValid && !taauCarry && m_CameraStill && m_TAAUExactValid[exactNow] && taauLightSplit && SunShadowReady();
+            static std::vector<glm::vec4> s_SlowBoxes;
+            s_SlowBoxes.clear();
+            if (sunReady)
+                Renderer3D::GetSlowShadowBoxes(this, s_SlowBoxes);
+            MergeShadowBoxes(s_SlowBoxes, 16);
+            // The motion flag (the scene normals' w), the reactive mask and the sun shadow go into the same internal-resolution mask (r moving
+            // shadow volume, g reactive, b motion, a sun shadow): TAAU binds all 16 texture units a fragment stage has on every target GPU
+            const uint32_t normals = GetSceneNormalTexture();
+            const uint32_t gShadow = GetSceneShadowMaskTexture();
+            bool shadowMask = false, internalMask = false;
+            if (!s_TAAUShadowBoxes.empty() || !s_SlowBoxes.empty() || normals || taauReactiveUsed)
+            {
+                auto maskShader = PostProcess::GetShader("MovingShadowMask");
+                if (Valid(maskShader))
+                {
+                    EnsureTarget(m_TAAUMask, m_Width, m_Height, GL_RGBA8);
+                    glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUMask.Framebuffer);
+                    glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+                    maskShader->Bind();
+                    maskShader->SetInt("u_Depth", 0);
+                    maskShader->SetInt("u_Reactive", 1);
+                    maskShader->SetInt("u_GNormal", 2);
+                    maskShader->SetInt("u_GShadow", 3);
+                    maskShader->SetInt("u_HasReactive", taauReactiveUsed ? 1 : 0);
+                    maskShader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
+                    maskShader->SetInt("u_HasGShadow", gShadow ? 1 : 0);
+                    maskShader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
+                    maskShader->SetFloat2("u_InTexel", invSize);
+                    maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
+                    maskShader->SetFloat3("u_TowardSun", towardSun);
+                    maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
+                    maskShader->SetInt("u_SlowBoxCount", (int)(s_SlowBoxes.size() / 2));
+                    maskShader->SetInt("u_WholePixel", sunReady ? 1 : 0);
+                    if (!s_SlowBoxes.empty())
+                        maskShader->SetFloat4Array("u_SlowBoxes", s_SlowBoxes.data(), (uint32_t)s_SlowBoxes.size());
+                    // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
+                    maskShader->SetFloat("u_ShadowPixels", 0.5f * (float)outH * std::abs(m_FinalProjection[1][1]));
+                    BindTexture(0, GetSceneDepthTexture());
+                    BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
+                    BindTexture(2, normals);
+                    BindTexture(3, gShadow);
+                    PostProcess::DrawFullscreenQuad();
+                    Renderer::GetStats().PostProcessPasses++;
+                    shadowMask = !s_TAAUShadowBoxes.empty();
+                    internalMask = true;
+                }
+            }
+            const bool sunNow = sunReady && internalMask && !(s_TAAUShadowBoxes.empty() && s_SlowBoxes.empty())
+                                && RunSunShadow(settings, taauInput, m_TAAUExact[exactNow]->DepthTexture(), outW, outH);
+            if (!sunNow)
+                m_TAAUSunValid = false;
             // 334: the colour of a two-surface pixel's far surface that does not fall into the 3x3 in a separate pass (ExactFill.cqsh; so
             // TAAU's register need does not grow)
             bool exactFar = false;
@@ -4366,53 +4555,6 @@ namespace Conqueror
             }
             else
                 m_TAAUFarHistValid = m_TAAUFarHistValid && m_CameraStill && m_TAAUExactValid[exactNow] && m_TAAUFarHist[0].Width == outW && m_TAAUFarHist[0].Height == outH;
-            // 324: the shadow volumes of moving objects (the same boxes as TAA / Temporal Stability): so the edge of a sliding shadow is not
-            // held on the static ground (with TAA + NIS the shadow of a lifting target stayed dotted / blotchy). 386: the box test is done
-            // once at the internal resolution (MovingShadowMask.cqsh), and TAAU reads the 3x3's mask: done nine times in every output pixel
-            // it took 8.6 ms in a maximised view
-            static std::vector<glm::vec4> s_TAAUShadowBoxes;
-            glm::vec3 towardSun(0.0f, 1.0f, 0.0f);
-            if (!Renderer3D::GetMovingShadowBoxes(this, s_TAAUShadowBoxes, towardSun))
-                s_TAAUShadowBoxes.clear();
-            MergeShadowBoxes(s_TAAUShadowBoxes, 32);
-            // The motion flag (the scene normals' w), the reactive mask and the sun shadow go into the same internal-resolution mask (r moving
-            // shadow volume, g reactive, b motion, a sun shadow): TAAU binds all 16 texture units a fragment stage has on every target GPU
-            const uint32_t normals = GetSceneNormalTexture();
-            const uint32_t gShadow = GetSceneShadowMaskTexture();
-            bool shadowMask = false, internalMask = false;
-            if (!s_TAAUShadowBoxes.empty() || normals || taauReactiveUsed)
-            {
-                auto maskShader = PostProcess::GetShader("MovingShadowMask");
-                if (Valid(maskShader))
-                {
-                    EnsureTarget(m_TAAUMask, m_Width, m_Height, GL_RGBA8);
-                    glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUMask.Framebuffer);
-                    glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
-                    maskShader->Bind();
-                    maskShader->SetInt("u_Depth", 0);
-                    maskShader->SetInt("u_Reactive", 1);
-                    maskShader->SetInt("u_GNormal", 2);
-                    maskShader->SetInt("u_GShadow", 3);
-                    maskShader->SetInt("u_HasReactive", taauReactiveUsed ? 1 : 0);
-                    maskShader->SetInt("u_HasMotionFlag", normals ? 1 : 0);
-                    maskShader->SetInt("u_HasGShadow", gShadow ? 1 : 0);
-                    maskShader->SetMat4("u_InvViewProj", m_FinalInvViewProj);
-                    maskShader->SetFloat2("u_InTexel", invSize);
-                    maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
-                    maskShader->SetFloat3("u_TowardSun", towardSun);
-                    maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
-                    // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
-                    maskShader->SetFloat("u_ShadowPixels", 0.5f * (float)outH * std::abs(m_FinalProjection[1][1]));
-                    BindTexture(0, GetSceneDepthTexture());
-                    BindTexture(1, taauReactiveUsed ? taauReactiveMask : 0);
-                    BindTexture(2, normals);
-                    BindTexture(3, gShadow);
-                    PostProcess::DrawFullscreenQuad();
-                    Renderer::GetStats().PostProcessPasses++;
-                    shadowMask = !s_TAAUShadowBoxes.empty();
-                    internalMask = true;
-                }
-            }
             // In a moving shadow volume TAAU keeps the 3x3's sun shadow (TAAU.cqsh ShadowOut): only the pixels whose shadow really changes
             // accumulate faster
             const bool shadowWrite = shadowMask && gShadow && historyValid && !taauCarry;
@@ -4599,6 +4741,7 @@ namespace Conqueror
                 movesShader->SetInt("u_RawVelocity", 3);
                 movesShader->SetInt("u_HasFogDelta", fogDelta ? 1 : 0);
                 movesShader->SetInt("u_RawCount", rawCount);
+                movesShader->SetInt("u_CameraStill", m_CameraStill ? 1 : 0);
                 movesShader->SetInt("u_RawLight", m_TAAULightAge == 0 ? 1 : 0);
                 movesShader->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
                 movesShader->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
@@ -4798,7 +4941,8 @@ namespace Conqueror
                 BindTexture(11, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->RangeTexture() : 0);
                 BindTexture(12, exactPrevOk ? exactPrev->RangeTexture() : 0);
                 taau->SetInt("u_ExactWide", 13);
-                BindTexture(13, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->WideTexture() : 0);
+                // (only the whole program knows the shadow passes' picture: the small one, out of reach of anything that moves, reads the exact depth's range from here also while a shadow moves)
+                BindTexture(13, sunNow && taau != taauPlain ? m_TAAUSunLit.Texture : m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->WideTexture() : 0);
                 taau->SetInt("u_ExactShare", 14);
                 BindTexture(14, m_TAAUExactValid[exactNow] ? m_TAAUExact[exactNow]->ShareTexture() : 0);
                 // 336: the previous frame's near surface share (the surface share at the history's place of
@@ -4817,10 +4961,12 @@ namespace Conqueror
                 taau->SetInt("u_StillCells", m_CameraStill ? stillKernel.Cells : 0);
                 taau->SetInt("u_StillPhase", (int)(m_FrameIndex % JitterPhaseCount()));
                 BindTexture(7, exactHist ? m_TAAUExactHist.Texture : m_CameraStill ? stillKernel.Texture : 0);
+                // (three textures that only a moving camera needs hold the shadow passes' pictures while it stands: Include/TAAUFragment.glsl)
+                taau->SetInt("u_HasSunNow", sunNow ? 1 : 0);
                 taau->SetMat4("u_InvViewProjNow", glm::inverse(m_FinalViewProj));
                 taau->SetFloat2("u_ProjZ", ExactDepth::ProjZ(m_FinalProjection));
                 // The previous frame's depth (internal resolution): the disocclusion test
-                const bool prevDepth = PrevDepthUsable();
+                const bool prevDepth = PrevDepthUsable() && !sunNow;
                 taau->SetInt("u_PrevDepth", 6);
                 taau->SetInt("u_HasPrevDepth", prevDepth ? 1 : 0);
                 taau->SetMat4("u_PrevInvViewProj", glm::inverse(m_PrevViewProj));
@@ -4829,12 +4975,12 @@ namespace Conqueror
                 taau->SetInt("u_ShadowBoxCount", shadowMask ? (int)(s_TAAUShadowBoxes.size() / 2) : 0);
                 taau->SetInt("u_InternalMask", 9);
                 BindTexture(9, internalMask ? m_TAAUMask.Texture : 0);
-                BindTexture(6, prevDepth ? m_PrevDepth : 0);
+                BindTexture(6, sunNow ? m_TAAUSunNow[m_TAAUSunIndex ^ 1].Texture : prevDepth ? m_PrevDepth : 0);
                 // 367: display-space fog difference of this frame's internal samples (RunComposite)
-                const bool fogDelta = m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
+                const bool fogDelta = !sunNow && m_FogDeltaValid && m_FogDelta.Texture && m_FogDelta.Width == m_Width && m_FogDelta.Height == m_Height;
                 taau->SetInt("u_FogDelta", 10);
                 taau->SetInt("u_HasFogDelta", fogDelta ? 1 : 0);
-                BindTexture(10, fogDelta ? m_FogDelta.Texture : 0);
+                BindTexture(10, sunNow ? m_TAAUSunNow[m_TAAUSunIndex].Texture : fogDelta ? m_FogDelta.Texture : 0);
                 glTextureParameteri(taauInput, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
                 BindTexture(0, taauInput);
                 BindTexture(1, m_TAAUHistory[m_TAAUIndex].Texture);

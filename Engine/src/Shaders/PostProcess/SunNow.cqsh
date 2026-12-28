@@ -1,0 +1,131 @@
+#language GLSL
+// Moving shadows with TAA + an upscaler, the second pass (the first, and why: SunLit.cqsh), at the output resolution: how much of the pixel the sun lights in this frame. The pixel's surface
+// comes from the exact depth (without jitter), the shadow map is asked at eight places in the pixel (each in its own eighth of the rows and of the columns: a thin shadow is mostly far away on
+// the ground, some tenths of a pixel high and many wide), so the answer is the same in every frame while nothing moves and follows the shadow without a delay while something does
+// Drawn over the 16x16 pixel regions in reach of a moving shadow; the others keep what the target was cleared to (RunSunShadow)
+#type vertex
+#version 450 core
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#include "Include/SceneDepth.glsl"
+#include "Include/GatherCompat.glsl"
+#include "Include/Common.glsl"
+#include "Include/FrameData.glsl"
+#include "Include/Lighting.glsl"
+
+layout(location = 0) out vec4 Now;     // rgb: the pixel's colour / its colour fully lit; a: 1 + for how many more frames TAAU uses it (1: the shadow has not changed lately), 0 no value (a clear to 0 or 1 costs the reader nothing, -1 did)
+layout(location = 1) out vec4 State;   // rgb: the averaged Tone of SunLit.cqsh, a the share of the sun
+vec2 v_UV;
+
+uniform sampler2D u_ExactDepth;     // the exact depth, 4 x 4 samples per output pixel
+uniform sampler2D u_Mask;           // MovingShadowMask.cqsh: r a moving shadow in reach
+uniform sampler2D u_Depth;          // the internal resolution
+uniform sampler2D u_Tone;
+uniform sampler2D u_BeforeNow;      // this pass's outputs of the previous frame
+uniform sampler2D u_BeforeState;
+uniform int u_HasBefore = 0;
+uniform mat4 u_InvViewProjNow;      // unjittered
+uniform vec2 u_InSize;              // the internal resolution
+uniform vec2 u_OutTexel;
+uniform vec2 u_JitterUV;
+uniform vec2 u_ProjZ;               // distance = y / (z_ndc + x)
+const float kFrames = 40.0;         // after the last change of the shadow: until the usual accumulation has the still picture
+
+float Distance(float ndc) { return u_ProjZ.y / (ndc + u_ProjZ.x); }
+
+void main()
+{
+    Now = vec4(0.0);
+    State = vec4(1.0);
+    v_UV = gl_FragCoord.xy * u_OutTexel;
+    ivec2 p = ivec2(gl_FragCoord.xy), inMax = ivec2(u_InSize) - 1;
+    vec2 inPos = (v_UV + u_JitterUV) * u_InSize - 0.5;
+    ivec2 base = ivec2(floor(inPos + 0.5));
+    // A moving shadow in reach of one of the 3x3 samples (two gathers hold seven of them, the two corners are read)
+    vec2 texel = 1.0 / u_InSize;
+    vec4 a = textureGather(u_Mask, vec2(base) * texel, 0), b = textureGather(u_Mask, vec2(base + 1) * texel, 0);
+    float reach = max(max(max(a.x, a.y), max(a.z, a.w)), max(max(b.x, b.y), max(b.z, b.w)));
+    reach = max(reach, max(texelFetch(u_Mask, clamp(base + ivec2(-1, 1), ivec2(0), inMax), 0).r, texelFetch(u_Mask, clamp(base + ivec2(1, -1), ivec2(0), inMax), 0).r));
+    if (reach < 0.4)
+        return;
+    // One flat surface in the whole pixel: its depth is a plane on the screen (z / w is linear there). An edge, a post, the foot of a target standing on the ground: the usual way
+    vec2 fine = 1.0 / vec2(textureSize(u_ExactDepth, 0)), corner = vec2(p * 4);
+    vec4 q[4];
+    float most = 0.0, least = 1.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        q[k] = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (corner + vec2(1.0) + 2.0 * vec2(k & 1, k >> 1)) * fine, 0));   // x: upper left, y: upper right, z: lower right, w: lower left
+        most = max(most, max(max(q[k].x, q[k].y), max(q[k].z, q[k].w)));
+        least = min(least, min(min(q[k].x, q[k].y), min(q[k].z, q[k].w)));
+    }
+    if (most >= 1.0)
+        return;
+    // The least squares plane over the 4 x 4 (steps of a quarter pixel from its middle)
+    float mean = 0.0;
+    vec2 slope = vec2(0.0);
+    for (int k = 0; k < 4; ++k)
+    {
+        vec2 o = vec2(k & 1, k >> 1) * 0.5 - 0.375;   // the lower left one of the four
+        vec4 v = q[k] - least;
+        mean += dot(v, vec4(1.0));
+        slope += v.x * (o + vec2(0.0, 0.25)) + v.y * (o + 0.25) + v.z * (o + vec2(0.25, 0.0)) + v.w * o;
+    }
+    mean /= 16.0;
+    slope /= 1.25;   // the sum of the squared places over the 16
+    float away = 0.0;
+    for (int k = 0; k < 4; ++k)
+    {
+        vec2 o = vec2(k & 1, k >> 1) * 0.5 - 0.375;
+        vec4 plane = vec4(dot(slope, o + vec2(0.0, 0.25)), dot(slope, o + 0.25), dot(slope, o + vec2(0.25, 0.0)), dot(slope, o)) + mean;
+        vec4 off = abs(q[k] - least - plane);
+        away = max(away, max(max(off.x, off.y), max(off.z, off.w)));
+    }
+    float middle = (mean + least) * 2.0 - 1.0, far = Distance(middle);
+    if (away * 2.0 * far * far / abs(u_ProjZ.y) > 0.0015 * far + 0.003)
+        return;
+    // The plane in the world
+    vec2 ndc = v_UV * 2.0 - 1.0, step2 = u_OutTexel * 2.0;
+    vec4 w0 = u_InvViewProjNow * vec4(ndc, middle, 1.0);
+    vec4 wx = u_InvViewProjNow * vec4(ndc + vec2(step2.x, 0.0), middle + 2.0 * slope.x, 1.0), wy = u_InvViewProjNow * vec4(ndc + vec2(0.0, step2.y), middle + 2.0 * slope.y, 1.0);
+    vec3 at = w0.xyz / w0.w, alongX = wx.xyz / wx.w - at, alongY = wy.xyz / wy.w - at;
+    vec3 N = normalize(cross(alongX, alongY));
+    vec3 toCamera = CQ_CameraPosition() - at;
+    N *= dot(N, toCamera) < 0.0 ? -1.0 : 1.0;
+    vec3 L = normalize(-CQ_Frame.SunDirection.xyz);
+    if (dot(N, L) <= 0.0)
+        return;
+    // How dark full shadow is on this surface: this frame's samples on it, averaged over the frames
+    vec3 tone = vec3(0.0);
+    float weight = 0.0;
+    for (int k = 0; k < 9; ++k)
+    {
+        ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
+        vec4 v = texelFetch(u_Tone, t, 0);
+        vec2 d = (vec2(t) - inPos) / (u_InSize * u_OutTexel);   // output pixels
+        float expected = Distance(middle + 2.0 * dot(slope, d)), there = Distance(CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r) * 2.0 - 1.0);
+        float w = v.a * exp(-0.7 * dot(d, d)) * (abs(there - expected) < 0.02 * expected + 0.02 ? 1.0 : 0.0);
+        tone += v.rgb * w;
+        weight += w;
+    }
+    vec4 before = u_HasBefore == 1 ? texelFetch(u_BeforeNow, p, 0) : vec4(0.0), stateBefore = texelFetch(u_BeforeState, p, 0);
+    bool known = before.a > 0.5;
+    if (weight < 1e-3 && !known)
+        return;
+    tone = weight < 1e-3 ? stateBefore.rgb : known ? mix(stateBefore.rgb, tone / weight, 0.1) : tone / weight;
+    // The sun's share of the pixel
+    float sun = 0.0;
+    for (int k = 0; k < 8; ++k)
+    {
+        // Eight rooks: rows 0 .. 7, columns 3 6 1 4 7 2 5 0
+        vec2 o = (vec2(float((3 * k + 3) & 7), float(k)) + 0.5) / 8.0 - 0.5;
+        vec4 wp = u_InvViewProjNow * vec4(ndc + o * step2, middle + 2.0 * dot(slope, o), 1.0);
+        sun += CQ_SunShadow(wp.xyz / wp.w, N, L, gl_FragCoord.xy + 5.588238 * float(k));
+    }
+    sun /= 8.0;
+    vec3 share = sqrt(tone + (1.0 - tone) * sun);
+    float use = known ? (abs(sun - stateBefore.a) > 0.004 ? kFrames : max(before.a - 2.0, 0.0)) : 0.0;
+    Now = vec4(share, use + 1.0);
+    State = vec4(tone, sun);
+}

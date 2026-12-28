@@ -481,6 +481,16 @@ namespace Conqueror
             // native TAA's sub-pixel offset history went on with the stored motion: a target moved every other frame slid twice as far
             // on screen, its board shown 2 pixels ahead of its place with the left edge gone
             FrameMap<int> PrevRecentMove, CurRecentMove;
+            // A far object can slide by less than the quarter pixel a frame that counts as moving: a wiggle stays around its place, a slow slide gets away from it. Every opaque
+            // object that moves at all is compared with where it was when it had last come a quarter pixel further
+            struct SlowMove
+            {
+                glm::mat4 Anchor{ 1.0f };
+                int Left = 0;   // for so many more frames it counts as sliding
+                int Age = 0;    // since the anchor
+            };
+            FrameMap<SlowMove> PrevSlow, CurSlow;
+            std::vector<glm::vec4> SlowShadowBoxes;   // ... the world boxes of those that ShadowBoxes does not hold (Renderer3D::GetSlowShadowBoxes)
             // In a multisampled scene (MSAA / EQAA / CSAA / TXAA) the reactive mask cannot be written while the scene is drawn: the moving
             // transparent meshes are gathered here and drawn into the mask right before TAA against the resolved depth. The screen rectangle
             // used to be marked: the rectangle of a flying bullet trail was a wide area whose history was dropped when firing over a cube,
@@ -1711,6 +1721,13 @@ namespace Conqueror
         return true;
     }
 
+    void Renderer3D::GetSlowShadowBoxes(const void* view, std::vector<glm::vec4>& minMax)
+    {
+        minMax.clear();
+        if (const auto it = s_Motion.find(view); s && s->HasSun && it != s_Motion.end())
+            minMax = it->second.SlowShadowBoxes;
+    }
+
     bool Renderer3D::GetMovingOccluderBoxes(const void* view, std::vector<glm::vec4>& minMax)
     {
         minMax.clear();
@@ -1803,6 +1820,9 @@ namespace Conqueror
             track.CurMovedTransparent.clear();
             std::swap(track.PrevRecentMove, track.CurRecentMove);
             track.CurRecentMove.clear();
+            std::swap(track.PrevSlow, track.CurSlow);
+            track.CurSlow.clear();
+            track.SlowShadowBoxes.clear();
             track.SettledTransparent.clear();
             track.LateReactive.clear();
             track.SkinnedOccurrence.clear();
@@ -2957,6 +2977,44 @@ namespace Conqueror
         stats.MeshCount++;
     }
 
+    namespace
+    {
+        // MotionTrack::SlowMove; boxed: the object's shadow box is in ShadowBoxes already
+        void TrackSlowMove(const Mesh& mesh, uint64_t key, const glm::mat4& now, const glm::mat4& before, bool moved, bool boxed)
+        {
+            constexpr float kStep = 0.25f;     // pixels, as for the motion flag
+            constexpr int kKeep = 64;          // frames after the last step (longer than SunNow.cqsh gives the accumulated picture to settle)
+            constexpr int kForget = 240;       // frames without a step: a wiggle, its next movement starts anew
+            const auto known = s_MotionCur->PrevSlow.find(key);
+            const bool has = known != s_MotionCur->PrevSlow.end();
+            if (!moved && !has)
+                return;
+            MotionTrack::SlowMove m;
+            if (has)
+                m = known->second;
+            else
+                m.Anchor = before;
+            m.Left = std::max(m.Left - 1, 0);
+            ++m.Age;
+            if (ScreenMotionPx(mesh, now, m.Anchor) >= kStep)
+            {
+                m.Anchor = now;
+                m.Left = kKeep;
+                m.Age = 0;
+            }
+            if (m.Left == 0 && m.Age > kForget)
+                return;
+            s_MotionCur->CurSlow[key] = m;
+            if (m.Left == 0 || boxed || !s || !s->HasSun || !s_DrawCastsShadows)
+                return;
+            glm::vec3 c, e;
+            Renderer3D::TransformBox(now, mesh.GetBoundsCenter(), mesh.GetBoundsExtents(), c, e);
+            const float margin = 0.15f + 0.1f * std::max(e.x, std::max(e.y, e.z));
+            s_MotionCur->SlowShadowBoxes.push_back(glm::vec4(c - e - margin, 0.0f));
+            s_MotionCur->SlowShadowBoxes.push_back(glm::vec4(c + e + margin, 0.0f));
+        }
+    }
+
     void Renderer3D::DrawMeshInternal(const std::shared_ptr<Mesh>& meshIn, const glm::mat4& transform,
                                       const std::shared_ptr<Material>& materialIn, bool doubleSided, bool fromQueue)
     {
@@ -3006,6 +3064,8 @@ namespace Conqueror
             AddShadowBox(c, e, slid ? &moved : nullptr);
             AddOccluderBox(c, e);
         }
+        if (!fromQueue && s_MotionCur && prevTransform && !windy && meshIn->GetBoundsRadius() > 0.0f && (!materialIn || materialIn->Rendering != Material::RenderMode::Transparent))
+            TrackSlowMove(*meshIn, motionKey, transform, prevCopy, transformMoved, transformMoved && !subPixel);
         // Frustum culling: a mesh outside the camera frustum is not drawn and not added to the
         // transparent queue
         if (!fromQueue && !CameraSeesMesh(*meshIn, transform))

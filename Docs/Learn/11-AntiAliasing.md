@@ -99,6 +99,9 @@ New scenes use **FXAA** with **Temporal Stability** on, which accumulates FXAA's
 >
 > While the camera stands, every pixel collects the samples of the whole jitter cycle and weights them like SSAA. The picture settles
 > within half a second. Objects that move by themselves are built from the last eight frames here too.
+>
+> While the camera stands, these pairs keep the shadows of moving objects out of the accumulated picture and draw them anew in every
+> frame at the full resolution, so a thin shadow far away neither blinks nor leaves a trail. `r.TAAUSunShadow 0` turns it off to compare.
 
 ## Choosing
 

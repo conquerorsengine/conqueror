@@ -1,7 +1,7 @@
 #language GLSL
 // Liste 1 item 14: the 16x16 pixel regions of a frame with a still camera that a moving object or its shadow reaches: one texel per region, 1: TAAUStill.cqsh
 // draws it, 0: TAAUStillPlain.cqsh (Include/TAARegionVertex.glsl). Reach is what TAAUFragment.glsl reads around a pixel: the 3x3 internal pixels of
-// MovingShadowMask.cqsh's r (the shadow volume of a moving object) and b (an opaque object moving this frame), and the 4x4 tile of its place (MotionTiles.cqsh)
+// MovingShadowMask.cqsh's r (the shadow volume of a moving object, 0.45: of a slow one) and b (an opaque object moving this frame), and the 4x4 tile of its place (MotionTiles.cqsh)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -51,5 +51,5 @@ void main()
             }
         marked = max(marked, max(max(most.x, most.y), max(most.z, most.w)));
     }
-    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.5 ? 1.0 : 0.0);
+    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.4 ? 1.0 : 0.0);
 }
