@@ -1,0 +1,43 @@
+name: Probe Mac before and after
+on:
+  push:
+    branches:
+    - ci/probe32
+jobs:
+  run:
+    name: Mac before and after
+    runs-on: macos-15
+    timeout-minutes: 170
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+    - run: brew install ninja && python3 -m pip install --break-system-packages numpy pillow
+    - name: Build after
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel && cp -R build/bin bin_after
+    - name: Build before
+      run: |
+        git checkout 43bbd520 -- Engine/src/Renderer/PostProcess.cpp Engine/src/Renderer/PostProcess.h Engine/src/Shaders/3D/Forward/Standard.cqsh Engine/src/Shaders/Include/ExactFillCommon.glsl Engine/src/Shaders/Include/HalfFloat.glsl Engine/src/Shaders/Include/PBRForwardFragment.glsl Engine/src/Shaders/Include/RawFrames.glsl Engine/src/Shaders/Include/SSAOBlurFragment.glsl Engine/src/Shaders/Include/SharpenFragment.glsl Engine/src/Shaders/Include/TAAFragment.glsl Engine/src/Shaders/Include/TAAUFragment.glsl Engine/src/Shaders/Include/ThirdParty/FSR2/ffx_fsr2_callbacks_glsl.h Engine/src/Shaders/PostProcess/ExactFill.cqsh Engine/src/Shaders/PostProcess/ExactFillStill.cqsh Engine/src/Shaders/PostProcess/ExactHist.cqsh Engine/src/Shaders/PostProcess/ExactHistMoves.cqsh Engine/src/Shaders/PostProcess/FXAA.cqsh Engine/src/Shaders/PostProcess/SGSR2_Upscale.cqsh 
+        git show 25fc73dc -- Engine/src/Shaders/Include/TAAFragment.glsl | git apply
+        cmake --build build --parallel && cp -R build/bin bin_before
+        diff -rq bin_after/Engine/src/Shaders bin_before/Engine/src/Shaders || true
+    - name: The two cases and every step, after, before, after, before
+      timeout-minutes: 60
+      run: |
+        export CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal CQ_RENDERER=metal
+        W=~/.cache/cq-build/regression; C=Tools/Tests/cases/checks
+        for r in after_1 before_1 after_2 before_2; do
+          echo "=== $r"; export CQ_REGRESSION_BIN=$PWD/bin_${r%_*}; mkdir -p out/$r
+          cases="menu_strip_light_tnis aim_gaps_dark_tnis"; [ ${r#*_} = 1 ] && cases="$cases zz_tnis_steps"
+          python3 -u Tools/Tests/regression.py $cases || true
+          python3 -I $C/strip_light.py $W strip11_ssaa_tnis strip11_tnis 580 650 290 303 0.895 1.08 || true
+          python3 -I $C/gap_depth.py $W 0.94 3.9 0.98 2.4 || true
+          cp $W/strip11_* $W/aimgap_* $W/st_*.png out/$r/ 2>/dev/null || true
+        done
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: probe32
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
