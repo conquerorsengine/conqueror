@@ -1,0 +1,62 @@
+name: CI jobs linux-cross
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  linux-cross:
+    name: Linux ${{ matrix.arch }} player (cross-compiled from x86_64 with clang, Tools/Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        arch:
+        - armhf
+        - i386
+        - riscv64
+        - ppc64el
+        - loong64
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: 'sudo apt-get update && sudo apt-get install -y ninja-build
+
+        # Debian sid / ports sysroots (loong64, hurd-amd64) ship GCC 16 headers that Ubuntu 24.04''s clang 18 cannot parse: clang 21
+
+        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+
+        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+
+        sudo apt-get update && sudo apt-get install -y clang-21 lld-21
+
+        sudo ln -sf /usr/bin/clang-21 /usr/local/bin/clang
+
+        sudo ln -sf /usr/bin/clang++-21 /usr/local/bin/clang++
+
+        sudo ln -sf /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+
+        '
+    - name: Sysroot (Debian ${{ matrix.arch }} packages)
+      run: Tools/Linux/make-linux-sysroot.sh ${{ matrix.arch }} $HOME/sysroot
+    - name: Configure
+      run: 'cmake -S . -B build-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake -DCQ_LINUX_ARCH=${{ matrix.arch }} -DCQ_LINUX_SYSROOT=$HOME/sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
+
+        '
+    - name: Build
+      run: cmake --build build-cross --target ConquerorsRuntime --parallel
+    - name: The player on a Debian of this processor (its own C library, X server and software OpenGL; other processors through qemu)
+      timeout-minutes: 60
+      run: 'docker run --privileged --rm tonistiigi/binfmt:latest --install all | tail -5
+
+        bash Tools/Tests/ci/foreign_linux.sh ${{ matrix.arch }} build-cross/bin out
+
+        '
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-${{ matrix.arch }}-pictures
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
