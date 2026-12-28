@@ -45,7 +45,8 @@ float SpatialScale(ivec2 depthTexel, vec2 depthSize, float d)
 
 #ifdef CQ_AO_FULL
 // Liste 4 item 2: the occlusion at the depth's own resolution (Full Resolution, the default): the neighbours are read in 2 x 2 blocks (textureGather)
-// and with the narrow weight of temporal anti-aliasing only the 3 x 3 counts. 51 separate reads per pixel before, 9 now (19 with the wide weight)
+// and with the narrow weight of temporal anti-aliasing only the 3 x 3 counts. 51 separate reads per pixel before, 9 now (19 with the wide weight). With the weight of temporal upscaling at 67 %
+// the 3 x 3 and the four texels two steps away on the axes count (13 reads)
 vec4 ViewDepths(vec4 d)
 {
     vec4 z = 2.0 * u_NearFar.x * u_NearFar.y / max(u_NearFar.y + u_NearFar.x - (d * 2.0 - 1.0) * (u_NearFar.y - u_NearFar.x), vec4(1e-6));
@@ -82,9 +83,10 @@ void main()
     float gx = Slope(zc, za.x, zb.x), gy = Slope(zc, za.z, ze.z);
     float spatial = SpatialScale(c, size, da.y);
     float toTol = 1.0 / (0.02 * zc + 0.02);
-    CQ_BRANCH if (spatial > 10.5)
+    CQ_BRANCH if (spatial > 6.5)
     {
-        // The weight beyond the 3 x 3 is below 1e-4 (exp(-0.88 spatial)): a twentieth of a level
+        // The weight of what is left out is below 1e-4 (exp(-0.88 spatial)) beyond the 3 x 3, below 8e-4 (exp(-1.1 spatial)) beyond the four texels on the axes, together 0.3 % of the sum: less
+        // than a tenth of a level where the occlusion changes by a tenth
         float zf = ViewDepths(CQ_SCENE_DEPTH(textureGather(u_Depth, (at + 2.0) * texel, 0))).w;
         vec4 oa = textureGather(u_AO, at * texel, 0);
         vec4 ob = textureGather(u_AO, (at + vec2(2.0, 0.0)) * texel, 0);
@@ -96,7 +98,18 @@ void main()
         vec4 rs = (zs - zc - vec4(-gx, gx, -gy, gy)) * toTol, rk = (zk - zc - vec4(-gx - gy, gx - gy, gy - gx, gx + gy)) * toTol;
         vec4 ws = mix(side * exp(-rs * rs), vec4(0.0), lessThan(zs, vec4(0.0)));
         vec4 wk = mix(corner * exp(-rk * rk), vec4(0.0), lessThan(zk, vec4(0.0)));
-        FragAO = (oa.y + dot(ws, vec4(oa.x, ob.x, oa.z, oe.z)) + dot(wk, vec4(oa.w, ob.w, oe.w, of))) / (1.0 + dot(ws, vec4(1.0)) + dot(wk, vec4(1.0)));
+        float shown = oa.y + dot(ws, vec4(oa.x, ob.x, oa.z, oe.z)) + dot(wk, vec4(oa.w, ob.w, oe.w, of)), all = 1.0 + dot(ws, vec4(1.0)) + dot(wk, vec4(1.0));
+        CQ_BRANCH if (spatial <= 10.5)
+        {
+            // Two steps to the left, right, down and up (the right and the upper one are in the blocks already)
+            ivec2 left = ivec2(max(c.x - 2, 0), c.y), lower = ivec2(c.x, max(c.y - 2, 0));
+            vec2 z2 = ViewDepths(CQ_SCENE_DEPTH(vec4(texelFetch(u_Depth, left, 0).r, texelFetch(u_Depth, lower, 0).r, 1.0, 1.0))).xy;
+            vec4 zf4 = vec4(z2.x, zb.y, z2.y, ze.y), rf = (zf4 - zc - 2.0 * vec4(-gx, gx, -gy, gy)) * toTol;
+            vec4 wf = mix(corner * corner * exp(-rf * rf), vec4(0.0), lessThan(zf4, vec4(0.0)));
+            shown += dot(wf, vec4(texelFetch(u_AO, left, 0).r, ob.y, texelFetch(u_AO, lower, 0).r, oe.y));
+            all += dot(wf, vec4(1.0));
+        }
+        FragAO = shown / all;
         return;
     }
     // The whole 5 x 5 in nine blocks (their seventh to ninth texels beyond it have no weight)

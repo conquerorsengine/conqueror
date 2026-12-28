@@ -2600,9 +2600,7 @@ namespace Conqueror
         m_AOPrevValid = false;
         if (m_AOHasFrame && m_AOBlur.Texture)
         {
-            EnsureTarget(m_AOPrev, m_AOBlur.Width, m_AOBlur.Height, GL_R8);
-            glCopyImageSubData(m_AOBlur.Texture, GL_TEXTURE_2D, 0, 0, 0, 0, m_AOPrev.Texture, GL_TEXTURE_2D, 0, 0, 0, 0, (GLsizei)m_AOBlur.Width,
-                               (GLsizei)m_AOBlur.Height, 1);
+            std::swap(m_AOPrev, m_AOBlur);   // (drawn anew below, every pixel of it)
             m_AOPrevValid = true;
         }
         m_AOHasFrame = false;
@@ -4620,7 +4618,13 @@ namespace Conqueror
                 BindTexture(6, m_RawTarget.Texture);
                 BindTexture(7, m_TAAUExact[exactNow]->ShareTexture());
                 BindTexture(8, fogDelta);
-                PostProcess::DrawFullscreenQuad();
+                movesShader->SetInt("u_RegionTiles", 9);
+                movesShader->SetFloat2("u_RegionTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+                movesShader->SetFloat2("u_RegionJitter", m_JitterNDC * 0.5f);
+                movesShader->SetFloat2("u_RegionInSize", glm::vec2((float)m_Width, (float)m_Height));
+                BindTexture(9, motionTiles);
+                PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices((outW + 15) / 16, (outH + 15) / 16));
+                BindTexture(9, 0);
                 Renderer::GetStats().PostProcessPasses++;
             };
             // 352: the Lanczos-3 sample of TAAU's history while moving in a separate pass (ExactHist.cqsh; so TAAU's register need does
