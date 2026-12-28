@@ -13,6 +13,8 @@ script components (Add Component > Addons) and prefabs that can be placed in the
 - **Window > Addon Manager** (or the ribbon's **Addons**): **Installed** and **Catalog** lists, the details of the selected addon
   (what it contributes, its messages, its contents), **Install**, **Update**, **Uninstall**, **Edit Script**, **Folder** and
   **Reload**. A disabled addon loads none of its tools, panels or menu items.
+- The **Claude Code** addon adds a card to the first page of the AI Assistant and a group to its model list: the panel works with the
+  `claude` program on your computer, without an API key.
 - The Hub's **Addons** page installs catalog addons into a project without opening the editor. Dependencies are installed too.
 
 ## Writing an addon

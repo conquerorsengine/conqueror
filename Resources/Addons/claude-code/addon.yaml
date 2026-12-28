@@ -3,7 +3,7 @@ Name: Claude Code
 Version: 1.0.0
 Author: TurcoLabs
 Description: >-
-  Adds your installed Claude Code to the AI panel's model list. It runs your own, unmodified claude program with your own
+  Adds your installed Claude Code to the AI panel. It runs your own, unmodified claude program with your own
   Claude sign-in and subscription (usage is billed to your Claude account, not through Conqueror). Claude Code edits the
   open scene through the editor's local MCP server. Requires Claude Code to be installed and signed in (run claude once in a terminal).
 Category: AI

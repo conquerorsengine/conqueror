@@ -1,0 +1,33 @@
+# template: fps
+# env: CQ_AI_SETTINGS_DIR={work}/ai_home
+# setup: python3 -c "import os, shutil; shutil.rmtree('{work}/ai_home', ignore_errors=True); os.makedirs('{work}/ai_home')"
+# The user's image of 28 December: the Claude Code add-on was installed and the AI panel still asked for an API key. An installed and enabled AI
+# extension has a card on the first page, without the add-on the page stays as it was; Disconnect leaves the extension; a reload of the add-ons keeps
+# the choice. The AI settings are in a folder of
+# their own: those of the user running the test are not touched
+timeout 300
+wait 60
+click_item " AI "
+wait 20
+expect_item "##card"
+expect_no_item "##card Claude Code"
+screenshot {work}/ai_without.png
+addon install conqueror.claude-code
+wait 30
+screenshot {work}/ai_with.png
+click_item "##card Claude Code"
+wait 10
+expect_item "Disconnect"
+expect_item "##MessageInput"
+screenshot {work}/ai_chat.png
+addon reload
+wait 20
+expect_item "Disconnect"
+click_item "Disconnect"
+wait 10
+expect_item "##card Claude Code"
+addon disable conqueror.claude-code
+wait 30
+expect_no_item "##card Claude Code"
+expect_item "##card"
+quit

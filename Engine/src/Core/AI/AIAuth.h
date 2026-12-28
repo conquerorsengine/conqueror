@@ -14,6 +14,9 @@ namespace Conqueror::AI
         std::string BaseUrl;            // OpenAI-compatible endpoint
         std::string SelectedModel;
         bool IsLoggedIn = false;
+        // The extension the panel was left on (Claude Code) and its model: chosen again when the extension is loaded. Independent of the API key
+        std::string Extension;
+        std::string ExtensionModel;
     };
 
     class CQ_API AIAuth

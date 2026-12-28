@@ -69,16 +69,29 @@ effects (particles, water, sky) in edit mode as well.
 | Setting | Meaning |
 |---------|---------|
 | Format | MP4, WebM, GIF or a PNG sequence. The video formats need ffmpeg (`Tools/FFmpeg/fetch-ffmpeg` downloads it); without it the Recorder writes a PNG sequence |
-| Output Resolution | The view's size, a preset or a size of your own, for videos and PNG sequences. Another shape is fitted with black bars |
-| Resolution Scale | With the view's size: 25 % to 100 % of it |
 | Frame Rate | 24, 30, 60 or 120 pictures per second |
 | Quality | 0 to 1: a higher value gives a better picture and a bigger file |
+| Output Resolution | The view's size, a preset or a size of your own, for videos and PNG sequences. Another shape is fitted with black bars |
+| Resolution Scale | With the view's size: 25 % to 100 % of it |
 | Record Audio | The game's sound goes into the video; beside a PNG sequence it is `audio.wav` |
-| Fixed Time Step | The game advances exactly one video frame per picture: smooth even when the computer is too slow. Without sound |
-
 | Max Duration (s) | The recording stops by itself after this time; 0 = no limit |
 | Start With Play, Stop With Play | The recording begins when you press Play and ends when you stop |
+| Fixed Time Step | The game advances exactly one video frame per picture: smooth even when the computer is too slow. Without sound |
+
 The files are in the project's `Recordings` folder.
+
+## AI Assistant
+
+The **AI** button at the top right opens the panel. Its first page asks which model to connect:
+
+| Card | Meaning |
+|------|---------|
+| Claude Code | Only with the **Claude Code** addon (Window > Addon Manager > Catalog). The panel runs the `claude` program installed on your computer, with your own Claude sign-in; no API key is needed |
+| API key | Your own key from Anthropic (Claude), OpenAI, Google Gemini, OpenRouter or an OpenAI-compatible service (also a local server). Requests go straight to that provider |
+| Conqueror subscription | Not available yet |
+
+The list at the top of the chat changes the model and switches between the key's models and the addon's. The choice is kept for the next start.
+**Disconnect** leaves the addon and keeps a saved key; with a key in use it deletes the key from this computer.
 
 ## Prefabs
 

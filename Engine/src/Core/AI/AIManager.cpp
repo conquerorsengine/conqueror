@@ -45,6 +45,10 @@ namespace Conqueror::AI
             }
         }
 
+        m_ChosenExtension = creds.Extension;
+        m_ChosenExtensionModel = creds.ExtensionModel;
+        ActivateChosenExtension();
+
         m_History.push_back({ "system", AIPromptContext::GetSystemPrompt(), "", "", "" });
         m_Initialized = true;
     }
@@ -71,9 +75,11 @@ namespace Conqueror::AI
         return m_Provider && m_Provider->IsAuthenticated();
     }
 
-    void AIManager::SaveApiSettings()
+    void AIManager::SaveSettings()
     {
         AIAuthCredentials creds;
+        creds.Extension = m_ChosenExtension;
+        creds.ExtensionModel = m_ChosenExtensionModel;
         if (m_Provider && m_Provider->IsAuthenticated())
         {
             creds.Mode = "api";
@@ -82,8 +88,9 @@ namespace Conqueror::AI
             creds.BaseUrl = m_Provider->GetBaseUrl();
             creds.SelectedModel = m_Provider->GetSelectedModel();
             creds.IsLoggedIn = true;
-            AIAuth::SaveCredentials(creds);
         }
+        if (creds.IsLoggedIn || !creds.Extension.empty())
+            AIAuth::SaveCredentials(creds);
         else
             AIAuth::ClearCredentials();
     }
@@ -112,9 +119,11 @@ namespace Conqueror::AI
                 {
                     m_Provider = std::move(*provider);
                     m_ActiveSource = -1;
+                    m_ChosenExtension.clear();
+                    m_ChosenExtensionModel.clear();
                     m_ConnectState = ConnectState::Idle;
                     m_LastAuthMessage.clear();
-                    SaveApiSettings();
+                    SaveSettings();
                 }
                 else
                 {
@@ -127,20 +136,44 @@ namespace Conqueror::AI
 
     void AIManager::Logout()
     {
-        if (m_Provider)
-            m_Provider->Logout();
-        m_Provider.reset();
-        if (m_ActiveSource >= 0)
-            m_ActiveSource = -1;
         m_ConnectState = ConnectState::Idle;
         m_LastAuthMessage.clear();
-        AIAuth::ClearCredentials();
+        if (m_ActiveSource >= 0 && m_ActiveSource < (int)m_Extensions.size())
+        {
+            // Only the extension is left; it used to delete the user's saved API key as well
+            if (auto& provider = m_Extensions[(size_t)m_ActiveSource].Provider)
+                provider->Logout();
+        }
+        else
+        {
+            if (m_Provider)
+                m_Provider->Logout();
+            m_Provider.reset();
+        }
+        m_ActiveSource = -1;
+        m_ChosenExtension.clear();
+        m_ChosenExtensionModel.clear();
+        SaveSettings();
+    }
+
+    void AIManager::ActivateChosenExtension()
+    {
+        if (m_ChosenExtension.empty())
+            return;
+        for (size_t i = 0; i < m_Extensions.size(); ++i)
+            if (m_Extensions[i].Name == m_ChosenExtension && m_Extensions[i].Provider)
+            {
+                m_Extensions[i].Provider->SetSelectedModel(m_ChosenExtensionModel);
+                m_ActiveSource = (int)i;
+            }
     }
 
     void AIManager::RegisterExtensionProvider(const std::string& name, std::unique_ptr<AIProvider> provider)
     {
         UnregisterExtensionProvider(name);
         m_Extensions.push_back({ name, std::move(provider) });
+        if (name == m_ChosenExtension)
+            ActivateChosenExtension();
     }
 
     void AIManager::UnregisterExtensionProvider(const std::string& name)
@@ -163,14 +196,17 @@ namespace Conqueror::AI
         {
             m_ActiveSource = source;
             m_Extensions[(size_t)source].Provider->SetSelectedModel(model);
+            m_ChosenExtension = m_Extensions[(size_t)source].Name;
+            m_ChosenExtensionModel = model;
+            SaveSettings();
             return;
         }
         m_ActiveSource = -1;
+        m_ChosenExtension.clear();
+        m_ChosenExtensionModel.clear();
         if (m_Provider)
-        {
             m_Provider->SetSelectedModel(model);
-            SaveApiSettings();
-        }
+        SaveSettings();
     }
 
     void AIManager::ClearHistory()
