@@ -18,6 +18,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/ControlFlow.glsl"
 #include "Include/SceneDepth.glsl"
 layout(location = 0) out vec4 Mask;
 in vec2 v_UV;
@@ -31,6 +32,10 @@ uniform vec4 u_SlowBoxes[32];     // ... and of those that slide by less than a 
 uniform int u_SlowBoxCount = 0;
 uniform int u_WholePixel = 0;       // 1: SunLit.cqsh / SunNow.cqsh follow: r 0.45 also where only a part of the pixel is in reach of a shadow
 uniform vec3 u_TowardSun;
+// Seen from the sun every box is a small rectangle; outside of it no point lies in its shadow. Asked first, most pixels are through with a box after two differences
+uniform vec4 u_BoxSeen[64];         // the rectangles' centres and half sizes along u_SunRight / u_SunUp (metres, a little too large): [2i] the moving boxes, [2i+1] the slow ones
+uniform vec3 u_SunRight;
+uniform vec3 u_SunUp;
 uniform sampler2D u_Reactive;     // the reactive mask (internal resolution)
 uniform int u_HasReactive = 0;
 uniform sampler2D u_GNormal;      // the scene normals (w >= 3.5: an opaque object moving this frame)
@@ -52,8 +57,11 @@ float InMovingShadow(vec3 p, vec3 reach, out bool touches)
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
     vec3 inv = 1.0 / dir, wider = reach * abs(inv);
     touches = false;
+    vec2 seen = vec2(dot(p, u_SunRight), dot(p, u_SunUp)), more = u_WholePixel == 1 ? vec2(dot(reach, abs(u_SunRight)), dot(reach, abs(u_SunUp))) : vec2(0.0);
     for (int i = 0; i < u_ShadowBoxCount; ++i)
     {
+        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i].xy), u_BoxSeen[2 * i].zw + more)))
+            continue;
         vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
         vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
         vec3 tn = min(t1, t2), tf = max(t1, t2);
@@ -61,12 +69,17 @@ float InMovingShadow(vec3 p, vec3 reach, out bool touches)
         float tFar = min(min(tf.x, tf.y), tf.z);
         if (tFar >= tNear)
             shift = max(shift, length(vec2(u_ShadowBoxes[2 * i].w, u_ShadowBoxes[2 * i + 1].w)));
-        tn -= wider;
-        tf += wider;
-        touches = touches || min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
+        if (u_WholePixel == 1)
+        {
+            tn -= wider;
+            tf += wider;
+            touches = touches || min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
+        }
     }
     for (int i = 0; i < u_SlowBoxCount && !touches; ++i)
     {
+        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i + 1].xy), u_BoxSeen[2 * i + 1].zw + more)))
+            continue;
         vec3 t1 = (u_SlowBoxes[2 * i].xyz - p) * inv;
         vec3 t2 = (u_SlowBoxes[2 * i + 1].xyz - p) * inv;
         vec3 tn = min(t1, t2) - wider, tf = max(t1, t2) + wider;

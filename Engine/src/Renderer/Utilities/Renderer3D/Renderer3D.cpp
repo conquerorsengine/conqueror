@@ -1,5 +1,6 @@
 #include <functional>
 #include "Renderer/SceneDepth.h"
+#include "Renderer/ExactDepth.h"
 #include "Core/Utils/FrameMap.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/LostFrames.h"
@@ -528,6 +529,7 @@ namespace Conqueror
             std::shared_ptr<std::vector<glm::mat4>> Bones;   // skinned: the model's bone palette this frame (shares the meshes)
             std::shared_ptr<SkinnedMesh> SkinnedRef;
             uint32_t Morph = 0;
+            glm::vec3 BoxCenter{ 0.0f }, BoxExtents{ -1.0f };   // skinned: the world box of the pose (x < 0: not known)
         };
         std::unordered_map<const void*, std::vector<GeometryDraw>> s_Geometry;
         std::vector<GeometryDraw>* s_GeometryCur = nullptr;
@@ -1213,8 +1215,14 @@ namespace Conqueror
         return drew;
     }
 
-    uint64_t Renderer3D::GetGeometryDepthSignature(const void* view)
+    uint64_t Renderer3D::GetGeometryDepthSignature(const void* view) { return GetExactDepthDraws(view, nullptr); }
+
+    bool ExactDepthScreenRect(const glm::mat4& viewProj, const glm::vec3& center, const glm::vec3& extents, glm::vec4& rect) { return ScreenRect(viewProj, center, extents, rect); }
+
+    uint64_t GetExactDepthDraws(const void* view, std::vector<ExactDepthDraw>* draws)
     {
+        if (draws)
+            draws->clear();
         auto it = s_Geometry.find(view);
         if (it == s_Geometry.end() || it->second.empty() || (s && s->Wireframe))
             return 0;
@@ -1228,11 +1236,12 @@ namespace Conqueror
             }
         };
         auto mixValue = [&mix](const auto& v) { mix(&v, sizeof(v)); };
-        mixValue(it->second.size());
+        uint64_t all = 0xCBF29CE484222325ull ^ it->second.size();
         for (const auto& d : it->second)
         {
             if (d.WindParams.y > 0.0f || d.Morph != 0)
                 return 0;
+            h = 0xCBF29CE484222325ull;
             mixValue(d.Type);
             mixValue(d.Draw);
             mixValue(d.Transform);
@@ -1250,8 +1259,22 @@ namespace Conqueror
             mixValue(skinned);
             if (d.Bones && !d.Bones->empty())
                 mix(d.Bones->data(), d.Bones->size() * sizeof(glm::mat4));
+            all = (all ^ h) * 0x100000001B3ull;
+            if (draws)
+            {
+                ExactDepthDraw one;
+                one.Signature = h;
+                if (d.Type == GeometryDraw::Kind::Skinned)
+                {
+                    one.Center = d.BoxCenter;
+                    one.Extents = d.BoxExtents;
+                }
+                else if (d.Type == GeometryDraw::Kind::Mesh && d.Draw && d.Draw->GetBoundsRadius() > 0.0f)
+                    Renderer3D::TransformBox(d.Transform, d.Draw->GetBoundsCenter(), d.Draw->GetBoundsExtents(), one.Center, one.Extents);
+                draws->push_back(one);
+            }
         }
-        return h == 0 ? 1 : h;
+        return all == 0 ? 1 : all;
     }
 
     bool Renderer3D::RenderGeometryDepth(const void* view, const glm::mat4& viewProj)
@@ -3865,6 +3888,11 @@ namespace Conqueror
                 g.Bones = replayBones;
                 g.Morph = morphTextures && i < morphTextures->size() ? (*morphTextures)[i] : 0u;
                 g.SkinnedRef = mesh;
+                if (boxKnown)
+                {
+                    g.BoxCenter = worldCenter;
+                    g.BoxExtents = worldExtents;
+                }
                 s_GeometryCur->push_back(std::move(g));
             }
             material->Bind(shader);

@@ -271,7 +271,7 @@ namespace Conqueror
         void SetDisplayUniforms(Shader& shader, const PostProcessSettings& settings, float time);
         void BindDisplayTextures(uint32_t scene);
         bool SunShadowReady() const;
-        bool RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH);
+        bool RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH, uint32_t regionMap = 0);
         // 354 / 338: the image with the short light change removed into m_LDRUnlit (true if there
         // is a short change)
         // 397: TAAU / FSR 2 (the LDR temporal methods): the LDR image without the particles (separate translucency: the scene - (after -

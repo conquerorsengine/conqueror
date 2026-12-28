@@ -5,6 +5,7 @@
 // Drawn over the 16x16 pixel regions in reach of a moving shadow; the others keep what the target was cleared to (RunSunShadow)
 #type vertex
 #version 450 core
+#define CQ_REGION_MAP_RED 1
 #include "Include/TAARegionVertex.glsl"
 
 #type fragment
@@ -31,9 +32,37 @@ uniform vec2 u_InSize;              // the internal resolution
 uniform vec2 u_OutTexel;
 uniform vec2 u_JitterUV;
 uniform vec2 u_ProjZ;               // distance = y / (z_ndc + x)
+uniform int u_LoopOne = 1;          // 1, not known to the compiler. It writes a loop it knows the length of out: the few pixels this pass draws then waited longer for the program than for their
+                                    // reads (15 kB instead of 6; the instructions are fetched anew in every frame)
 const float kFrames = 40.0;         // after the last change of the shadow: until the usual accumulation has the still picture
 
 float Distance(float ndc) { return u_ProjZ.y / (ndc + u_ProjZ.x); }
+
+// CQ_SunShadow with the shadow of a cascade written once (two of them where they fade into each other)
+float SunShadow(vec3 at, vec3 N, vec3 L, vec2 pixel)
+{
+    int cascades = int(CQ_Frame.ShadowParams2.z + 0.5), cascade = -1;
+    if (CQ_Frame.ShadowParams.x < 0.5 || u_ReceiveShadows == 0 || cascades <= 0)
+        return 1.0;
+    float away = -(CQ_Frame.View * vec4(at, 1.0)).z;
+    for (int i = cascades - 1; i >= 0; --i)
+        cascade = away < CQ_Frame.CascadeSplits[i] ? i : cascade;
+    if (cascade < 0)
+        return 1.0;
+    float NdotL = Saturate(dot(N, L)), fade = CQ_Frame.ShadowParams2.w, split = CQ_Frame.CascadeSplits[cascade], shadow = 1.0, next = 1.0;
+    bool blend = fade > 0.0 && away > split - fade;
+    for (int i = cascade; i <= cascade + (blend ? 1 : 0) && i < cascades; ++i)
+    {
+        float s = CQ_ShadowCascade(i, at, N, NdotL, pixel);
+        if (i == cascade)
+            shadow = s;
+        else
+            next = s;
+    }
+    if (blend)
+        shadow = mix(shadow, next, Saturate((away - (split - fade)) / fade));
+    return mix(1.0, shadow, Saturate(CQ_Frame.ShadowParams.y));
+}
 
 void main()
 {
@@ -54,7 +83,7 @@ void main()
     vec2 fine = 1.0 / vec2(textureSize(u_ExactDepth, 0)), corner = vec2(p * 4);
     vec4 q[4];
     float most = 0.0, least = 1.0;
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4 * u_LoopOne; ++k)
     {
         q[k] = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (corner + vec2(1.0) + 2.0 * vec2(k & 1, k >> 1)) * fine, 0));   // x: upper left, y: upper right, z: lower right, w: lower left
         most = max(most, max(max(q[k].x, q[k].y), max(q[k].z, q[k].w)));
@@ -65,7 +94,7 @@ void main()
     // The least squares plane over the 4 x 4 (steps of a quarter pixel from its middle)
     float mean = 0.0;
     vec2 slope = vec2(0.0);
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4 * u_LoopOne; ++k)
     {
         vec2 o = vec2(k & 1, k >> 1) * 0.5 - 0.375;   // the lower left one of the four
         vec4 v = q[k] - least;
@@ -75,7 +104,7 @@ void main()
     mean /= 16.0;
     slope /= 1.25;   // the sum of the squared places over the 16
     float away = 0.0;
-    for (int k = 0; k < 4; ++k)
+    for (int k = 0; k < 4 * u_LoopOne; ++k)
     {
         vec2 o = vec2(k & 1, k >> 1) * 0.5 - 0.375;
         vec4 plane = vec4(dot(slope, o + vec2(0.0, 0.25)), dot(slope, o + 0.25), dot(slope, o + vec2(0.25, 0.0)), dot(slope, o)) + mean;
@@ -99,7 +128,7 @@ void main()
     // How dark full shadow is on this surface: this frame's samples on it, averaged over the frames
     vec3 tone = vec3(0.0);
     float weight = 0.0;
-    for (int k = 0; k < 9; ++k)
+    for (int k = 0; k < 9 * u_LoopOne; ++k)
     {
         ivec2 t = clamp(base + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), inMax);
         vec4 v = texelFetch(u_Tone, t, 0);
@@ -116,12 +145,12 @@ void main()
     tone = weight < 1e-3 ? stateBefore.rgb : known ? mix(stateBefore.rgb, tone / weight, 0.1) : tone / weight;
     // The sun's share of the pixel
     float sun = 0.0;
-    for (int k = 0; k < 8; ++k)
+    for (int k = 0; k < 8 * u_LoopOne; ++k)
     {
         // Eight rooks: rows 0 .. 7, columns 3 6 1 4 7 2 5 0
         vec2 o = (vec2(float((3 * k + 3) & 7), float(k)) + 0.5) / 8.0 - 0.5;
         vec4 wp = u_InvViewProjNow * vec4(ndc + o * step2, middle + 2.0 * dot(slope, o), 1.0);
-        sun += CQ_SunShadow(wp.xyz / wp.w, N, L, gl_FragCoord.xy + 5.588238 * float(k));
+        sun += SunShadow(wp.xyz / wp.w, N, L, gl_FragCoord.xy + 5.588238 * float(k));
     }
     sun /= 8.0;
     vec3 share = sqrt(tone + (1.0 - tone) * sun);

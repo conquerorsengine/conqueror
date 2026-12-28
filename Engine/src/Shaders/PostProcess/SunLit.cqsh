@@ -8,6 +8,7 @@
 // Drawn over the 16x16 pixel regions in reach of a moving shadow; the others keep what the target was cleared to (RunSunShadow)
 #type vertex
 #version 450 core
+#define CQ_REGION_MAP_RED 1
 #include "Include/TAARegionVertex.glsl"
 
 #type fragment
@@ -37,6 +38,7 @@ uniform vec2 u_AONearFar = vec2(0.1, 1000.0);
 uniform int u_UseBloom = 0;
 uniform float u_BloomIntensity = 0.6;
 uniform vec3 u_BloomTint = vec3(1.0);
+uniform int u_LoopOne = 1;      // 1, not known to the compiler, which would write the loop out (SunNow.cqsh)
 #include "Include/Display.glsl"
 
 vec3 OctDecode(vec2 e)
@@ -95,9 +97,20 @@ void main()
     vec3 indirect = (u_UseAO == 1 && u_AOIndirectOnly == 1) ? max(texelFetch(u_Indirect, p, 0).rgb, vec3(0.0)) : vec3(0.0);
     vec3 bloom = u_UseBloom == 1 ? texture(u_Bloom, v_UV).rgb * u_BloomIntensity * u_BloomTint : vec3(0.0);
     float shadow = mask.a;
-    vec3 now = clamp(Display(scene, ao, indirect, bloom, v_UV), 0.0, 1.0);
-    vec3 lit = shadow > 0.998 ? now : clamp(Display(scene + sun * (1.0 - shadow), ao, indirect, bloom, v_UV), 0.0, 1.0);
-    vec3 dark = shadow < 0.002 ? now : clamp(Display(max(scene - sun * shadow, vec3(0.0)), ao, indirect, bloom, v_UV), 0.0, 1.0);
+    // The scene as it is, fully lit and in full shadow (the display chain stands once in the program)
+    vec3 now = vec3(0.0), lit = vec3(0.0), dark = vec3(0.0);
+    for (int k = 0; k < 3 * u_LoopOne; ++k)
+    {
+        if ((k == 1 && shadow > 0.998) || (k == 2 && shadow < 0.002))
+            continue;
+        vec3 shown = clamp(Display(k == 0 ? scene : k == 1 ? scene + sun * (1.0 - shadow) : max(scene - sun * shadow, vec3(0.0)), ao, indirect, bloom, v_UV), 0.0, 1.0);
+        if (k == 0)
+            now = lit = dark = shown;
+        else if (k == 1)
+            lit = shown;
+        else
+            dark = shown;
+    }
     vec3 current = max(texelFetch(u_Current, p, 0).rgb, vec3(0.0));
     vec3 tone = clamp(dark / max(lit, vec3(1e-3)), vec3(0.02), vec3(1.0));
     Lit = vec4(max(current + lit - now, vec3(0.0)), 1.0);

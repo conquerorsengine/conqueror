@@ -48,6 +48,7 @@
 #include "Renderer/TextureSlots.h"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <map>
 #include <cmath>
@@ -3047,7 +3048,7 @@ namespace Conqueror
     }
 
     // The two passes that take the moving shadows out of TAAU's history (SunLit.cqsh, SunNow.cqsh)
-    bool PostProcessStack::RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH)
+    bool PostProcessStack::RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH, uint32_t regionMap)
     {
         if (!exactDepth || !SunShadowReady())
             return false;
@@ -3055,22 +3056,28 @@ namespace Conqueror
         auto lit = PostProcess::GetShader("SunLit"), now = PostProcess::GetShader("SunNow");
         CQ_PROFILE_GPU("Moving Shadows");
         // The regions of 16x16 output pixels in reach of a moving shadow (the mask's r): the two passes are drawn only there, over the rest of the picture the clear values say "nothing here"
-        auto regions = PostProcess::GetShader("TAAUStillRegions");
-        EnsureTarget(m_TAAUSunRegions, (outW + 15) / 16, (outH + 15) / 16, GL_R8);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUSunRegions.Framebuffer);
-        glViewport(0, 0, (GLsizei)m_TAAUSunRegions.Width, (GLsizei)m_TAAUSunRegions.Height);
-        regions->Bind();
-        regions->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
-        regions->SetInt("u_Mask", 0);
-        regions->SetInt("u_HasMask", 1);
-        regions->SetInt("u_HasReactive", 0);
-        regions->SetInt("u_MotionTiles", 1);
-        regions->SetInt("u_HasMotionTiles", 0);
-        regions->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
-        regions->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
-        BindTexture(0, m_TAAUMask.Texture);
-        BindTexture(1, 0);
-        PostProcess::DrawFullscreenQuad();
+        // (regionMap: a map that has these marked and maybe more, made for another pass of this frame)
+        if (!regionMap)
+        {
+            auto regions = PostProcess::GetShader("TAAUStillRegions");
+            EnsureTarget(m_TAAUSunRegions, (outW + 15) / 16, (outH + 15) / 16, GL_R8);
+            glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUSunRegions.Framebuffer);
+            glViewport(0, 0, (GLsizei)m_TAAUSunRegions.Width, (GLsizei)m_TAAUSunRegions.Height);
+            regions->Bind();
+            regions->SetFloat2("u_OutTexel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
+            regions->SetInt("u_Mask", 0);
+            regions->SetInt("u_HasMask", 1);
+            regions->SetInt("u_HasReactive", 0);
+            regions->SetInt("u_MotionTiles", 1);
+            regions->SetInt("u_HasMotionTiles", 0);
+            regions->SetFloat2("u_InSize", glm::vec2((float)m_Width, (float)m_Height));
+            regions->SetFloat2("u_JitterUV", m_JitterNDC * 0.5f);
+            BindTexture(0, m_TAAUMask.Texture);
+            BindTexture(1, 0);
+            PostProcess::DrawFullscreenQuad();
+            regionMap = m_TAAUSunRegions.Texture;
+        }
+        const uint32_t regionsW = (outW + 15) / 16, regionsH = (outH + 15) / 16;
         const GLenum buffers[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
         const auto drawInto = [&](Shader& shader, RenderTarget& first, const RenderTarget& second, const glm::vec4& firstEmpty, const glm::vec4& secondEmpty)
         {
@@ -3078,14 +3085,14 @@ namespace Conqueror
             shader.SetInt("u_Regions", 1);
             shader.SetInt("u_RegionValue", 2);
             shader.SetFloat2("u_Texel", glm::vec2(1.0f / (float)outW, 1.0f / (float)outH));
-            BindTexture(12, m_TAAUSunRegions.Texture);
+            BindTexture(12, regionMap);
             glNamedFramebufferTexture(first.Framebuffer, GL_COLOR_ATTACHMENT1, second.Texture, 0);
             glNamedFramebufferDrawBuffers(first.Framebuffer, 2, buffers);
             glBindFramebuffer(GL_FRAMEBUFFER, first.Framebuffer);
             glViewport(0, 0, (GLsizei)first.Width, (GLsizei)first.Height);
             glClearBufferfv(GL_COLOR, 0, &firstEmpty[0]);   // (of the bound framebuffer: the Vulkan / Direct3D back end has no clear by name)
             glClearBufferfv(GL_COLOR, 1, &secondEmpty[0]);
-            PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(m_TAAUSunRegions.Width, m_TAAUSunRegions.Height));
+            PostProcess::DrawWithoutBuffers(PostProcess::RegionVertices(regionsW, regionsH));
             glNamedFramebufferDrawBuffers(first.Framebuffer, 1, buffers);
             glNamedFramebufferTexture(first.Framebuffer, GL_COLOR_ATTACHMENT1, 0, 0);
             Renderer::GetStats().PostProcessPasses++;
@@ -4414,14 +4421,16 @@ namespace Conqueror
             // 314 / 330: used while the camera is still too (the accumulation of edge pixels). If the view-projection and the recorded draws
             // (the signature) are the same as the last drawn exact depth, it is not redrawn: the previous and this frame's exact depth are
             // the same texture
-            const uint64_t exactSig = Renderer3D::GetGeometryDepthSignature(this);
+            static std::vector<ExactDepthDraw> s_ExactDraws;
+            const uint64_t exactSig = GetExactDepthDraws(this, m_CameraStill ? &s_ExactDraws : nullptr);
             const ExactDepth* exactLast = m_TAAUExact[m_TAAUExactIndex].get();
             const bool exactReuse = m_CameraStill && exactSig != 0 && exactSig == m_TAAUExactSig && m_TAAUExactValid[m_TAAUExactIndex] && historyValid
                                     && exactLast && exactLast->Width() == outW && exactLast->Height() == outH && m_TAAUExactViewProj == m_FinalViewProj;
             const int exactNow = exactReuse ? m_TAAUExactIndex : (m_TAAUExactIndex ^ 1);
             if (!exactReuse)
             {
-                m_TAAUExactValid[exactNow] = m_TAAUExact[exactNow]->Render(this, m_FinalViewProj, m_FinalProjection, outW, outH, true);
+                m_TAAUExactValid[exactNow] = m_TAAUExact[exactNow]->Render(this, m_FinalViewProj, m_FinalProjection, outW, outH, true, true, nullptr,
+                                                                                   m_CameraStill && exactSig != 0 ? &s_ExactDraws : nullptr);
                 m_TAAUExactSig = m_TAAUExactValid[exactNow] ? exactSig : 0;
                 m_TAAUExactViewProj = m_FinalViewProj;
                 if (m_TAAUExactValid[exactNow] && !m_TAAUExactValid[m_TAAUExactIndex] && historyValid && m_HasPrevViewProj)
@@ -4457,6 +4466,7 @@ namespace Conqueror
                 auto maskShader = PostProcess::GetShader("MovingShadowMask");
                 if (Valid(maskShader))
                 {
+                    CQ_PROFILE_GPU("Moving Shadow Mask");
                     EnsureTarget(m_TAAUMask, m_Width, m_Height, GL_RGBA8);
                     glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUMask.Framebuffer);
                     glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
@@ -4475,6 +4485,25 @@ namespace Conqueror
                     maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
                     maskShader->SetInt("u_SlowBoxCount", (int)(s_SlowBoxes.size() / 2));
                     maskShader->SetInt("u_WholePixel", sunReady ? 1 : 0);
+                    {
+                        // What the sun sees of every box (u_BoxSeen)
+                        const glm::vec3 sun = glm::dot(towardSun, towardSun) > 1e-8f ? glm::normalize(towardSun) : glm::vec3(0.0f, 1.0f, 0.0f);
+                        const glm::vec3 right = glm::normalize(glm::cross(std::abs(sun.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f), sun)), up = glm::cross(sun, right);
+                        std::array<glm::vec4, 64> seen{};
+                        const auto fill = [&](const std::vector<glm::vec4>& boxes, size_t first, size_t most) {
+                            for (size_t i = 0; i < std::min(boxes.size() / 2, most); ++i)
+                            {
+                                const glm::vec3 lo(boxes[2 * i]), hi(boxes[2 * i + 1]), center = (lo + hi) * 0.5f, half = glm::abs(hi - lo) * 0.5f;
+                                const float spare = 0.02f + 1e-4f * (glm::length(center) + glm::length(half));   // (single precision, far from the origin)
+                                seen[2 * i + first] = glm::vec4(glm::dot(center, right), glm::dot(center, up), glm::dot(half, glm::abs(right)) + spare, glm::dot(half, glm::abs(up)) + spare);
+                            }
+                        };
+                        fill(s_TAAUShadowBoxes, 0, 32);
+                        fill(s_SlowBoxes, 1, 16);
+                        maskShader->SetFloat3("u_SunRight", right);
+                        maskShader->SetFloat3("u_SunUp", up);
+                        maskShader->SetFloat4Array("u_BoxSeen", seen.data(), (uint32_t)seen.size());
+                    }
                     if (!s_SlowBoxes.empty())
                         maskShader->SetFloat4Array("u_SlowBoxes", s_SlowBoxes.data(), (uint32_t)s_SlowBoxes.size());
                     // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
@@ -4489,10 +4518,6 @@ namespace Conqueror
                     internalMask = true;
                 }
             }
-            const bool sunNow = sunReady && internalMask && !(s_TAAUShadowBoxes.empty() && s_SlowBoxes.empty())
-                                && RunSunShadow(settings, taauInput, m_TAAUExact[exactNow]->DepthTexture(), outW, outH);
-            if (!sunNow)
-                m_TAAUSunValid = false;
             // 334: the colour of a two-surface pixel's far surface that does not fall into the 3x3 in a separate pass (ExactFill.cqsh; so
             // TAAU's register need does not grow)
             bool exactFar = false;
@@ -4885,6 +4910,13 @@ namespace Conqueror
                 PostProcess::DrawFullscreenQuad();
                 Renderer::GetStats().PostProcessPasses++;
             }
+            // The regions marked above are those in reach of a moving shadow and the ones around moving objects, where the two passes write what the targets were cleared to (with something
+            // transparent in reach the mark is another one)
+            const bool ownRegions = !taauPlain || !m_CameraStill || !maskMarks || taauReactive;
+            const bool sunNow = sunReady && internalMask && !(s_TAAUShadowBoxes.empty() && s_SlowBoxes.empty())
+                                && RunSunShadow(settings, taauInput, m_TAAUExact[exactNow]->DepthTexture(), outW, outH, ownRegions ? 0u : m_TAAUPlainRegions.Texture);
+            if (!sunNow)
+                m_TAAUSunValid = false;
             CQ_PROFILE_GPU("TAAU");
             glBindFramebuffer(GL_FRAMEBUFFER, m_TAAUHistory[ni].Framebuffer);
             glViewport(0, 0, (GLsizei)outW, (GLsizei)outH);
