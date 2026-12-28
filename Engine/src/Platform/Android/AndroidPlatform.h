@@ -11,10 +11,12 @@
 #include <string>
 
 struct android_app;
-struct AInputEvent;
+struct ANativeActivity;
 
 namespace Conqueror::Android
 {
+    // ANativeActivity_onCreate, after the glue code's own: from then on the app's UI thread takes the input events at once and does not wait for the game
+    CQ_API void TakeActivity(ANativeActivity* activity);
     // android_main calls it first
     CQ_API void SetApp(android_app* app);
     CQ_API android_app* GetApp();
@@ -23,8 +25,6 @@ namespace Conqueror::Android
     // Extracts the APK assets/ content (the cq_files.txt list) into the target directory; skipped
     // if the version did not change
     CQ_API bool ExtractAssets(const std::string& destination);
-    // Extra input consumers like ImGui (the first consumer returns true)
-    CQ_API void SetInputForwarder(int32_t (*forwarder)(const AInputEvent* event));
     // Was shutdown requested (APP_CMD_DESTROY)
     CQ_API bool DestroyRequested();
     // If the system UI (Android Automotive car bars) covers part of the surface, the area the game is drawn in, in

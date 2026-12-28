@@ -13,6 +13,11 @@ trap finish EXIT   # swangle: OpenGL ES through ANGLE as in Chrome; the emulator
 fail() {
     echo "FAIL: $1"; $ADB logcat -d > "$OUT/logcat.txt" 2>/dev/null || true
     $ADB shell "run-as $PKG sh -c 'cat files/game/crash_dumps/*.txt'" > "$OUT/crash.txt" 2>/dev/null || true; $ADB shell "run-as $PKG sh -c 'cat files/game/*.log'" > "$OUT/Conqueror.log" 2>/dev/null || true
+    # "Isn't responding": where every thread of the game stood (only root may read it)
+    if grep -q "ANR in $PKG" "$OUT/logcat.txt"; then
+        $ADB root > /dev/null 2>&1 || true; sleep 5; $ADB shell 'cat /data/anr/anr_* 2>/dev/null' > "$OUT/not_responding.txt" 2>/dev/null || true
+        grep -m1 -A40 '^"main"' "$OUT/not_responding.txt" | cut -c1-160 || true
+    fi
     head -40 "$OUT/crash.txt" || true; grep -E "$PKG|F DEBUG|libsigchain|Conqueror" "$OUT/logcat.txt" | tail -60 || true; exit 1
 }
 
