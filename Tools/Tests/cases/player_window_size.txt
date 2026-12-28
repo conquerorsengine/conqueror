@@ -1,0 +1,40 @@
+# template: basic3d
+# check: python3 -I {dir}/assets/player/run_player_script.py {bin} {work}/Reg_player_window_size {dir}/assets/player/window_size.txt
+# check: python3 -I {dir}/checks/corner_marks.py {work}/Reg_player_window_size/PlayerPictures/size_1000x560.png 1000 560
+# check: python3 -I {dir}/checks/corner_marks.py {work}/Reg_player_window_size/PlayerPictures/size_900x600.png 900 600
+# Own finding (28 December): on Wayland GLFW does not report a size that the program sets itself. The window was 900x600 and the game went on
+# drawing for 1144x639: only the lower left part of its picture was visible (a game package opened at its own size). The coloured squares of the
+# game's UI, one in each corner, must all be in the picture
+wait 30
+ui create Image MarkTL 0 0
+wait 1
+comp set MarkTL RectTransformComponent AnchorMin 0 1
+comp set MarkTL RectTransformComponent AnchorMax 0 1
+comp set MarkTL RectTransformComponent AnchoredPosition 40 -40
+comp set MarkTL RectTransformComponent SizeDelta 60 60
+comp set MarkTL UIImageComponent Color 1 0 0 1
+ui create Image MarkTR 0 0
+wait 1
+comp set MarkTR RectTransformComponent AnchorMin 1 1
+comp set MarkTR RectTransformComponent AnchorMax 1 1
+comp set MarkTR RectTransformComponent AnchoredPosition -40 -40
+comp set MarkTR RectTransformComponent SizeDelta 60 60
+comp set MarkTR UIImageComponent Color 0 1 0 1
+ui create Image MarkBL 0 0
+wait 1
+comp set MarkBL RectTransformComponent AnchorMin 0 0
+comp set MarkBL RectTransformComponent AnchorMax 0 0
+comp set MarkBL RectTransformComponent AnchoredPosition 40 40
+comp set MarkBL RectTransformComponent SizeDelta 60 60
+comp set MarkBL UIImageComponent Color 0 0 1 1
+ui create Image MarkBR 0 0
+wait 1
+comp set MarkBR RectTransformComponent AnchorMin 1 0
+comp set MarkBR RectTransformComponent AnchorMax 1 0
+comp set MarkBR RectTransformComponent AnchoredPosition -40 40
+comp set MarkBR RectTransformComponent SizeDelta 60 60
+comp set MarkBR UIImageComponent Color 1 1 0 1
+wait 10
+save_scene
+wait 10
+quit

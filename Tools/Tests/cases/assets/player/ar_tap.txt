@@ -1,22 +1,29 @@
 # The AR template inside the player (the program in every built game), on a computer: the simulated room and the mouse in place of the finger
 wait_until 60000 game mode project
-wait 400
+wait 200
+# The same window everywhere, the places below are pixels of it (twice: a maximized window is restored first and gets a size of the desktop's choice)
+app_window_size 1000 560
+wait 60
+app_window_size 1000 560
+wait 140
+game expect_window 1000 560
+screenshot {work}/player_start.png
 # 1. a tap on the found floor places the chosen furniture
-click 640 420
+click 500 345
 wait 60
 game expect_entity "Placed Lounge Chair 1" present
 # 2. another piece is chosen in the catalog; the FIRST tap on the floor after it places it
-click 380 600
+click 292 494
 wait 30
-click 300 480
+click 234 394
 wait 60
 game expect_entity "Placed Ottoman 2" present
 screenshot {work}/player_placed.png
 # 3. dragged along the floor, and a tap where it stood before places a third one (that spot is free again)
-drag 300 470 200 400 30
+drag 234 385 156 328 30
 wait 60
 screenshot {work}/player_dragged.png
-click 320 500
+click 250 410
 wait 60
 game expect_entity "Placed Ottoman 3" present
 screenshot {work}/player_third.png

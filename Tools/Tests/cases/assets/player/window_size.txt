@@ -1,0 +1,15 @@
+wait_until 60000 game mode project
+wait 60
+# The program itself changes the size of its window: the game draws for the new size, the whole picture is in the window
+# (twice: a maximized window is restored first, and the desktop answers that with a size of its own)
+app_window_size 1000 560
+wait 60
+app_window_size 1000 560
+wait 60
+game expect_window 1000 560
+screenshot {work}/size_1000x560.png
+app_window_size 900 600
+wait 60
+game expect_window 900 600
+screenshot {work}/size_900x600.png
+quit

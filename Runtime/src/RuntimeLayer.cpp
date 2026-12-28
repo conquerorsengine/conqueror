@@ -140,6 +140,14 @@ namespace Conqueror::Runtime
                 if (reason.find(a[3]) == std::string::npos) { err = "reason: " + reason; return false; }
                 return true;
             }
+            if (a[1] == "expect_window" && a.size() > 3)
+            {
+                auto& window = Application::Get().GetWindow();
+                if ((int)window.GetWidth() == std::atoi(a[2].c_str()) && (int)window.GetHeight() == std::atoi(a[3].c_str()))
+                    return true;
+                err = "the game draws for " + std::to_string(window.GetWidth()) + "x" + std::to_string(window.GetHeight());
+                return false;
+            }
             if (a[1] == "report")
             {
                 auto& window = Application::Get().GetWindow();

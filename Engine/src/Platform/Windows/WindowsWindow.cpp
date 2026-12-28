@@ -527,6 +527,22 @@ namespace Conqueror
             }
         }
         glfwPollEvents();
+#if defined(GLFW_PLATFORM_WAYLAND) && defined(__linux__) && !defined(__ANDROID__)
+        // Wayland: GLFW calls the size callback only for sizes that come from the desktop. After glfwSetWindowSize (a game package opened at its own size,
+        // borderless fullscreen) the engine went on drawing for the old size and the window showed the lower left part of that picture
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
+        {
+            int width = 0, height = 0;
+            glfwGetWindowSize(m_Window, &width, &height);
+            if (width > 0 && height > 0 && (width != (int)m_Data.Width || height != (int)m_Data.Height))
+            {
+                m_Data.Width = width;
+                m_Data.Height = height;
+                WindowResizeEvent event(width, height);
+                m_Data.EventCallback(event);
+            }
+        }
+#endif
         const bool presented = !ImGuiLayer::ConsumeSkipPresent();
         if (presented)
             m_Context->SwapBuffers();
