@@ -1,0 +1,13 @@
+name: Windows on ARM software device, which shader
+on: { push: { branches: ['ci/probe*'] } }
+jobs:
+  variants:
+    runs-on: windows-11-arm
+    strategy: { fail-fast: false, matrix: { set: ["base all=ALL grid=Include/GridFragment.glsl", "blur=Include/SSAOBlurFragment.glsl taa=Include/TAA*.glsl,PostProcess/TAA*.cqsh hist=PostProcess/ExactHist*.cqsh,PostProcess/MovingShadowMask.cqsh,PostProcess/Composite.cqsh,PostProcess/SunLit.cqsh,PostProcess/SunNow.cqsh,Include/Display.glsl"] } }
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/e.zip" https://github.com/conquerorsengine/conqueror/releases/download/v0.59.18/conquerorsengine-0.59.18-windows-arm64.zip
+          mkdir e && 7z x -y -oe "$RUNNER_TEMP/e.zip" > /dev/null; B=$(dirname "$(find $PWD/e -name conquerorsengine.exe | head -1)"); echo "$B"
+          set -f; bash probe/warpvar.sh "$B" 45 "$PWD/Engine/src/Shaders" ${{ matrix.set }}
