@@ -5,7 +5,8 @@
 set -uo pipefail
 BIN=$(cd "$1" && pwd); mkdir -p "$2"; OUT=$(cd "$2" && pwd); shift 2; ROOT=$(cd "$(dirname "$0")/../../.." && pwd); S=0
 CASES=("$@"); [ ${#CASES[@]} = 0 ] && CASES=(linux_smoke template:basic3d template:basic2d template:featuretest template:ar material_preview scene_roundtrip_fps undo_restore_settled)
-export CQ_REGRESSION_BIN=$BIN CQ_PROCESS_TIMEOUT=1500
+# Measured on GitHub: 0.6 to 1 s a frame (software OpenGL and the checks together); the time limits of the cases are meant for a graphics card
+export CQ_REGRESSION_BIN=$BIN CQ_PROCESS_TIMEOUT=1500 CQ_AUTOMATION_SLOWER=4
 # Leaks are not looked for (drivers and GTK keep theirs until the end). The graphics driver makes its programs while running: no protection of those pages
 export ASAN_OPTIONS="detect_leaks=0:abort_on_error=0:exitcode=99:log_path=$OUT/asan:allocator_may_return_null=1:detect_odr_violation=0"
 export UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0:log_path=$OUT/ubsan"
