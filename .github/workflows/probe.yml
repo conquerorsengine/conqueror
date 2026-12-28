@@ -1,0 +1,35 @@
+name: Probe software OpenGL coloured dots 4
+on: { push: { branches: ["ci/probe44"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  linux:
+    name: Dots ${{ matrix.set }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        set: [1]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-linux, run-id: 52235992447, github-token: "${{ github.token }}" }
+      - name: Unpack
+        run: |
+          zstd -dc linux.tar.zst | tar -xf - && rm linux.tar.zst
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 python3-numpy python3-pil zstd > /dev/null
+          dpkg -l | grep -E "libgl1-mesa-dri|mesa-libgallium" | awk '{print $2,$3}'
+      - name: Tests
+        run: |
+          set +e; mkdir -p out; lscpu | grep 'Model name'
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=600 CQ_PROCESS_TIMEOUT=700 CQ_AUTOMATION_SLOWER=4
+          try() { n=$1; shift; echo "=== $n"; rm -f ~/.cache/cq-build/regression/many_*.png; env "$@" python3 -u Tools/Tests/regression.py zz_dots2 | head -2; python3 probe/dots1.py 1220,530,1420,785 $(ls -v ~/.cache/cq-build/regression/many_*.png) > out/$n.txt; awk '$2>1{n++; s+=$2} END{print n+0, "of", NR, "pictures with dots, together", s+0}' out/$n.txt; }
+          try old1 A=1
+          try old2 A=1
+          sudo add-apt-repository -y ppa:kisak/kisak-mesa > /dev/null 2>&1; sudo apt-get update -qq; sudo apt-get install -y -qq libgl1-mesa-dri libglx-mesa0 libegl-mesa0 > /dev/null 2>&1; dpkg -l | grep libgallium | awk '{print $2,$3}'
+          try new1 A=1
+          try new2 A=1
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "p41-${{ strategy.job-index }}", path: out, retention-days: 3, if-no-files-found: ignore }
