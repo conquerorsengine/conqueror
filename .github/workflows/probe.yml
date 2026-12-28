@@ -1,0 +1,22 @@
+name: Probe scanner script
+on: { push: { branches: ["ci/probe23"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  scan:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $z = "conquerorsengine-0.59.17-windows-" + $(if ("${{ matrix.os }}" -match "arm") { "arm64" } else { "x86_64" }) + ".zip"
+          Invoke-WebRequest "$env:REL/$z" -OutFile m.zip; Expand-Archive m.zip m
+          ./Tools/Tests/ci/windows_virus_scan.ps1 m/bin; "our programs: exit $LASTEXITCODE"
+          # The scanner makers' harmless test file: the script has to notice it
+          New-Item -ItemType Directory t | Out-Null
+          $t = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE' + '!$H+H*'
+          [IO.File]::WriteAllText("$PWD/t/test.exe", $t)
+          ./Tools/Tests/ci/windows_virus_scan.ps1 t; "test file: exit $LASTEXITCODE"
+          exit 0
