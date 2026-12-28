@@ -180,7 +180,7 @@ namespace Conqueror
             decided = ParseBackend(requested, chosen);
         // "Auto": the platform's native API - Windows: Direct3D 11, macOS: Metal (Vulkan / MoltenVK if
         // not); on Linux the most mature path is OpenGL (Vulkan optional). If it cannot start, the window
-        // falls back to OpenGL.
+        // tries the others (WindowsWindow.cpp, BackendsToTry).
         if (!decided)
         {
 #if defined(_WIN32) && defined(CQ_D3D11_ENABLED)

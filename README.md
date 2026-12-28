@@ -92,7 +92,7 @@ SPIRV-Cross and compiled with `d3dcompiler_47` (shared code in `.../DirectX/Comm
 
 Selection priority: command line (`--opengl`, `--vulkan`, `--d3d11`, `--d3d12`, `--metal`, `--renderer <name>`) > `CQ_RENDERER` environment
 variable > Project Settings > Player > Rendering > Graphics API ("Auto" = platform default). If the chosen backend cannot be
-initialised, the window falls back to OpenGL (Direct3D 12 first tries Direct3D 11, Metal first tries Vulkan). When a Windows build runs under Wine/Proton, "Auto" picks Vulkan.
+initialised, the others are tried, the system's own first. When a Windows build runs under Wine/Proton, "Auto" picks Vulkan.
 
 Debugging: `CQ_VK_VALIDATION=1` enables the Vulkan validation layer, `CQ_VK_DEVICE=<name>` picks a GPU,
 `CQ_VKGL_DUMP=<dir>` / `CQ_DXGL_DUMP=<dir>` / `CQ_MTLGL_DUMP=<dir>` write the translated shaders, `CQ_D3D_DEBUG=1` enables the D3D11 debug device / D3D12 debug layer.

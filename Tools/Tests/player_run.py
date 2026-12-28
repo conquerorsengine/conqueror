@@ -62,7 +62,7 @@ def main():
         result = Path(str(script) + ".result.txt")
         result = result.read_text(encoding="utf-8", errors="replace") if result.is_file() else ""
         text = (out / "output.txt").read_text(encoding="utf-8", errors="replace")
-        for log in [*game.rglob("*.log"), *runtime.parent.glob("Conqueror*.log")]:
+        for log in [*game.rglob("*.log"), *(f for f in runtime.parent.glob("Conqueror*.log") if f.stat().st_mtime >= started - 2)]:
             shutil.copy(log, out / log.name)
             text += "\n" + log.read_text(encoding="utf-8", errors="replace")
         problems = []

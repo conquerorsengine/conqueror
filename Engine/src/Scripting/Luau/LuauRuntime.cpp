@@ -9,6 +9,8 @@
 #include "lualib.h"
 #include "luacode.h"
 #include "luacodegen.h"
+#include "Luau/Common.h"
+LUAU_FASTFLAG(LuauEasyStateInit)
 #endif
 
 #include <chrono>
@@ -655,6 +657,9 @@ namespace Conqueror::Scripting
 
         static lua_State* NewState()
         {
+            // Luau's short way to set up a state (one memset). Microsoft's compiler for ARM64 makes wrong code of the long one: it writes to an address
+            // taken from the wrong place on the stack, every program with a LuaQ script crashed on Windows on ARM (0.59.17)
+            FFlag::LuauEasyStateInit.value = true;
             lua_State* L = luaL_newstate();
             luaL_openlibs(L);
             lua_callbacks(L)->interrupt = &LuaQRuntime::Interrupt;

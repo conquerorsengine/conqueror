@@ -108,6 +108,14 @@ Useful options for a long run:
 | `--report <folder>` | Writes the results, a summary and the log and last pictures of every failed case |
 | `--clean` | Deletes the project of a case when it is over |
 
+Environment variables for a machine that is not a normal desktop computer:
+
+| Variable | What it does |
+|----------|--------------|
+| `CQ_AUTOMATION_SLOWER=4` | Multiplies the time limits of every script (`timeout`, `wait_until`) by 4, for a machine without a graphics card |
+| `CQ_TEST_RENDERERS="d3d11 d3d12"` | The graphics APIs this machine has a driver for. Cases that run once per API use these, cases about another API are skipped |
+| `CQ_RENDERER_ONLY=1` | The engine does not try another graphics API when the wanted one does not start |
+
 Many tests measure a fixed place of the picture. So that a new toolbar button does not move those places, the test runner starts the editor with
 `CQ_TOOLBAR_WIDTH=1530`: the default layout leaves the toolbar that many pixels and gives the rest to the Inspector. A test of the real default layout
 has the header `# env: CQ_TOOLBAR_WIDTH=0`.
@@ -125,19 +133,22 @@ python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --render
 `Tools/Tests/ci/android_emulator.sh <folder with x86_64/libconqueror.so> <output folder> [API level]` does the same on an Android emulator. It also sends the
 game to the background, brings it back and turns the screen.
 
+`Tools/Tests/ci/crash_report.py <bin folder> <output folder>` crashes the player in three ways and checks the report: the reason, the callers inside the
+engine, the last lines of the log and, on Windows, the minidump.
+
 ## What GitHub checks
 
 `.github/workflows/ci.yml` runs on every push and pull request:
 
 | System | Checks |
 |--------|--------|
-| Linux x64 | Build without warnings in our own code, editor on OpenGL 4.5, 4.1, 3.3 and OpenGL ES 3.2, every shader, Android package, player on OpenGL and Vulkan |
+| Linux x64 | Build without warnings in our own code, editor on OpenGL 4.5, 4.1, 3.3 and OpenGL ES 3.2, every shader, Android package, player on OpenGL and Vulkan, crash report |
 | Linux ARM64 | Build, editor, every shader, player |
 | Linux on 32-bit ARM and x86, RISC-V, PowerPC, LoongArch | Build, player on a Debian of that processor |
 | Embedded Linux | Build, player on Wayland with OpenGL ES |
 | Sanitizers | Editor built with AddressSanitizer and UndefinedBehaviorSanitizer, several templates played |
-| Windows x64 and ARM64 | Build, Launcher, editor and every shader on Direct3D 11 and 12, player |
-| macOS (Apple Silicon and Intel) | Build, editor on Metal, player, a Mac without Metal, iOS Simulator |
+| Windows x64 and ARM64 | Build, Launcher, editor and every shader on Direct3D 11 and 12, player, a project set to Vulkan without a Vulkan driver, crash report |
+| macOS (Apple Silicon and Intel) | Build, editor on Metal, player, a Mac without Metal, crash report, iOS Simulator |
 | Web | Build, player in Chrome with WebGL 2 and WebGPU |
 | Android 9, 14 and 16 | Build, a packaged game in the emulator |
 | FreeBSD, OpenBSD, NetBSD | Build; editor and player in `bsd-smoke.yml` when main moves |

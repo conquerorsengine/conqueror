@@ -296,6 +296,53 @@ namespace Conqueror
             AppendStr(out, p, cap, ")");
         }
 
+        // The callers of the instruction that crashed. CaptureStackBackTrace alone sees only this handler on ARM64 (the crash of LuaQ on Windows on ARM
+        // was reported without a single line of the engine)
+        USHORT CrashFrames(void** frames, USHORT room, const EXCEPTION_POINTERS* ep)
+        {
+        #if defined(_M_X64) || defined(__x86_64__) || defined(_M_ARM64) || defined(__aarch64__)
+            if (ep && ep->ContextRecord)
+            {
+                CONTEXT at = *ep->ContextRecord;
+                USHORT count = 0;
+                while (count < room)
+                {
+            #if defined(_M_ARM64) || defined(__aarch64__)
+                    DWORD64 pc = at.Pc;
+            #else
+                    DWORD64 pc = at.Rip;
+            #endif
+                    if (!pc && count)
+                        break;
+                    frames[count++] = (void*)(uintptr_t)pc;   // 0 only as the first one: a call of a null function
+                    DWORD64 base = 0;
+                    if (PRUNTIME_FUNCTION function = ::RtlLookupFunctionEntry(pc, &base, nullptr))
+                    {
+                        void* data = nullptr;
+                        DWORD64 frame = 0;
+                        ::RtlVirtualUnwind(0, base, pc, function, &at, &data, &frame, nullptr);   // 0: UNW_FLAG_NHANDLER
+                        continue;
+                    }
+                    // A function without unwind data has not moved the stack: its caller is in the link register (ARM64) or on top of the stack (x64)
+            #if defined(_M_ARM64) || defined(__aarch64__)
+                    if (at.Pc == at.Lr)
+                        break;
+                    at.Pc = at.Lr;
+            #else
+                    MEMORY_BASIC_INFORMATION memory{};
+                    if (!::VirtualQuery((void*)(uintptr_t)at.Rsp, &memory, sizeof(memory)) || memory.State != MEM_COMMIT)
+                        break;
+                    at.Rip = *(const DWORD64*)(uintptr_t)at.Rsp;
+                    at.Rsp += 8;
+            #endif
+                }
+                return count;
+            }
+        #endif
+            (void)ep;
+            return ::CaptureStackBackTrace(0, room, frames, nullptr);
+        }
+
         void WriteReport(const char* reason, DWORD code, void* address, EXCEPTION_POINTERS* ep)
         {
             char path[2300];
@@ -336,7 +383,7 @@ namespace Conqueror
             }
             WriteAll(file, "Call stack:\r\n");
             void* frames[62];
-            const USHORT count = ::CaptureStackBackTrace(0, 62, frames, nullptr);
+            const USHORT count = CrashFrames(frames, 62, ep);
             for (USHORT i = 0; i < count; ++i)
             {
                 DescribeAddress(line, sizeof(line), frames[i]);
@@ -350,6 +397,11 @@ namespace Conqueror
                 ::CloseHandle(file);
             std::fprintf(stderr, "%s crashed (%s). Report: %s\n", s_AppName, reason, path);
 
+            // The log first: nothing of it is lost when the dump below fails
+            if (auto logger = Log::GetCoreLogger())
+                logger->critical("The program crashed (report: {0}):\n{1}", path, logText);   // not CQ_CORE_CRITICAL: that writes a crash dump again
+            Log::FlushAll();
+
             // Minidump (opens with Visual Studio / WinDbg)
             if (HMODULE dbghelp = ::LoadLibraryA("dbghelp.dll"))
             {
@@ -361,16 +413,16 @@ namespace Conqueror
                     HANDLE dump = ::CreateFileA(dumpPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
                     if (dump != INVALID_HANDLE_VALUE)
                     {
+                        // MINIDUMP_EXCEPTION_INFORMATION: dbghelp.h packs it to 4 bytes (without that every dump stayed empty and the handler crashed too)
+                        #pragma pack(push, 4)
                         struct { DWORD ThreadId; EXCEPTION_POINTERS* Pointers; BOOL ClientPointers; } info{ ::GetCurrentThreadId(), ep, FALSE };
+                        #pragma pack(pop)
                         // MiniDumpNormal | MiniDumpWithThreadInfo
                         writeDump(::GetCurrentProcess(), ::GetCurrentProcessId(), dump, 0x00000000 | 0x00001000, ep ? &info : nullptr, nullptr, nullptr);
                         ::CloseHandle(dump);
                     }
                 }
             }
-            if (auto logger = Log::GetCoreLogger())
-                logger->critical("The program crashed (report: {0}):\n{1}", path, logText);   // not CQ_CORE_CRITICAL: that writes a crash dump again
-            Log::FlushAll();
         }
 
         LONG WINAPI UnhandledFilter(EXCEPTION_POINTERS* ep)

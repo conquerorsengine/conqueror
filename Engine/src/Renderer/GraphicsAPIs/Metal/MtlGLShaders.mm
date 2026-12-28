@@ -21,7 +21,7 @@ namespace Conqueror::MtlGL
         // vertex, 1 fragment, 2 compute. The Metal indices for storage images and blocks come from rp (assigned by
         // LinkProgram)
         id<MTLFunction> CompileStage(std::vector<uint32_t> words, int stage, uint64_t programId, const GLEmu::ReflectedProgram& rp, std::string& log,
-                                     bool* needsBufferSizes = nullptr)
+                                     bool* needsBufferSizes = nullptr, bool writeDepth = true, bool* writesDepth = nullptr)
         {
             const bool vertex = stage == 0;
             std::string msl;
@@ -49,6 +49,7 @@ namespace Conqueror::MtlGL
                 if (stage == 2 && Core::Get().SupportsTextureAtomics())
                     mo.set_msl_version(3, 1);
                 mo.enable_decoration_binding = true;   // SPIR-V Binding = the Metal index
+                mo.enable_frag_depth_builtin = writeDepth;
                 mo.buffer_size_buffer_index = MTL::kBufferSizeIndex;   // it would fall into the default range of 25 constant buffers (16..27)
                 comp.set_msl_options(mo);
                 spirv_cross::CompilerGLSL::Options go = comp.get_common_options();
@@ -96,6 +97,8 @@ namespace Conqueror::MtlGL
                 log = std::string("SPIRV-Cross MSL: ") + e.what();
                 return nil;
             }
+            if (writesDepth)
+                *writesDepth = msl.find("[[depth(") != std::string::npos;
             static const char* s_Dump = std::getenv("CQ_MTLGL_DUMP");
             if (s_Dump && *s_Dump)
                 std::ofstream(std::string(s_Dump) + "/prog" + std::to_string(programId) + (vertex ? ".vs.metal" : stage == 2 ? ".cs.metal" : ".fs.metal")) << msl;
@@ -133,6 +136,7 @@ namespace Conqueror::MtlGL
     {
         p.VS = nil;
         p.PS = nil;
+        p.PSWithoutDepth = nil;
         p.ComputePipeline = nil;
         p.NeedsBufferSizes = false;
         p.GlobalsBuffer = nil;
@@ -194,13 +198,17 @@ namespace Conqueror::MtlGL
         }
         else
         {
-            bool vsSizes = false, psSizes = false;
+            bool vsSizes = false, psSizes = false, depth = false;
+            std::vector<uint32_t> fragment = rp.FragmentSpirv;
             p.VS = CompileStage(std::move(rp.VertexSpirv), 0, programId, rp, p.Log, &vsSizes);
             if (!p.VS)
                 return false;
-            p.PS = CompileStage(std::move(rp.FragmentSpirv), 1, programId, rp, p.Log, &psSizes);
+            p.PS = CompileStage(std::move(rp.FragmentSpirv), 1, programId, rp, p.Log, &psSizes, true, &depth);
             p.NeedsBufferSizes = vsSizes || psSizes;
             if (!p.PS)
+                return false;
+            // OpenGL drops gl_FragDepth when the target has no depth image; Metal refuses the whole pipeline (the Viewport had no grid on a Mac)
+            if (depth && !(p.PSWithoutDepth = CompileStage(std::move(fragment), 1, programId, rp, p.Log, nullptr, false)))
                 return false;
         }
         p.IsCompute = rp.Compute;
@@ -237,6 +245,8 @@ namespace Conqueror::MtlGL
             p.VS.label = name;
         if (p.PS)
             p.PS.label = name;
+        if (p.PSWithoutDepth)
+            p.PSWithoutDepth.label = name;
     }
 
     UniformSlot* FindUniform(Program& p, GLint location)

@@ -328,14 +328,66 @@ namespace Conqueror
 
     // ------------------------------------------------------------------ Loading
 
+    // DXT1 / DXT5 blocks as RGBA8 pixels, for the drivers without these formats (Direct3D, Vulkan and Metal through the OpenGL translation, phones, the
+    // web). A game made with Crunch has only the .crn in its folder: its textures were white there
+    static void UnpackBlocks(const std::vector<uint8_t>& blocks, bool dxt5, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba)
+    {
+        rgba.resize((size_t)width * height * 4);
+        const uint8_t* block = blocks.data();
+        for (uint32_t by = 0; by < height; by += 4)
+            for (uint32_t bx = 0; bx < width; bx += 4, block += dxt5 ? 16 : 8)
+            {
+                uint32_t alpha[8] = { 255, 255, 255, 255, 255, 255, 255, 255 };
+                uint64_t alphaIndices = 0;
+                if (dxt5)
+                {
+                    const uint32_t a0 = alpha[0] = block[0], a1 = alpha[1] = block[1];
+                    for (uint32_t i = 1; i < 7; ++i)
+                        alpha[i + 1] = a0 > a1 ? ((7 - i) * a0 + i * a1 + 3) / 7 : i < 5 ? ((5 - i) * a0 + i * a1 + 2) / 5 : i == 5 ? 0 : 255;
+                    for (int i = 0; i < 6; ++i)
+                        alphaIndices |= (uint64_t)block[2 + i] << (8 * i);
+                }
+                const uint8_t* color = dxt5 ? block + 8 : block;
+                const uint32_t c0 = color[0] | color[1] << 8, c1 = color[2] | color[3] << 8;
+                const uint32_t indices = color[4] | color[5] << 8 | color[6] << 16 | (uint32_t)color[7] << 24;
+                uint32_t palette[4][3];
+                for (int e = 0; e < 2; ++e)
+                {
+                    const uint32_t c = e ? c1 : c0, red = c >> 11, green = c >> 5 & 63, blue = c & 31;
+                    palette[e][0] = red << 3 | red >> 2;
+                    palette[e][1] = green << 2 | green >> 4;
+                    palette[e][2] = blue << 3 | blue >> 2;
+                }
+                for (int k = 0; k < 3; ++k)
+                {
+                    const uint32_t a = palette[0][k], b = palette[1][k];
+                    const bool four = dxt5 || c0 > c1;
+                    palette[2][k] = four ? (2 * a + b + 1) / 3 : (a + b + 1) / 2;
+                    palette[3][k] = four ? (a + 2 * b + 1) / 3 : 0;
+                }
+                for (uint32_t y = 0; y < 4 && by + y < height; ++y)
+                    for (uint32_t x = 0; x < 4 && bx + x < width; ++x)
+                    {
+                        const uint32_t i = y * 4 + x;
+                        const uint32_t* c = palette[indices >> (2 * i) & 3];
+                        uint8_t* out = &rgba[((size_t)(by + y) * width + bx + x) * 4];
+                        out[0] = (uint8_t)c[0];
+                        out[1] = (uint8_t)c[1];
+                        out[2] = (uint8_t)c[2];
+                        out[3] = (uint8_t)alpha[alphaIndices >> (3 * i) & 7];
+                    }
+            }
+    }
+
     bool OpenGLTexture2D::LoadCrunched(const std::vector<uint8_t>& data)
     {
         crnd::crn_texture_info info;
         if (data.empty() || !crnd::crnd_get_texture_info(data.data(), (crnd::uint32)data.size(), &info))
             return false;
         const bool dxt5 = info.m_format == cCRNFmtDXT5, dxt1 = info.m_format == cCRNFmtDXT1;
-        if ((!dxt1 && !dxt5) || info.m_faces != 1 || !GLAD_GL_EXT_texture_compression_s3tc)
+        if ((!dxt1 && !dxt5) || info.m_faces != 1)
             return false;
+        const bool native = GLAD_GL_EXT_texture_compression_s3tc != 0;
         crnd::crnd_unpack_context ctx = crnd::crnd_unpack_begin(data.data(), (crnd::uint32)data.size());
         if (!ctx)
             return false;
@@ -344,8 +396,8 @@ namespace Conqueror
         m_Height = m_SourceHeight = info.m_height;
         m_SourceChannels = dxt5 ? 4 : 3;
         // The same as the other loads: a linear format, the sRGB decode in the shader
-        m_InternalFormat = dxt5 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
-        m_DataFormat = dxt5 ? GL_RGBA : GL_RGB;
+        m_InternalFormat = !native ? GL_RGBA8 : dxt5 ? GL_COMPRESSED_RGBA_S3TC_DXT5_EXT : GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+        m_DataFormat = dxt5 || !native ? GL_RGBA : GL_RGB;
         m_DataType = GL_UNSIGNED_BYTE;
         m_MipLevels = m_Settings.Mipmaps ? std::max(1u, info.m_levels) : 1u;
         m_Streamed = false;
@@ -354,7 +406,7 @@ namespace Conqueror
         glCreateTextures(GL_TEXTURE_2D, 1, &m_RendererID);
         glTextureStorage2D(m_RendererID, (GLsizei)m_MipLevels, m_InternalFormat, (GLsizei)m_Width, (GLsizei)m_Height);
         const uint32_t blockBytes = dxt5 ? 16u : 8u;
-        std::vector<uint8_t> level;
+        std::vector<uint8_t> level, pixels;
         bool ok = true;
         for (uint32_t l = 0; l < m_MipLevels && ok; ++l)
         {
@@ -363,7 +415,12 @@ namespace Conqueror
             level.resize(size);
             void* dst = level.data();
             ok = crnd::crnd_unpack_level(ctx, &dst, size, rowPitch, l);
-            if (ok)
+            if (ok && !native)
+            {
+                UnpackBlocks(level, dxt5, lw, lh, pixels);
+                glTextureSubImage2D(m_RendererID, (GLint)l, 0, 0, (GLsizei)lw, (GLsizei)lh, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            }
+            else if (ok)
                 glCompressedTextureSubImage2D(m_RendererID, (GLint)l, 0, 0, (GLsizei)lw, (GLsizei)lh, m_InternalFormat, (GLsizei)size, level.data());
         }
         crnd::crnd_unpack_end(ctx);
@@ -373,7 +430,7 @@ namespace Conqueror
             return false;
         }
         ApplySampler();
-        m_BytesPerPixel = 1;
+        m_BytesPerPixel = native ? 1 : 4;
         UpdateMemory(m_Width, m_Height);
         return true;
     }

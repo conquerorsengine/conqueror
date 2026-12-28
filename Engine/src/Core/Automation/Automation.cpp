@@ -54,6 +54,17 @@ namespace Conqueror
             std::string Text;
         };
 
+        // CQ_AUTOMATION_SLOWER=<factor>: the time limits of a script ("timeout", "wait_until") times this, for a machine without a graphics card
+        double SlowMachine()
+        {
+            static const double factor = []
+            {
+                const char* set = std::getenv("CQ_AUTOMATION_SLOWER");
+                return set ? std::max(1.0, std::atof(set)) : 1.0;
+            }();
+            return factor;
+        }
+
         struct AutomationState
         {
             // frame_time: the longest frame after the mark (wall clock, frame start to frame start; 293 Hub page switch freeze)
@@ -351,7 +362,7 @@ namespace Conqueror
                 st.RetryLine.Number = line.Number;
                 st.RetryLine.Tokens.assign(t.begin() + 2, t.end());
                 st.RetryOuterNumber = line.Number;
-                st.RetryDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds((int)argf(1, 1000));
+                st.RetryDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds((int64_t)(argf(1, 1000) * SlowMachine()));
                 st.RetryLastError.clear();
                 handled = true;
                 // The result (OK/FAIL) is written when the condition resolves
@@ -948,7 +959,7 @@ namespace Conqueror
         }
 
         double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - st.StartTime).count();
-        if (elapsed > st.TimeoutSeconds)
+        if (elapsed > st.TimeoutSeconds * SlowMachine())
         {
             Report("FAIL timeout after " + std::to_string((int)elapsed) + "s");
             ++st.Failures;

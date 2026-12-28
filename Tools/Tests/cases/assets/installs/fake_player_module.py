@@ -14,12 +14,16 @@ bin_dir, action = os.path.abspath(sys.argv[1]), sys.argv[2]
 module_id = sys.argv[3] if len(sys.argv) > 3 else "windows"
 key = sys.argv[4] if len(sys.argv) > 4 else "windows"
 exe_name = sys.argv[5] if len(sys.argv) > 5 else "ConquerorRuntime.exe"
-module = os.path.join(bin_dir, "Modules", module_id)
+# The same rule as InstallRootOf (EditorInstalls.cpp): a released engine keeps its modules one level above bin
+root = os.path.dirname(bin_dir)
+if os.path.basename(bin_dir) != "bin" or not (os.path.exists(os.path.join(root, "conqueror-install.json")) or os.path.isdir(os.path.join(root, "Modules"))):
+    root = bin_dir
+module = os.path.join(root, "Modules", module_id)
 marker = os.path.join(module, "FAKE_TEST_MODULE")
 if action == "remove":
     if os.path.isfile(marker):
         shutil.rmtree(module)
-    modules = os.path.join(bin_dir, "Modules")
+    modules = os.path.join(root, "Modules")
     if os.path.isdir(modules) and not os.listdir(modules):
         os.rmdir(modules)
 else:
@@ -35,7 +39,7 @@ else:
         sys.exit(0)
     player = os.path.join(module, "player", key, "bin")
     os.makedirs(player, exist_ok=True)
-    shutil.copy2(os.path.join(bin_dir, "conquerorsruntime"), os.path.join(player, exe_name))
+    shutil.copy2(os.path.join(bin_dir, "conquerorsruntime" + (".exe" if sys.platform == "win32" else "")), os.path.join(player, exe_name))
     if exe_name.endswith(".exe"):
         open(os.path.join(player, "fake.dll"), "wb").write(b"MZ fake")
     else:

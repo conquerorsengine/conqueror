@@ -157,7 +157,9 @@ with a release key (empty keystore = the debug key in `~/.android/debug.keystore
   (`ui.OnScreenKeyboard`).
 - **GL ES profiles**: on Android, automotive and embedded targets the renderer uses OpenGL ES 3.x; shaders are
   cross-compiled automatically.
-- **Graphics API fallback**: Direct3D 12 falls back to Direct3D 11, Metal to Vulkan, anything else to OpenGL.
+- **Graphics API fallback**: when the graphics API of the project does not start on a computer, the others are tried, the system's own first
+  (Windows: Direct3D 11, OpenGL, Vulkan, Direct3D 12; macOS: Metal, Vulkan, OpenGL; Linux: OpenGL, Vulkan). `CQ_RENDERER_ONLY=1` turns this off
+  for a test.
 - **More than one window**: the Window component opens a further window with its own camera while the game runs, on Windows,
   Linux and macOS with every graphics API (OpenGL, Vulkan, Direct3D 11 / 12, Metal, WebGPU). It never holds up the main
   window: when the display has not taken its last pictures yet, it skips one. Phones, tablets and the web have a single

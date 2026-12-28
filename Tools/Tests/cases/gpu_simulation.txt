@@ -1,4 +1,5 @@
 # template: basic3d
+# renderer: opengl
 # 235: the AA / upscaler choice depends on the card itself (vendor, RTX, the NGX runtime, compute shaders, multisampled textures); the GPU
 # simulation (Debug > Rendering > Simulate GPU) tries the menu rules on other cards, while the drawing keeps the counterpart the real GPU
 # can run; the Upscaler Self-Test runs every selectable method and writes a report

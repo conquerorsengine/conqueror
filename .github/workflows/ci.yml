@@ -65,6 +65,19 @@ jobs:
           status=0
           for r in opengl vulkan; do python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --renderer $r --expect $r --out out/player-$r -- xvfb-run -a -s "-screen 0 1280x720x24" || status=1; done
           exit $status
+      - name: The Viewport's grid, a crunched texture in a built game, the shaders without the SPIR-V step, LuaQ (OpenGL and Vulkan, software)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 40
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_AUTOMATION_SLOWER=4; status=0
+          x="xvfb-run -a -s '-screen 0 1920x1080x24'"
+          eval $x python3 Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shaders_compile_plain_glsl crunch_build luaq_script || status=1
+          CQ_RENDERER=vulkan eval $x python3 Tools/Tests/regression.py --retry 1 --report out/features-vulkan crunch_build || status=1
+          exit $status
+      - name: The report of a crash names the reason and the callers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: python3 Tools/Tests/ci/crash_report.py build/bin out/crash -- xvfb-run -a -s "-screen 0 1280x720x24"
       - name: Upload the pictures and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -402,6 +415,30 @@ jobs:
           status=0
           for r in d3d11 d3d12; do python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --out out/player-$r || status=1; done
           exit $status
+      - name: The Viewport's grid, a crunched texture in a built game and LuaQ (Direct3D 11 and 12, software devices)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 50
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
+          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api crunch_build luaq_script || status=1
+          CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
+          exit $status
+      - name: A project set to Vulkan or OpenGL opens on a computer that has a driver for neither (Direct3D 11 instead)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WINDOWS=1; status=0
+          for r in vulkan opengl; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_smoke || status=1; grep -a "falling back\|Graphics backend" $BIN/Conqueror.log; done
+          exit $status
+      - name: The report of a crash names the reason and the callers, its minidump is not empty
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 15
+        run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; python Tools/Tests/ci/crash_report.py $BIN out/crash
       - name: Upload the pictures and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -445,6 +482,30 @@ jobs:
           status=0
           for r in d3d11 d3d12; do python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --out out/player-$r || status=1; done
           exit $status
+      - name: The Viewport's grid, a crunched texture in a built game and LuaQ (Direct3D 11 and 12, software devices)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 50
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
+          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api crunch_build luaq_script || status=1
+          CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
+          exit $status
+      - name: A project set to Vulkan or OpenGL opens on a computer that has a driver for neither (Direct3D 11 instead)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WINDOWS=1; status=0
+          for r in vulkan opengl; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_smoke || status=1; grep -a "falling back\|Graphics backend" $BIN/Conqueror.log; done
+          exit $status
+      - name: The report of a crash names the reason and the callers, its minidump is not empty
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 15
+        run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; python Tools/Tests/ci/crash_report.py $BIN out/crash
       - name: Upload the pictures and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -571,6 +632,22 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player
+      - name: The Viewport's grid, a crunched texture in a built game and LuaQ (Metal)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=2 CQ_TEST_RENDERERS=metal
+          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api crunch_build luaq_script
+      - name: A project set to Vulkan opens on a Mac without Vulkan (Metal instead)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: |
+          CQ_REGRESSION_BIN="$PWD/build/bin" CQ_RENDERER=vulkan CQ_PROCESS_TIMEOUT=600 python3 -u Tools/Tests/regression.py --retry 1 --report out/without-vulkan linux_smoke; status=$?
+          grep -a "falling back\|Graphics backend" build/bin/Conqueror.log; exit $status
+      - name: The report of a crash names the reason and the callers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: python3 Tools/Tests/ci/crash_report.py build/bin out/crash
       - name: A Mac without Metal and graphics acceleration (a virtual machine) still opens the editor; when nothing works a window says why
         if: ${{ !cancelled() }}
         timeout-minutes: 45
@@ -603,6 +680,16 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player
+      - name: The Viewport's grid and a crunched texture in a built game
+        if: ${{ !cancelled() }}
+        timeout-minutes: 30
+        run: |
+          export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=3 CQ_TEST_RENDERERS=metal
+          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api crunch_build
+      - name: The report of a crash names the reason and the callers
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: python3 Tools/Tests/ci/crash_report.py build/bin out/crash
       - name: Without Metal and graphics acceleration (a virtual machine) the editor still opens; when nothing works a window says why
         if: ${{ !cancelled() }}
         timeout-minutes: 45

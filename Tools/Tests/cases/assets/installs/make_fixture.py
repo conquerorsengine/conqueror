@@ -11,11 +11,13 @@ Created:
   located/           an editor "built from source" to add with Locate (--version: 0.571.3)
   Proj575/           EditorVersion 0.575.3 olan bir proje
 """
+import gzip
 import hashlib
 import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
 
@@ -40,6 +42,12 @@ def add_bytes(tar, name, data, mode=0o644):
 
 
 def make_archive(path, files, links=(), zst=False):
+    if zst and sys.version_info < (3, 14):   # tarfile knows zstd since Python 3.14: before that the zstd program packs it
+        make_archive(path[:-4] + ".gz", files, links)
+        with gzip.open(path[:-4] + ".gz") as f, open(path, "wb") as out:
+            subprocess.run(["zstd", "-q", "-c"], input=f.read(), stdout=out, check=True)
+        os.remove(path[:-4] + ".gz")
+        return
     mode = "w:zst" if zst else "w:gz"
     with tarfile.open(path, mode, format=tarfile.GNU_FORMAT) as tar:
         for name, data, fmode in files:

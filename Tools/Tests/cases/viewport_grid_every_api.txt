@@ -1,0 +1,24 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# The editor grid is drawn into an image without a depth buffer although its shader writes a depth: OpenGL drops the depth, Metal refused the whole draw and
+# the Viewport of a Mac had no grid. Switched off and on again the grid has to change the floor of the picture, with TAA and without
+wait 60
+focus Viewport
+camera 14 10 14 0 0 0
+cvar r.AntiAliasing 0
+wait 60
+viewport_region_change mark 0.05 0.60 0.95 0.95
+view_option grid off
+wait 60
+viewport_region_change expect 0.05 0.60 0.95 0.95 >0.15
+view_option grid on
+wait 60
+viewport_region_change expect 0.05 0.60 0.95 0.95 <0.05
+cvar r.AntiAliasing 3
+wait 90
+viewport_region_change mark 0.05 0.60 0.95 0.95
+view_option grid off
+wait 90
+viewport_region_change expect 0.05 0.60 0.95 0.95 >0.15
+log_expect "Pipeline creation failed" absent
+quit

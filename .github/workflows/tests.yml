@@ -1,4 +1,4 @@
-# The whole regression suite (Tools/Tests/cases, more than 1000 cases) on machines without a graphics card: software OpenGL and Vulkan on Linux, the software
+# The whole regression suite (Tools/Tests/cases) on machines without a graphics card: software OpenGL and Vulkan on Linux, the software
 # devices of Direct3D on Windows, Metal on the Mac. Every part shows its failures in the run's summary and leaves the logs and the last pictures of every failed case.
 # Tools/Tests/ci/<system>.txt lists the cases that cannot pass without a graphics card, each with the reason; they run too and are named when they pass.
 name: Whole suite
@@ -58,11 +58,11 @@ jobs:
       - name: Unpack
         run: |
           zstd -dc linux.tar.zst | tar -xf - && rm linux.tar.zst
-          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 > /dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 python3-numpy python3-pil ffmpeg zstd g++-14 > /dev/null
       - name: Suite
         timeout-minutes: 330
         run: |
-          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=600 CQ_PROCESS_TIMEOUT=900
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=2400 CQ_PROCESS_TIMEOUT=2600 CQ_AUTOMATION_SLOWER=4
           python3 -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/linux.txt --report report --shard ${{ matrix.part }}/10 $CASES
       - name: Summary
         if: always()
@@ -101,13 +101,19 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { name: suite-windows }
+      - name: Screen size and Python packages
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          python -m pip install --quiet numpy pillow
+          choco install ffmpeg-full --no-progress -y | Select-Object -Last 2
       - name: Suite
         shell: bash
         timeout-minutes: 330
         run: |
           7z x windows.7z > /dev/null && rm windows.7z
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
-          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=600 CQ_TEST_WINDOWS=1
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=2400 CQ_AUTOMATION_SLOWER=4 CQ_TEST_WINDOWS=1 CQ_TEST_RENDERERS="d3d11 d3d12"
           python -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/windows.txt --report report --shard ${{ matrix.part }}/6 $CASES
       - name: Summary
         if: always()
@@ -146,7 +152,8 @@ jobs:
         timeout-minutes: 330
         run: |
           tar -xzf mac.tar.gz && rm mac.tar.gz
-          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=600 CQ_TEST_METAL=1
+          python3 -m venv $RUNNER_TEMP/py && export PATH=$RUNNER_TEMP/py/bin:$PATH && pip install --quiet numpy pillow && brew install --quiet ffmpeg zstd > /dev/null
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=1200 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal
           python3 -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/macos.txt --report report --shard ${{ matrix.part }}/3 $CASES
       - name: Summary
         if: always()

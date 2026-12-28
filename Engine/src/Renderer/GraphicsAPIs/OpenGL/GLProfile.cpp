@@ -1283,7 +1283,12 @@ namespace Conqueror::GLProfile
             case Kind::GLES32: es(2); break;
             case Kind::GLES31: es(1); break;
             case Kind::GLES30: es(0); break;
-            default: break;
+            default:
+#if defined(__APPLE__)
+                // macOS gives OpenGL 2.1 to a program that names no version; 4.1 is its newest. So OpenGL never started on a Mac without --gl=4.1
+                desktop(4, 1, true);
+#endif
+                break;
         }
     }
 

@@ -14,7 +14,7 @@ grep -aE "Graphics backend|Device" "$BIN/Conqueror.log" | tail -2 | tee "$OUT/de
 grep -qi "software" "$OUT/device.txt" || bad "it was not the software renderer"
 
 echo "== nothing works: OpenGL 4.6 does not exist on a Mac"
-cd "$BIN" && ./conquerorslauncher --opengl --gl=4.6 > "$OUT/nothing.txt" 2>&1 & PID=$!
+cd "$BIN" && CQ_RENDERER_ONLY=1 ./conquerorslauncher --opengl --gl=4.6 > "$OUT/nothing.txt" 2>&1 & PID=$!
 for i in $(seq 60); do grep -q "Could not create\|This Mac offers" "$OUT/nothing.txt" && break; kill -0 $PID 2>/dev/null || break; sleep 1; done
 sleep 4; screencapture -x "$OUT/nothing.png" || true
 grep -a "This Mac offers" "$OUT/nothing.txt" || { bad "the reason is not written"; tail -20 "$OUT/nothing.txt"; }

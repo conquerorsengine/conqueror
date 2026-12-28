@@ -29,6 +29,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 #include "Renderer/StbFlip.h"
 #if defined(__APPLE__)
     #include <TargetConditionals.h>
@@ -126,19 +127,29 @@ namespace Conqueror
         std::exit(1);
     }
 
-    // Wayland app_id / X11 class: for the desktop integration (.desktop StartupWMClass) and for the AGL compositor to map
-    // the window to the app. Changed with the CQ_APP_ID environment variable (the AGL service file sets it). What to try
-    // instead of a GL-less back end that fails to start: Direct3D 12 -> 11, Metal -> Vulkan (MoltenVK), the others ->
-    // OpenGL
-    static RendererAPI::Backend FallbackBackend(RendererAPI::Backend failed)
+    // The back ends to try, one after the other: the requested one, then the system's own, then every other one in this build. (A project set to
+    // Vulkan did not open on a Windows computer without a Vulkan and an OpenGL driver: only OpenGL was tried after it, although Direct3D worked)
+    static std::vector<RendererAPI::Backend> BackendsToTry(RendererAPI::Backend requested)
     {
-        if (failed == RendererAPI::Backend::Direct3D12 && RendererAPI::IsBackendCompiled(RendererAPI::Backend::Direct3D11))
-            return RendererAPI::Backend::Direct3D11;
-        if (failed == RendererAPI::Backend::Metal && RendererAPI::IsBackendCompiled(RendererAPI::Backend::Vulkan))
-            return RendererAPI::Backend::Vulkan;
-        return RendererAPI::Backend::OpenGL;
+        using Backend = RendererAPI::Backend;
+        std::vector<Backend> order = { requested };
+        if (const char* only = std::getenv("CQ_RENDERER_ONLY"); only && *only == '1')   // tests: no other one instead
+            return order;
+#if defined(CQ_PLATFORM_WINDOWS)
+        const Backend others[] = { Backend::Direct3D11, Backend::OpenGL, Backend::Vulkan, Backend::Direct3D12 };
+#elif defined(CQ_PLATFORM_MACOS)
+        const Backend others[] = { Backend::Metal, Backend::Vulkan, Backend::OpenGL };
+#else
+        const Backend others[] = { Backend::OpenGL, Backend::Vulkan };
+#endif
+        for (Backend backend : others)
+            if (backend != requested && RendererAPI::IsBackendCompiled(backend))
+                order.push_back(backend);
+        return order;
     }
 
+    // Wayland app_id / X11 class: for the desktop integration (.desktop StartupWMClass) and for the AGL compositor to map
+    // the window to the app. Changed with the CQ_APP_ID environment variable (the AGL service file sets it)
     static void ApplyIdentityHints()
     {
         const char* id = std::getenv("CQ_APP_ID");
@@ -247,72 +258,74 @@ namespace Conqueror
             glfwSetErrorCallback(GLFWErrorCallback);
         }
 
-        // Vulkan / Direct3D 11 / 12 / Metal back ends: a window without a GL context; if it fails to start, Direct3D 12 -> 11,
-        // Metal -> Vulkan, then OpenGL are tried
-        while (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL && !m_Window)
-        {
-            glfwDefaultWindowHints();
-            ApplyIdentityHints();
-            glfwWindowHint(GLFW_MAXIMIZED, props.Maximized ? GLFW_TRUE : GLFW_FALSE);
-            glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
-            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-            m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
-            m_Context = m_Window ? GraphicsContext::Create(m_Window) : nullptr;
-            if (!m_Context || !m_Context->Init())
-            {
-                CQ_CORE_WARN("{0} backend unavailable, falling back to {1}", RendererAPI::GetBackendName(),
-                             RendererAPI::GetBackendName(FallbackBackend(RendererAPI::GetBackend())));
-                delete m_Context;
-                m_Context = nullptr;
-                if (m_Window)
-                    glfwDestroyWindow(m_Window);
-                m_Window = nullptr;
-                RendererAPI::SetBackend(FallbackBackend(RendererAPI::GetBackend()));
-            }
-        }
-
-        if (!m_Window)
-        {
-            glfwDefaultWindowHints();
-            ApplyIdentityHints();
-            glfwWindowHint(GLFW_MAXIMIZED, props.Maximized ? GLFW_TRUE : GLFW_FALSE);
-            glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
-            // Debug context: always in a Debug build, with CQ_GL_DEBUG=1 in the others (to see the driver warnings)
-            #if defined(CQ_DEBUG_BUILD)
-                glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-            #else
-                if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
-                    glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
-            #endif
-            // The requested OpenGL profile (--gl=3.3 / 4.1 / es3.2 ...); default: the driver's
-            // highest
-            GLProfile::ApplyWindowHints();
-
-            // MSAA (Multi-Sample Anti-Aliasing) - 4x samples
-            glfwWindowHint(GLFW_SAMPLES, 4);
-
-            m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
-            if (!m_Window)
-            {
-                // A multisampled default framebuffer may not be supported (virtual machine, remote desktop)
-                CQ_CORE_WARN("Window creation with 4x MSAA failed, retrying without multisampling");
-                glfwWindowHint(GLFW_SAMPLES, 0);
-                m_Window = glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr);
-            }
-            if (!m_Window)
-#ifdef __ANDROID__
-                FatalWindowError("Could not create the window / OpenGL ES context (OpenGL ES 3.0+ required).");
-#elif defined(CQ_PLATFORM_MACOS)
-                FatalWindowError("This Mac offers neither Metal, Vulkan nor OpenGL 4.1, the engine needs one of them. "
-                                 "In a virtual machine, turn on 3D graphics for it.");
-#else
-                FatalWindowError("Could not create the window / OpenGL context. Update your graphics driver "
-                                 "(OpenGL 4.1+ required) or start with --vulkan / --d3d11.");
+        bool maximized = props.Maximized;
+#if defined(CQ_PLATFORM_MACOS) && !defined(CQ_PLATFORM_IOS)
+        // A test run gets the size it asks for, also when the screen is smaller (GLFWWindow constrainFrameRect in External/glfw)
+        if (std::getenv("CQ_AUTOMATION"))
+            maximized = false;
 #endif
-            m_Context = GraphicsContext::Create(m_Window);
-            if (!m_Context || !m_Context->Init())
-                FatalWindowError("OpenGL initialization failed (OpenGL 4.1+ required).");
+        auto createWindow = [&]() { return glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr); };
+        const std::vector<RendererAPI::Backend> backends = BackendsToTry(RendererAPI::GetBackend());
+        for (size_t i = 0; i < backends.size() && !m_Window; ++i)
+        {
+            RendererAPI::SetBackend(backends[i]);
+            glfwDefaultWindowHints();
+            ApplyIdentityHints();
+            glfwWindowHint(GLFW_MAXIMIZED, maximized ? GLFW_TRUE : GLFW_FALSE);
+            glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
+            if (backends[i] == RendererAPI::Backend::OpenGL)
+            {
+                // Debug context: always in a Debug build, with CQ_GL_DEBUG=1 in the others (to see the driver warnings)
+                #if defined(CQ_DEBUG_BUILD)
+                    glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+                #else
+                    if (const char* dbg = std::getenv("CQ_GL_DEBUG"); dbg && (dbg[0] == '1' || dbg[0] == '2'))
+                        glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
+                #endif
+                // The requested OpenGL profile (--gl=3.3 / 4.1 / es3.2 ...); default: the driver's
+                // highest
+                GLProfile::ApplyWindowHints();
+
+                // MSAA (Multi-Sample Anti-Aliasing) - 4x samples
+                glfwWindowHint(GLFW_SAMPLES, 4);
+                m_Window = createWindow();
+                if (!m_Window)
+                {
+                    // A multisampled default framebuffer may not be supported (virtual machine, remote desktop)
+                    CQ_CORE_WARN("Window creation with 4x MSAA failed, retrying without multisampling");
+                    glfwWindowHint(GLFW_SAMPLES, 0);
+                    m_Window = createWindow();
+                }
+            }
+            else
+            {
+                // The other back ends draw into a window without a GL context
+                glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+                m_Window = createWindow();
+            }
+            m_Context = m_Window ? GraphicsContext::Create(m_Window) : nullptr;
+            if (m_Context && m_Context->Init())
+                break;
+            if (i + 1 < backends.size())
+                CQ_CORE_WARN("{0} backend unavailable, falling back to {1}", RendererAPI::GetBackendName(), RendererAPI::GetBackendName(backends[i + 1]));
+            delete m_Context;
+            m_Context = nullptr;
+            if (m_Window)
+                glfwDestroyWindow(m_Window);
+            m_Window = nullptr;
         }
+        if (!m_Window)
+#if defined(__ANDROID__)
+            FatalWindowError("Could not create the window / OpenGL ES context (OpenGL ES 3.0+ required).");
+#elif defined(CQ_PLATFORM_MACOS)
+            FatalWindowError("This Mac offers neither Metal, Vulkan nor OpenGL 4.1, the engine needs one of them. "
+                             "In a virtual machine, turn on 3D graphics for it.");
+#elif defined(CQ_PLATFORM_WINDOWS)
+            FatalWindowError("This computer offers neither Direct3D 11, Direct3D 12, Vulkan nor OpenGL 4.1, the engine needs one of them. "
+                             "Update the driver of your graphics card.");
+#else
+            FatalWindowError("Could not create the window: neither OpenGL 4.1 nor Vulkan works here. Update your graphics driver.");
+#endif
         ++s_GLFWWindowCount;
         CQ_CORE_INFO("Graphics backend: {0}", m_Context->GetName());
         StartupTrace::Mark(std::string("window and graphics ready (") + m_Context->GetName() + ")");

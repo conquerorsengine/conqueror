@@ -928,7 +928,7 @@ fragment ClearOut cq_clear(VSOut i [[stage_in]], constant Params& p [[buffer(0)]
         {
             MTLRenderPipelineDescriptor* d = [MTLRenderPipelineDescriptor new];
             d.vertexFunction = p->VS;
-            d.fragmentFunction = p->PS;
+            d.fragmentFunction = c.RenderingDepthFormat == MTLPixelFormatInvalid && p->PSWithoutDepth ? p->PSWithoutDepth : p->PS;
             d.vertexDescriptor = vd;
             d.inputPrimitiveTopology = ToTopologyClass(mode);
             d.rasterSampleCount = c.RenderingSamples;

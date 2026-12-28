@@ -150,6 +150,7 @@ namespace Conqueror::MtlGL
         bool Linked = false;
         std::string Log;
         id<MTLFunction> VS = nil, PS = nil;
+        id<MTLFunction> PSWithoutDepth = nil;            // of a fragment shader that writes gl_FragDepth: for a target without a depth image
         id<MTLComputePipelineState> ComputePipeline = nil;   // compute program (307)
         bool NeedsBufferSizes = false;                       // the size table of the storage blocks [[buffer(kBufferSizeIndex)]] (307)
         int GlobalsRegister = -1;

@@ -410,7 +410,7 @@ namespace Conqueror::Editor
                 info += " This build has no Vulkan support (Vulkan SDK was not found at compile time).";
             const bool wantsD3D = player.GraphicsAPI == "Direct3D11" || player.GraphicsAPI == "Direct3D12";
             if (wantsD3D && !d3dBuilt)
-                info += " Direct3D is only available in Windows builds; other platforms fall back to OpenGL.";
+                info += " Direct3D is only available in Windows builds; other platforms use their own API instead.";
             UI::InfoBox(info.c_str(), (player.GraphicsAPI == "Vulkan" && !vulkanBuilt) || (wantsD3D && !d3dBuilt)
                                           ? UI::InfoType::Warning : UI::InfoType::Info);
         }

@@ -146,13 +146,11 @@ namespace Conqueror::Launcher
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             const auto launchedAt = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
-            bool exited = false;
             DWORD code = 0;
             for (;;)
             {
                 if (WaitForSingleObject(s_EditorProcess, 250) == WAIT_OBJECT_0)
                 {
-                    exited = true;
                     GetExitCodeProcess(s_EditorProcess, &code);
                     break;
                 }

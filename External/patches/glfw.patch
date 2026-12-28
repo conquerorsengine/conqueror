@@ -1,3 +1,20 @@
+diff --git a/External/glfw/src/cocoa_window.m b/External/glfw/src/cocoa_window.m
+index a82d831..d2a0a07 100755
+--- a/External/glfw/src/cocoa_window.m
++++ b/External/glfw/src/cocoa_window.m
+@@ -767,6 +767,12 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
+     return YES;
+ }
+ 
++// Conqueror's Engine: a test run needs the window size it asked for also on a small screen (macOS made 1920x1080 to 1024x656 on GitHub's machines)
++- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen
++{
++    return getenv("CQ_AUTOMATION") ? frameRect : [super constrainFrameRect:frameRect toScreen:screen];
++}
++
+ @end
+ 
+ 
 diff --git a/External/glfw/src/input.c b/External/glfw/src/input.c
 index c619eef..c9c9052 100644
 --- a/External/glfw/src/input.c
@@ -36,6 +53,46 @@ index cd32e5d..dd29333 100644
 +NULL
  };
  
+diff --git a/External/glfw/src/nsgl_context.m b/External/glfw/src/nsgl_context.m
+index 8324016..14ac6ba 100755
+--- a/External/glfw/src/nsgl_context.m
++++ b/External/glfw/src/nsgl_context.m
+@@ -31,6 +31,7 @@
+ #include <unistd.h>
+ #include <math.h>
+ #include <assert.h>
++#include <stdlib.h>
+ 
+ static void makeContextCurrentNSGL(_GLFWwindow* window)
+ {
+@@ -205,7 +206,15 @@ GLFWbool _glfwCreateContextNSGL(_GLFWwindow* window,
+     NSOpenGLPixelFormatAttribute attribs[40];
+     int index = 0;
+ 
+-    ADD_ATTRIB(NSOpenGLPFAAccelerated);
++    // Conqueror: CQ_GL_SOFTWARE=1 asks for Apple's software renderer right away (the tests of a Mac without a graphics card run on every Mac)
++    const char* software = getenv("CQ_GL_SOFTWARE");
++    const bool cpu = software && *software == '1';
++    if (cpu)
++    {
++        SET_ATTRIB(NSOpenGLPFARendererID, kCGLRendererGenericFloatID);
++    }
++    else
++        ADD_ATTRIB(NSOpenGLPFAAccelerated);
+     ADD_ATTRIB(NSOpenGLPFAClosestPolicy);
+ 
+     if (ctxconfig->nsgl.offline)
+@@ -309,6 +318,10 @@ GLFWbool _glfwCreateContextNSGL(_GLFWwindow* window,
+ 
+     window->context.nsgl.pixelFormat =
+         [[NSOpenGLPixelFormat alloc] initWithAttributes:attribs];
++    // Conqueror: a Mac without a graphics card macOS can use (a virtual machine) has OpenGL 4.1 only from the CPU, Apple's software renderer. The first
++    // attribute (NSOpenGLPFAAccelerated) rules it out: asked again without that one
++    if (window->context.nsgl.pixelFormat == nil && !cpu)
++        window->context.nsgl.pixelFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attribs + 1];
+     if (window->context.nsgl.pixelFormat == nil)
+     {
+         _glfwInputError(GLFW_FORMAT_UNAVAILABLE,
 diff --git a/External/glfw/src/wl_window.c b/External/glfw/src/wl_window.c
 index ad39b2e..29ee78b 100644
 --- a/External/glfw/src/wl_window.c

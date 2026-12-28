@@ -20,6 +20,7 @@ Cases:
                       # serial                         timing-sensitive: runs alone after the parallel cases (-j)
                       # requires: VAR                  runs only when environment variable VAR is set (else SKIP)
                       # env: K=V K2=V2                 extra environment for the editor of this case
+                      # renderer: <name>               the case is about this graphics API (CQ_TEST_RENDERERS below)
                       # matrix: VAR=v1 v2 ...          runs the case once per value as <name>@<value> with VAR=<value>;
                                                        "{matrix}" in the script is replaced by the value
                       # hub                            the script runs in the hub (conquerorslauncher) with its own fresh
@@ -38,6 +39,8 @@ GPU resource released after the GL context, is a failure too).
 Environment (headless machines need a compositor, see Docs/Testing.md):
   CQ_RUNNER      wrapper "<automation file> <project dir>" that runs the editor and prints ENGINE_EXIT=<code>
   CQ_HUB_RUNNER  wrapper "<automation file>" that runs the hub (conquerorslauncher)
+  CQ_TEST_RENDERERS  the graphics APIs this machine has a driver for ("d3d11 d3d12"): a case with "# matrix: CQ_RENDERER=..." runs with these
+                 instead, a case about another API is skipped. Without it every case runs with the APIs it names
 Projects are made in ~/.cache/cq-build/regression. Game saves go to XDG_DATA_HOME (set it to keep tests away from
 your own saves).
 """
@@ -329,7 +332,18 @@ def matrix_of(name):
     if not os.path.exists(path):
         return None
     m = re.search(r"^#\s*matrix:\s*([A-Za-z_][A-Za-z0-9_]*)=(.+)$", open(path, encoding="utf-8").read(), re.M)
+    if m and m.group(1) == "CQ_RENDERER" and os.environ.get("CQ_TEST_RENDERERS"):
+        return m.group(1), os.environ["CQ_TEST_RENDERERS"].split()
     return (m.group(1), m.group(2).split()) if m else None
+
+
+def missing_renderer(text):
+    # The graphics API a case is about, when this machine has no driver for it (CQ_TEST_RENDERERS)
+    here = os.environ.get("CQ_TEST_RENDERERS", "").split()
+    wanted = re.findall(r"^#\s*renderer:\s*(\S+)", text, re.M) + re.findall(r"^#\s*env:.*\bCQ_RENDERER=(\S+)", text, re.M)
+    if re.search(r"^#\s*(matrix|env):.*\bCQ_GL_PROFILE=", text, re.M):
+        wanted.append("opengl")
+    return next((w for w in wanted if here and w not in here), None)
 
 
 def is_serial(case):
@@ -381,6 +395,8 @@ def run_case_inner(case, env=None):
         for var in re.findall(r"^#\s*requires:\s*(\S+)", text, re.M):
             if not os.environ.get(var):
                 return None, f"{var} not set", time.time() - start
+        if missing_renderer(text):
+            return None, f"no {missing_renderer(text)} on this machine", time.time() - start
         extra = dict(kv.split("=", 1) for line in re.findall(r"^#\s*env:\s*(.+)$", text, re.M) for kv in line.split() if "=" in kv)
         if extra:
             env = dict(env or os.environ, **extra)
@@ -460,8 +476,9 @@ def run_case_inner(case, env=None):
 
 
 def all_cases():
+    # zz_...: trials of a developer for one computer; they run only by name
     named = []
-    for name in sorted(f[:-4] for f in os.listdir(CASES) if f.endswith(".txt")):
+    for name in sorted(f[:-4] for f in os.listdir(CASES) if f.endswith(".txt") and not f.startswith("zz_")):
         matrix = matrix_of(name)
         named += [f"{name}@{v}" for v in matrix[1]] if matrix else [name]
     return [f"template:{t}" for t in hub_templates()] + [f"sample:{s}" for s in samples()] + named

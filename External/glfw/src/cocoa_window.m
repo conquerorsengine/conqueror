@@ -767,6 +767,12 @@ static const NSRange kEmptyRange = { NSNotFound, 0 };
     return YES;
 }
 
+// Conqueror's Engine: a test run needs the window size it asked for also on a small screen (macOS made 1920x1080 to 1024x656 on GitHub's machines)
+- (NSRect)constrainFrameRect:(NSRect)frameRect toScreen:(NSScreen*)screen
+{
+    return getenv("CQ_AUTOMATION") ? frameRect : [super constrainFrameRect:frameRect toScreen:screen];
+}
+
 @end
 
 
