@@ -1219,7 +1219,8 @@ namespace Conqueror::CQS
         }, -1);
 
         // ================================================================ A mesh from outlines
-        // MeshSetPolygon(target, outlines): a flat surface facing up in the entity's x z plane, filled inside each outline ([[{x, z}]] or one [{x, z}]).
+        // MeshSetPolygon(target, outlines): a flat surface facing up in the entity's x z plane, filled inside each outline ([[{x, z}]] or one [{x, z}]). An outline
+        // inside another one that runs the other way round is a hole.
         // The Mesh Renderer draws it in the place of its own mesh; an empty list gives that one back
         vm->DefineNative("MeshSetPolygon", [](int argc, Value* args) -> Value {
             Entity e = Target(argc > 0 ? args[0] : Value::MakeNull());
@@ -1246,18 +1247,13 @@ namespace Conqueror::CQS
                     readLoop(v, loops.emplace_back());
             std::vector<Vertex> vertices;
             std::vector<uint32_t> indices, triangles;
-            for (const auto& loop : loops)
-            {
-                if (loop.size() < 3)
-                    continue;
-                Triangulate2D::Triangulate(loop, triangles);
-                const auto first = (uint32_t)vertices.size();
-                for (const glm::vec2& p : loop)
-                    vertices.push_back({ { p.x, 0.0f, p.y }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, p, p });
-                // Counter-clockwise in x z looks from below: the other way round it faces up
-                for (size_t i = 0; i + 2 < triangles.size(); i += 3)
-                    indices.insert(indices.end(), { first + triangles[i], first + triangles[i + 2], first + triangles[i + 1] });
-            }
+            std::vector<glm::vec2> points;
+            Triangulate2D::TriangulateLoops(loops, points, triangles);
+            for (const glm::vec2& p : points)
+                vertices.push_back({ { p.x, 0.0f, p.y }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, p, p });
+            // Counter-clockwise in x z looks from below: the other way round it faces up
+            for (size_t i = 0; i + 2 < triangles.size(); i += 3)
+                indices.insert(indices.end(), { triangles[i], triangles[i + 2], triangles[i + 1] });
             renderer.CustomMesh = indices.empty() ? nullptr : std::make_shared<Mesh>(vertices, indices);
             return Value::MakeBool(!indices.empty());
         }, 2);

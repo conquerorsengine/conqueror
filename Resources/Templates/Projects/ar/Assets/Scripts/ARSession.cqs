@@ -41,6 +41,7 @@ script ARSession : ConquerorScript
     private bool floorEmpty = true;
     private float dotAlpha = 0.8;
     private int planesVersion = -1;
+    private float lookIn = 0.0;             // live camera: until the outlines may be read again (s)
     private var raised = [];                // live camera: surfaces above the floor {y, view}
     private float shown = 0.0;              // 0..1, the surfaces fade in and out
 
@@ -263,22 +264,28 @@ script ARSession : ConquerorScript
     {
         trackingState = ARGetTrackingState();
         limitedReason = ARGetTrackingFailure();
-        // The outlines are read only when the device changed one (that is a few times a second, not in every frame)
+        // The outlines are read only when one has changed, and at most three times a second
+        lookIn -= dt;
         var version = ARGetPlanesVersion();
-        var changed = version != planesVersion;
-        planesVersion = version;
-        var floor = ARGetFloor(changed);
+        var floor = ARGetFloor(false);
+        var changed = version != planesVersion && lookIn <= 0.0;
+        if (changed) { planesVersion = version; }
         floorFound = floor != null;
         if (floor != null)
         {
             floorHeight = floor.height;
-            if (changed && floor.version != floorVersion)
+            if (floor.version != floorVersion && lookIn <= 0.0)
             {
                 floorVersion = floor.version;
-                BuildFloor(floor.outline);
+                BuildFloor(ARGetFloor().outline);
+                lookIn = 0.33;
             }
         }
-        if (changed) { BuildRaised(); }
+        if (changed)
+        {
+            BuildRaised();
+            lookIn = 0.33;
+        }
         // Not while the tracking is lost: they would hang in the air
         var before = shown;
         shown = Fade(shown, showPlanes && trackingState == "Tracking" ? 1.0 : 0.0, dt);

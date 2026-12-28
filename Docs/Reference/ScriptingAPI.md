@@ -1335,7 +1335,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `MeshGenerateLODs(target = self, levels = 3, reduction = 0.5) -> int` | Adds Auto LOD to a model and builds its simplified LOD meshes now; returns the number of levels. |
 | `MeshGetCurrentLOD(target = self) -> int` | LOD level the renderer picks for the object (Auto LOD component). |
 | `MeshGetLODTriangles(target = self) -> [int]` | Triangle count of every LOD level of the model (LOD0 first). |
-| `MeshSetPolygon(target, outlines) -> bool` | Mesh Renderer: draws a flat surface filled inside the outlines ([[{x, z}]] or [{x, z}], in the entity's space) in the place of its mesh; an empty list gives the mesh back. |
+| `MeshSetPolygon(target, outlines) -> bool` | Mesh Renderer: draws a flat surface filled inside the outlines ([[{x, z}]] or [{x, z}], in the entity's space; an outline inside another that runs the other way round is a hole) in the place of its mesh; an empty list gives the mesh back. |
 | `MPCGetScalar("Assets/X.cqmpc", "Name") -> float \| null` | Current value of a Material Parameter Collection scalar (script overrides and Shader Globals Override included). |
 | `MPCGetVector("Assets/X.cqmpc", "Name") -> {x, y, z, w} \| null` | Current value of a Material Parameter Collection vector. |
 | `MPCSetScalar("Assets/X.cqmpc", "Name", value) -> bool` | Sets a Material Parameter Collection scalar. |

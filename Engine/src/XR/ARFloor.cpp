@@ -12,6 +12,13 @@
     #include <cstdio>
 #endif
 
+#if defined(__linux__)
+#include <sys/resource.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
+#include <pthread/qos.h>
+#endif
+
 namespace Conqueror::ARCore
 {
     namespace
@@ -817,7 +824,7 @@ namespace Conqueror::ARCore
                         const glm::vec2 a = line[last], b = line[i], along = glm::normalize(b - a + glm::vec2(1e-6f));
                         bool straight = i - last < 24;
                         for (size_t k = last + 1; k < i && straight; ++k)
-                            straight = std::abs((line[k].x - a.x) * along.y - (line[k].y - a.y) * along.x) < 0.12f;
+                            straight = std::abs((line[k].x - a.x) * along.y - (line[k].y - a.y) * along.x) < 0.25f;
                         if (!straight)
                         {
                             last = i - 1;
@@ -983,6 +990,16 @@ namespace Conqueror::ARCore
         return c.Yes == 0 && c.No == 0 ? 1 : c.Yes == 0 ? 2 : c.Yes == 1 ? 3 : (float)c.Yes < 0.25f * (float)c.No ? 4 : 5;
     }
 #endif
+    // The picture on the screen comes first: this thread works when there is time
+    static void BehindTheOthers()
+    {
+#if defined(__linux__)
+        ::setpriority(PRIO_PROCESS, 0, 10);     // 0: the calling thread
+#elif defined(__APPLE__)
+        ::pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
+#endif
+    }
+
     FloorFinder::FloorFinder() : m_State(std::make_unique<State>()) {}
     glm::mat3 PictureRotation(const glm::mat3& orientation)
     {
@@ -1067,6 +1084,7 @@ namespace Conqueror::ARCore
         try
         {
             s.Work = std::async(std::launch::async, [&s, view = std::move(view), guessed = guess != nullptr, height = guess ? *guess : 0.0f]() mutable {
+                BehindTheOthers();
                 const auto start = std::chrono::steady_clock::now();
                 const uint32_t version = s.Found.Version;
                 s.Search(std::move(view), guessed, height);

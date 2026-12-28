@@ -637,7 +637,7 @@ namespace Conqueror::Scripting
             { "VertexPaintGetColor", { "VertexPaintGetColor(target, meshIndex, vertex) -> [r,g,b,a]", "Painted color of one vertex (white if unpainted).", "Rendering" } },
             { "EntitySetModel", { "EntitySetModel(target, \"Assets/Models/Rock.glb\") -> bool", "Loads a 3D model (glTF/FBX/OBJ) into the object's Model component (added if missing).", "Rendering" } },
             { "EntityGetModel", { "EntityGetModel(target = self) -> string", "Project path of the object's model.", "Rendering" } },
-            { "MeshSetPolygon", { "MeshSetPolygon(target, outlines) -> bool", "Mesh Renderer: draws a flat surface filled inside the outlines ([[{x, z}]] or [{x, z}], in the entity's space) in the place of its mesh; an empty list gives the mesh back.", "Rendering" } },
+            { "MeshSetPolygon", { "MeshSetPolygon(target, outlines) -> bool", "Mesh Renderer: draws a flat surface filled inside the outlines ([[{x, z}]] or [{x, z}], in the entity's space; an outline inside another that runs the other way round is a hole) in the place of its mesh; an empty list gives the mesh back.", "Rendering" } },
             { "MeshGenerateLODs", { "MeshGenerateLODs(target = self, levels = 3, reduction = 0.5) -> int", "Adds Auto LOD to a model and builds its simplified LOD meshes now; returns the number of levels.", "Rendering" } },
             { "MeshGetLODTriangles", { "MeshGetLODTriangles(target = self) -> [int]", "Triangle count of every LOD level of the model (LOD0 first).", "Rendering" } },
             { "MeshGetCurrentLOD", { "MeshGetCurrentLOD(target = self) -> int", "LOD level the renderer picks for the object (Auto LOD component).", "Rendering" } },
