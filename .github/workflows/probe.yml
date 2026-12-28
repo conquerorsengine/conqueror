@@ -1,0 +1,67 @@
+name: Web player of 0.60.0
+on: { push: { branches: ["ci/probe*"] } }
+jobs:
+  web:
+    name: Web player (Emscripten, WebAssembly + WebGL 2, single thread and threads)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git $HOME/emsdk
+          $HOME/emsdk/emsdk install 6.0.13
+          $HOME/emsdk/emsdk activate 6.0.13
+      - name: Build (single thread)
+        run: |
+          source $HOME/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF
+          cmake --build build-web --target ConquerorsRuntime --parallel
+      - name: The player runs in a browser (smoke and water, headless Chrome, WebGL 2)
+        timeout-minutes: 10
+        run: |
+          python3 Tools/Tests/web_player.py --runtime build-web/bin --out web-test || status=1
+          python3 Tools/Tests/web_player.py --runtime build-web/bin --hdr-off --out web-test/hdr-off || status=1
+          exit ${status:-0}
+      - name: Upload the picture and the browser's console
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: web-player-test, path: web-test, retention-days: 7, if-no-files-found: ignore }
+      - name: Build (threads)
+        run: |
+          source $HOME/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-web-mt -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=ON
+          cmake --build build-web-mt --target ConquerorsRuntime --parallel
+
+  web-webgpu:
+    name: Web player with WebGPU (Emscripten, shaders translated with Tint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git $HOME/emsdk
+          $HOME/emsdk/emsdk install 6.0.13
+          $HOME/emsdk/emsdk activate 6.0.13
+      - name: Dawn (only its shader translator Tint is built)
+        run: Tools/WebGPU/fetch-dawn.sh $HOME/dawn
+      - name: Build
+        run: |
+          source $HOME/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-webgpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_WEB_THREADS=OFF -DCQ_DAWN_DIR=$HOME/dawn
+          cmake --build build-webgpu --target ConquerorsRuntime --parallel
+      - name: The player runs in a browser (smoke and water, Chrome on a virtual display, WebGPU)
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y xvfb xauth
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/web_player.py --runtime build-webgpu/bin --graphics-api webgpu --window --out webgpu-test || status=1
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/web_player.py --runtime build-webgpu/bin --graphics-api webgpu --window --hdr-off --out webgpu-test/hdr-off || status=1
+          exit ${status:-0}
+      - name: Upload the picture and the browser's console
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: webgpu-player-test, path: webgpu-test, retention-days: 7, if-no-files-found: ignore }
+
