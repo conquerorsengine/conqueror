@@ -26,7 +26,7 @@
   <a href="https://conquerorsengine.com/discord">Discord</a>
 </p>
 
-**Version:** 0.59.18
+**Version:** 0.60.0
 
 **Developed & maintained by [TurcoLabs](https://github.com/TurcoLabs).**
 
