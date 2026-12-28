@@ -43,6 +43,7 @@ def main():
         script.write_text(f"timeout 200\nwait_until 200000 game mode project\nwait 5\ncrash_test {kind}\n", encoding="utf-8")
         env = dict(os.environ, CQ_AUTOMATION=str(script), CQ_AUDIO_NULL="1")
         since = time.time() - 1
+        before = {(f.stat().st_ino, f.stat().st_mtime) for f in bin_dir.glob("Conqueror*.log")}
         try:
             p = subprocess.run([*wrap, str(player), str(game)], cwd=str(game), env=env, capture_output=True, text=True, errors="replace", timeout=300)
             code, output = p.returncode, p.stdout + p.stderr
@@ -51,7 +52,7 @@ def main():
         reports = new_reports(game, since)
         texts = [f for f in reports if f.suffix == ".txt"]
         report = texts[0].read_text(encoding="utf-8", errors="replace") if texts else ""
-        logs = [*game.rglob("Conqueror*.log"), *(f for f in bin_dir.glob("Conqueror*.log") if f.stat().st_mtime >= since)]
+        logs = [*game.rglob("Conqueror*.log"), *(f for f in bin_dir.glob("Conqueror*.log") if (f.stat().st_ino, f.stat().st_mtime) not in before)]
         log = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in logs)
         stack = report[report.find("Call stack"):]
         frames = len(re.findall(r"conquerorsruntime|libEngine", stack))

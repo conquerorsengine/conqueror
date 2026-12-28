@@ -53,6 +53,7 @@ def main():
         if a.renderer:
             env["CQ_RENDERER"] = a.renderer
         started = time.time()
+        before = {(f.stat().st_ino, f.stat().st_mtime) for f in runtime.parent.glob("Conqueror*.log")}   # an editor that ended just now wrote here too
         with open(out / "output.txt", "wb") as log:
             try:
                 code = subprocess.run([*wrap, str(runtime), str(game)], cwd=str(game), env=env, stdout=log, stderr=subprocess.STDOUT, timeout=a.seconds + 60).returncode
@@ -62,7 +63,7 @@ def main():
         result = Path(str(script) + ".result.txt")
         result = result.read_text(encoding="utf-8", errors="replace") if result.is_file() else ""
         text = (out / "output.txt").read_text(encoding="utf-8", errors="replace")
-        for log in [*game.rglob("*.log"), *(f for f in runtime.parent.glob("Conqueror*.log") if f.stat().st_mtime >= started - 2)]:
+        for log in [*game.rglob("*.log"), *(f for f in runtime.parent.glob("Conqueror*.log") if (f.stat().st_ino, f.stat().st_mtime) not in before)]:
             shutil.copy(log, out / log.name)
             text += "\n" + log.read_text(encoding="utf-8", errors="replace")
         problems = []

@@ -63,6 +63,12 @@ $ADB shell input tap 600 500; $ADB shell input swipe 300 500 900 500 400
 $ADB shell input keyevent KEYCODE_HOME; sleep 4; alive || fail "the game ended in the background"
 $ADB shell am start -n $PKG/android.app.NativeActivity > /dev/null; picture resumed 90
 $ADB shell settings put system accelerometer_rotation 0; $ADB shell settings put system user_rotation 3; picture turned 90
+echo "== ended and started ten times"
+for i in $(seq 10); do
+    $ADB shell am force-stop $PKG; sleep 1; $ADB shell am start -W -n $PKG/android.app.NativeActivity > /dev/null
+    sleep 8; alive || fail "the game ended (start $i of 10)"
+done
+echo "all ten run"
 echo "== closed with Back or by the system"
 $ADB shell am force-stop $PKG; sleep 2; $ADB logcat -d > "$OUT/logcat.txt"
 if grep -E "Process: $PKG|Process $PKG .*has died|ANR in $PKG|Conqueror.*(link error|compile error|\[CRITICAL\])" "$OUT/logcat.txt" | grep -v "Force stopping" | head -20 | grep .; then echo "FAIL: errors in the system's log"; exit 1; fi

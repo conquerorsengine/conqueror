@@ -133,7 +133,7 @@ python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --render
 ```
 
 `Tools/Tests/ci/android_emulator.sh <folder with x86_64/libconqueror.so> <output folder> [API level]` does the same on an Android emulator. It also sends the
-game to the background, brings it back and turns the screen.
+game to the background, brings it back, turns the screen and starts it ten times more.
 
 `Tools/Tests/ci/crash_report.py <bin folder> <output folder>` crashes the player in three ways and checks the report: the reason, the callers inside the
 engine, the last lines of the log and, on Windows, the minidump.
