@@ -40,15 +40,18 @@ for word in sys.argv[2:]:
         bright = float(word[7:])
     else:
         files = sorted(glob.glob(os.path.join(folder, glob.escape(word) + "_*.png")), key=lambda f: int(f.rsplit("_", 1)[1][:-4]))
-        magenta, dark, single = 0, [], scattered
+        magenta, dark, single, most, group = 0, [], scattered, 0.0, 0
         for f in files:
             p = np.asarray(Image.open(f).convert("RGB")).astype(int)[rect[1]:rect[3], rect[0]:rect[2]]
             wrong = (p[..., 0] > 200) & (p[..., 2] > 200) & (p[..., 1] < 90)
             magenta += int(wrong.sum())
-            single = single and wrong.mean() <= 0.0015 and largest_group(wrong) <= 16
+            if scattered:
+                share, size = float(wrong.mean()), largest_group(wrong)
+                single = single and share <= 0.0015 and size <= 16
+                most, group = max(most, share), max(group, size)
             light = p.max(2)
             dark.append(float((light < 0.45 * np.percentile(light, bright)).mean()))
         ok = len(files) > 0 and (magenta <= allowed or single) and float(np.median(dark)) >= least
-        print(f"{word}: {len(files)} frames, {magenta} magenta pixels, {'all single, ' if single and magenta else ''}the short form draws {100 * float(np.median(dark or [0.0])):.0f} %: {'ok' if ok else 'WRONG'}")
+        print(f"{word}: {len(files)} frames, {magenta} magenta pixels, {f'at most {100 * most:.3f} % of a picture, {group} beside each other, ' if scattered and magenta else ''}the short form draws {100 * float(np.median(dark or [0.0])):.0f} %: {'ok' if ok else 'WRONG'}")
         bad = bad or not ok
 sys.exit(1 if bad else 0)
