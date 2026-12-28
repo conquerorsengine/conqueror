@@ -16,6 +16,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <csignal>
+#include <sys/wait.h>
 #endif
 #include "Core/Base/NativeDialog.h"
 #include "Core/Logging/Log.h"
@@ -253,8 +256,18 @@ int main(int argc, char** argv)
         Conqueror::Log::FlushAll();
 #if !defined(_WIN32)
         unsetenv("CQ_AUTOMATION");   // The Launcher's own automation script (tests) must not run again in the editor it starts
-        if (std::system(launchCmd.c_str()) != 0)
+        // The shell waits for the editor, so its result is also the editor's own: only "not found" (127, also a missing library), "not allowed"
+        // (126) and a shell that did not start mean that the editor could not be started. Closing it with Ctrl+C said the same before
+        const int result = std::system(launchCmd.c_str());
+        const int code = result == -1 ? -1 : WIFSIGNALED(result) ? 128 + WTERMSIG(result) : WEXITSTATUS(result);
+        if (code == -1 || code == 126 || code == 127)
             CQ_CORE_ERROR("The editor could not be started: {0}", launchCmd);
+        else if (code == 128 + SIGINT || code == 128 + SIGTERM || code == 128 + SIGHUP)
+            CQ_CORE_INFO("The editor was closed from outside ({0}).", code == 128 + SIGINT ? "Ctrl+C" : code == 128 + SIGTERM ? "SIGTERM" : "the terminal was closed");
+        else if (code > 128)
+            CQ_CORE_ERROR("The editor stopped unexpectedly (signal {0}); its log is Conqueror.log.", code - 128);
+        else if (code != 0)
+            CQ_CORE_WARN("The editor ended with the exit code {0}; its log is Conqueror.log.", code);
 #endif
     }
 
