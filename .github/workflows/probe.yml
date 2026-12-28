@@ -1,0 +1,14 @@
+name: Sign-up of turcolabs.co seen from another address
+on: { push: { branches: ["ci/probe*"] } }
+permissions: {}
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - run: |
+          for i in $(seq 25); do curl -s "https://turcolabs.co/?n=$i" | grep -q "Contact Us" && break; sleep 8; done; echo "CONTACT $(curl -s https://turcolabs.co/?z=1 | grep -c 'Contact Us')"
+          echo "CONFIG $(curl -s https://turcolabs.co/api/config | grep -o '"authOpen":[a-z]*')"
+          echo "REGISTER $(curl -s -X POST -H 'Content-Type: application/json' -H 'Origin: https://turcolabs.co' -d '{}' https://turcolabs.co/api/auth/register)"
+          echo "GITHUB $(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://turcolabs.co/api/auth/github | cut -c1-60)"
+          echo "GOOGLE $(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' https://turcolabs.co/api/auth/google | cut -c1-60)"
