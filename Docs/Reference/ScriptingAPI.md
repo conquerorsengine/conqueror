@@ -4,7 +4,7 @@
 
 Native functions available to every scripting language (ConquerorScript, LuaQ, C#, Python, Java, C++, C, Rust, Zig and Visual Script nodes). The names are identical in all languages; see [Scripting](../Learn/06-Scripting.md) for how each language calls them. Functions that act on "this" use the entity the script is attached to.
 
-1319 functions in 72 categories.
+1329 functions in 72 categories.
 
 ## Categories
 
@@ -38,7 +38,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Geometry](#geometry) (35)
 - [Grid](#grid) (19)
 - [Images](#images) (6)
-- [Input](#input) (66)
+- [Input](#input) (68)
 - [Lists](#lists) (49)
 - [Localization](#localization) (6)
 - [Log](#log) (28)
@@ -58,7 +58,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Profiler](#profiler) (3)
 - [Quaternions](#quaternions) (14)
 - [Random](#random) (11)
-- [Rendering](#rendering) (33)
+- [Rendering](#rendering) (34)
 - [Scene](#scene) (10)
 - [Scenes](#scenes) (4)
 - [Scripting](#scripting) (3)
@@ -79,7 +79,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 - [Video](#video) (8)
 - [Waves and Noise](#waves-and-noise) (10)
 - [Window](#window) (9)
-- [XR](#xr) (17)
+- [XR](#xr) (24)
 
 ## AI
 
@@ -728,10 +728,10 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `GetMouseDelta() -> {x, y}` | Cursor movement since last frame. |
 | `GetMousePosition() -> {x, y}` | Cursor position in window pixels. |
 | `GetMouseScrollDelta() -> float` | Wheel movement this frame. |
-| `GetTouch(index) -> {id, x, y, dx, dy, phase} \| null` | One finger: position and movement in window pixels, phase Began, Moved, Stationary, Ended or Canceled. Two of them make a pinch or a twist. |
-| `GetTouchCount() -> int` | Fingers on the screen (phones and tablets); the first one is the left mouse button as well. |
 | `GetMouseX() -> float` | Horizontal position of the mouse in the game view. |
 | `GetMouseY() -> float` | Vertical position of the mouse in the game view. |
+| `GetTouch(index) -> {id, x, y, dx, dy, phase} \| null` | One finger: position and movement in window pixels, phase Began, Moved, Stationary, Ended or Canceled. Two of them make a pinch or a twist. |
+| `GetTouchCount() -> int` | Fingers on the screen (phones and tablets); the first one is the left mouse button as well. |
 | `GetViewportBoundsMax() -> {x, y}` | Bottom right corner of the view on the screen, in pixels. |
 | `GetViewportBoundsMin() -> {x, y}` | Top left corner of the view on the screen, in pixels. |
 | `GetViewportSize() -> {x, y}` | Size of the view in pixels. |
@@ -1335,6 +1335,7 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 | `MeshGenerateLODs(target = self, levels = 3, reduction = 0.5) -> int` | Adds Auto LOD to a model and builds its simplified LOD meshes now; returns the number of levels. |
 | `MeshGetCurrentLOD(target = self) -> int` | LOD level the renderer picks for the object (Auto LOD component). |
 | `MeshGetLODTriangles(target = self) -> [int]` | Triangle count of every LOD level of the model (LOD0 first). |
+| `MeshSetPolygon(target, outlines) -> bool` | Mesh Renderer: draws a flat surface filled inside the outlines ([[{x, z}]] or [{x, z}], in the entity's space) in the place of its mesh; an empty list gives the mesh back. |
 | `MPCGetScalar("Assets/X.cqmpc", "Name") -> float \| null` | Current value of a Material Parameter Collection scalar (script overrides and Shader Globals Override included). |
 | `MPCGetVector("Assets/X.cqmpc", "Name") -> {x, y, z, w} \| null` | Current value of a Material Parameter Collection vector. |
 | `MPCSetScalar("Assets/X.cqmpc", "Name", value) -> bool` | Sets a Material Parameter Collection scalar. |
@@ -1744,13 +1745,20 @@ Native functions available to every scripting language (ConquerorScript, LuaQ, C
 
 | Function | Description |
 |---|---|
+| `ARCreateAnchor(x, y, z, yaw = 0) -> string` | ARCore / ARKit: a fixed place in the real world; put objects there with ARGetAnchor every frame and they do not slide when the device corrects its tracking. null while the device is not tracking. |
+| `ARGetAnchor(id) -> {position, rotation, yaw, tracking}` | ARCore / ARKit: where an anchor is now; null when it no longer exists. |
 | `ARGetCameraFov() -> float` | ARCore: vertical field of view of the physical camera (degrees) for the AR camera. |
 | `ARGetCameraPosition() -> vec3` | ARCore: device camera position in AR session space (meters). |
 | `ARGetCameraRotation() -> vec3` | ARCore: device camera rotation (Euler degrees, same order as EntitySetRotation). |
-| `ARGetPlanes() -> [{id, position, rotation, extentX, extentZ, type, polygon, boundary}]` | ARCore: detected planes (floor, tables, walls, ceilings); polygon in plane space, boundary as world points. |
+| `ARGetFloor(withOutline = true) -> {height, area, estimated, version, outline}` | ARCore / ARKit: the floor of the room as one surface (all its planes together, outline = [[{x, z}]] in the world), remembered while its planes are lost; null until it is found. A bed or a table is not taken for it. false leaves the outline out (for every frame; version tells when it changed). |
+| `ARGetLightEstimate() -> {intensity, r, g, b}` | ARCore / ARKit: the light of the room in the camera picture, linear; intensity 1 = a normally lit room. Multiply your lights with it. |
+| `ARGetPlanes() -> [{id, position, rotation, extentX, extentZ, type, label, polygon, boundary}]` | ARCore / ARKit: detected planes; type Horizontal, Ceiling or Vertical, label Floor, Raised (table, bed, seat), Wall, Ceiling or Other; polygon in plane space, boundary as world points. |
+| `ARGetPlanesVersion() -> int` | ARCore / ARKit: changes only when a plane changed, so that ARGetPlanes is read only then. |
+| `ARGetTrackingFailure() -> string` | ARCore / ARKit: why the tracking is Limited: InsufficientLight, ExcessiveMotion, InsufficientFeatures, CameraUnavailable, Relocalizing or BadState; empty if it is not. |
 | `ARGetTrackingState() -> string` | ARCore: Unavailable, Installing, Waiting for camera permission, Initializing, Tracking or Limited. |
 | `ARIsAvailable() -> bool` | ARCore: a real AR session runs (Android with ARCore enabled); otherwise use the AR Simulation. |
 | `ARRaycast(screenX, screenY) -> {point, normal, plane, distance}` | ARCore: hit test from a screen point against detected planes (tap to place). |
+| `ARRemoveAnchor(id)` | ARCore / ARKit: gives an anchor up. |
 | `XRGetButton(hand, button) -> float` | OpenXR: trigger, grip (0..1), primary, secondary, menu or thumbstick click (0 / 1). |
 | `XRGetHandPosition(hand) -> vec3` | OpenXR: controller aim position (hand 0 / "left", 1 / "right") in tracking space. |
 | `XRGetHandRotation(hand) -> vec3` | OpenXR: controller aim rotation (Euler degrees) in tracking space. |

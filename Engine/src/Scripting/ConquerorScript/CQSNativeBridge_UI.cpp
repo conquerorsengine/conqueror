@@ -1736,7 +1736,76 @@ namespace Conqueror::CQS
             return ARCore::CameraPose(p, q) ? Vec3(glm::degrees(glm::eulerAngles(q))) : Value::MakeNull();
         }, 0);
         vm->DefineNative("ARGetCameraFov", [](int, Value*) -> Value { return Value::MakeFloat(ARCore::CameraFovY()); }, 0);
-        // ARGetPlanes() -> [{id, position, rotation, extentX, extentZ, type: "Horizontal" | "Ceiling" | "Vertical", polygon: [{x, y}]}]
+        // Why the tracking is "Limited": "", "InsufficientLight", "ExcessiveMotion", "InsufficientFeatures", "CameraUnavailable", "Relocalizing", "BadState"
+        vm->DefineNative("ARGetTrackingFailure", [](int, Value*) -> Value { return Value::MakeString(ARCore::GetTrackingFailure()); }, 0);
+        vm->DefineNative("ARGetPlanesVersion", [](int, Value*) -> Value { return Value::MakeInt((int64_t)ARCore::PlanesVersion()); }, 0);
+        // ARGetFloor(withOutline = true) -> {height, area, estimated, version, outline: [[{x, z}]]} | null
+        vm->DefineNative("ARGetFloor", [](int argCount, Value* args) -> Value {
+            const ARCore::Floor& floor = ARCore::GetFloor();
+            if (!ARCore::IsRunning() || !floor.Known)
+                return Value::MakeNull();
+            auto* m = new CQSMapObject();
+            m->Entries["height"] = Value::MakeFloat(floor.Height);
+            m->Entries["area"] = Value::MakeFloat(floor.Area);
+            m->Entries["estimated"] = Value::MakeBool(floor.Estimated);
+            m->Entries["version"] = Value::MakeInt((int64_t)floor.Version);
+            if (argCount > 0 && !args[0].IsTruthy())
+                return Value::MakeObject(m);
+            auto* outline = new CQSListObject();
+            for (const auto& loop : floor.Outline)
+            {
+                auto* points = new CQSListObject();
+                for (const glm::vec2& v : loop)
+                {
+                    auto* p = new CQSMapObject();
+                    p->Entries["x"] = Value::MakeFloat(v.x);
+                    p->Entries["z"] = Value::MakeFloat(v.y);
+                    points->Elements.push_back(Value::MakeObject(p));
+                }
+                outline->Elements.push_back(Value::MakeObject(points));
+            }
+            m->Entries["outline"] = Value::MakeObject(outline);
+            return Value::MakeObject(m);
+        }, -1);
+        // ARGetLightEstimate() -> {intensity, r, g, b} | null: the light of the room in the camera picture (1 = a normally lit room, linear)
+        vm->DefineNative("ARGetLightEstimate", [](int, Value*) -> Value {
+            const ARCore::LightEstimate& light = ARCore::GetLightEstimate();
+            if (!ARCore::IsRunning() || !light.Valid)
+                return Value::MakeNull();
+            auto* m = new CQSMapObject();
+            m->Entries["intensity"] = Value::MakeFloat(light.Intensity);
+            m->Entries["r"] = Value::MakeFloat(light.Color.r);
+            m->Entries["g"] = Value::MakeFloat(light.Color.g);
+            m->Entries["b"] = Value::MakeFloat(light.Color.b);
+            return Value::MakeObject(m);
+        }, 0);
+        // ARCreateAnchor(x, y, z, yaw = 0) -> string | null, ARGetAnchor(id) -> {position, rotation, tracking} | null, ARRemoveAnchor(id)
+        vm->DefineNative("ARCreateAnchor", [](int argc, Value* args) -> Value {
+            const uint64_t id = ARCore::CreateAnchor({ Num(argc, args, 0), Num(argc, args, 1), Num(argc, args, 2) },
+                                                     glm::angleAxis(glm::radians(Num(argc, args, 3)), glm::vec3(0.0f, 1.0f, 0.0f)));
+            return id ? Value::MakeString(std::to_string(id)) : Value::MakeNull();
+        }, -1);
+        const auto anchorId = [](int argc, Value* args) -> uint64_t { return argc >= 1 && !args[0].IsNull() ? std::strtoull(Text(args[0]).c_str(), nullptr, 10) : 0; };
+        vm->DefineNative("ARGetAnchor", [anchorId](int argc, Value* args) -> Value {
+            glm::vec3 p(0.0f);
+            glm::quat q(1.0f, 0.0f, 0.0f, 0.0f);
+            const ARCore::AnchorState state = ARCore::AnchorPose(anchorId(argc, args), p, q);
+            if (state == ARCore::AnchorState::None)
+                return Value::MakeNull();
+            const glm::vec3 forward = q * glm::vec3(0.0f, 0.0f, 1.0f);
+            auto* m = new CQSMapObject();
+            m->Entries["position"] = Vec3(p);
+            m->Entries["rotation"] = Vec3(glm::degrees(glm::eulerAngles(q)));
+            m->Entries["yaw"] = Value::MakeFloat(glm::degrees(std::atan2(forward.x, forward.z)));
+            m->Entries["tracking"] = Value::MakeBool(state == ARCore::AnchorState::Tracking);
+            return Value::MakeObject(m);
+        }, 1);
+        vm->DefineNative("ARRemoveAnchor", [anchorId](int argc, Value* args) -> Value {
+            ARCore::RemoveAnchor(anchorId(argc, args));
+            return Value::MakeNull();
+        }, 1);
+        // ARGetPlanes() -> [{id, position, rotation, extentX, extentZ, type: "Horizontal" | "Ceiling" | "Vertical", label: "Floor" | "Raised" | "Wall"
+        // | "Ceiling" | "Other", polygon: [{x, y}], boundary: [{x, y, z}]}]
         vm->DefineNative("ARGetPlanes", [](int, Value*) -> Value {
             auto* list = new CQSListObject();
             for (const auto& p : ARCore::GetPlanes())
@@ -1748,6 +1817,8 @@ namespace Conqueror::CQS
                 m->Entries["extentX"] = Value::MakeFloat(p.ExtentX);
                 m->Entries["extentZ"] = Value::MakeFloat(p.ExtentZ);
                 m->Entries["type"] = Value::MakeString(p.Type == 2 ? "Vertical" : p.Type == 1 ? "Ceiling" : "Horizontal");
+                static const char* const kLabels[] = { "Other", "Floor", "Raised", "Wall", "Ceiling" };
+                m->Entries["label"] = Value::MakeString(kLabels[std::clamp((int)p.Label, 0, 4)]);
                 auto* poly = new CQSListObject();
                 for (const auto& v : p.Polygon)
                     poly->Elements.push_back(Vec2(v));

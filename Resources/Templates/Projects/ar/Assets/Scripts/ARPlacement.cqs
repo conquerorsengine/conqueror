@@ -8,39 +8,64 @@ using nativebridge;
 // under the cursor. UI:
 // instructions on top, the session state on the left, the catalog at the bottom; PLANES on / off, RESET (session +
 // objects).
+// Live camera (ARCore / ARKit): furniture stands on the floor of the room, small things (raisedItems) on tables and shelves too. Every object has an
+// anchor, so it stays where it was put when the device corrects its idea of the room, and a soft shadow under it. The room's light in the camera
+// picture dims and tints the light on the objects.
 script ARPlacement : ConquerorScript
 {
     public string selectedItem = "Lounge Chair";
     public float minScale = 0.4;
     public float maxScale = 2.5;
+    public string raisedItems = "Vase";     // live camera: these may stand on a table too, everything else on the floor
+    public bool showTimings = false;        // live camera: frames per second in the status line
     [Header("State")]
     public int placedCount = 0;
     public string selectedObject = "";
+    public bool live = false;               // the phone's camera (not the AR Simulation)
 
     private var session = -1;
     private var reticle = -1;
     private var ring = -1;
     private var catalog = Map();
     private var items = [];
-    private var placed = [];                // {e, item, key, scale, yaw, pop, base}
+    private var placed = [];                // {e, item, key, scale, yaw, pop, base}; live camera also {shadow, home, anchor, anchorAt, anchorYaw, turn}
     private int sel = -1;
     private bool dragging = false;
     private var dragOffset = null;
     private float clock = 0.0;
     private int serial = 0;
     private bool touch = false;             // fingers instead of a mouse (known from the first touch or the real AR session)
-    private bool liveShown = false;
     private bool touchShown = false;
+    private var camera = -1;
+    private var sun = -1;
+    private float lost = 0.0;               // live camera: how long the tracking has been lost (s)
+    private var hint = "";                  // live camera: a short answer to a tap, for a moment
+    private float hintTime = 0.0;
+    private var shownTexts = Map();         // what the texts say now: a text is only set when it changes
+    private var light = {i: 1.0, r: 1.0, g: 1.0, b: 1.0};
+    private float frames = 0.0;
+    private float framesTime = 0.0;
+    private float slowestFrame = 0.0;
+    private var timings = "";
     private bool tapPending = false;        // a finger went down on a free spot: it places when it lifts without a gesture
     private var tapX = 0.0;
     private var tapY = 0.0;
 
+    // An entity of the scene, -1 when it was removed
+    func Find(name)
+    {
+        var e = FindEntity(name);
+        return e != null ? e : -1;
+    }
+
     func Start()
     {
-        session = FindEntity("AR Session");
-        reticle = FindEntity("Placement Reticle");
-        ring = FindEntity("Selection Ring");
-        var root = FindEntity("AR Catalog");
+        session = Find("AR Session");
+        camera = Find("AR Camera");
+        sun = Find("Sun");
+        reticle = Find("Placement Reticle");
+        ring = Find("Selection Ring");
+        var root = Find("AR Catalog");
         if (root >= 0)
         {
             foreach (var c in EntityGetChildren(root))
@@ -64,7 +89,10 @@ script ARPlacement : ConquerorScript
             var on = n == name;
             UISetColor("Item " + n, on ? 0.16 : 0.1, on ? 0.47 : 0.11, on ? 0.95 : 0.13, on ? 0.95 : 0.78);
         }
+        if (live) { InvokeMethod(session, "SetShowRaised", OnRaised(name)); }
     }
+
+    func OnRaised(name) { return StringContains(raisedItems, name); }
 
     func MouseRay()
     {
@@ -77,6 +105,7 @@ script ARPlacement : ConquerorScript
         if (ray == null || session < 0) { return null; }
         var o = ray.origin;
         var d = ray.direction;
+        if (live) { return InvokeMethod(session, "RaycastLive", o.x, o.y, o.z, d.x, d.y, d.z, OnRaised(selectedItem)); }
         return InvokeMethod(session, "RaycastPlanes", o.x, o.y, o.z, d.x, d.y, d.z);
     }
 
@@ -100,7 +129,7 @@ script ARPlacement : ConquerorScript
     {
         var src = catalog[selectedItem];
         if (src == null) { return; }
-        var camPos = EntityGetWorldPosition(FindEntity("AR Camera"));
+        var camPos = EntityGetWorldPosition(camera);
         var yaw = MathRadToDeg(MathAtan2(camPos.x - hit.point.x, camPos.z - hit.point.z));   // its front (+Z) toward the camera
         var e = Instantiate(src, hit.point.x, hit.point.y, hit.point.z, 0, yaw, 0);
         if (e == null || e < 0) { return; }
@@ -109,7 +138,9 @@ script ARPlacement : ConquerorScript
         EntitySetActive(e, true);
         var s = EntityGetScale(src);
         EntitySetScale(e, 0.01, 0.01, 0.01);
-        placed.Add({e: e, item: selectedItem, key: hit.key, scale: 1.0, base: s.x, yaw: yaw, pop: 0.0});
+        var p = {e: e, item: selectedItem, key: hit.key, scale: 1.0, base: live ? LiveSize(selectedItem) : s.x, yaw: yaw, pop: 0.0, turn: 0.0};
+        if (live) { PlaceLive(p, hit); }
+        placed.Add(p);
         placedCount = placed.Count;
         Select(placed.Count - 1);
         AudioPlayOneShotAt("Assets/AR/place.wav", hit.point.x, hit.point.y, hit.point.z, 0.6);
@@ -125,7 +156,7 @@ script ARPlacement : ConquerorScript
     func Remove(i)
     {
         if (i < 0 || i >= placed.Count) { return; }
-        EntityDestroy(placed[i].e);
+        Forget(placed[i]);
         placed.RemoveAt(i);
         placedCount = placed.Count;
         Select(-1);
@@ -133,10 +164,17 @@ script ARPlacement : ConquerorScript
 
     func ClearAll()
     {
-        foreach (var p in placed) { EntityDestroy(p.e); }
+        foreach (var p in placed) { Forget(p); }
         placed = [];
         placedCount = 0;
         Select(-1);
+    }
+
+    func Forget(p)
+    {
+        EntityDestroy(p.e);
+        if (p.shadow != null) { EntityDestroy(p.shadow); }
+        if (p.anchor != null) { ARRemoveAnchor(p.anchor); }
     }
 
     // The pop-in spring (ease-out-back) and applying the scale / rotation
@@ -145,14 +183,16 @@ script ARPlacement : ConquerorScript
         var k = p.pop >= 1.0 ? 1.0 : 1.0 + 2.2 * MathPow(p.pop - 1.0, 3.0) + 1.2 * MathPow(p.pop - 1.0, 2.0);
         var s = p.base * p.scale * MathMax(0.01, k);
         EntitySetScale(p.e, s, s, s);
-        EntitySetRotation(p.e, 0, p.yaw, 0);
+        EntitySetRotation(p.e, 0, p.yaw + p.turn, 0);
+        if (p.shadow != null) { ShadowUnder(p, s); }
     }
 
     func UpdateRing()
     {
         if (ring < 0) { return; }
-        EntitySetActive(ring, sel >= 0);
-        if (sel < 0) { return; }
+        var on = sel >= 0 && lost < 0.3;
+        EntitySetActive(ring, on);
+        if (!on) { return; }
         var b = EntityGetBounds(placed[sel].e, true);
         var pos = EntityGetWorldPosition(placed[sel].e);
         if (b == null) { EntitySetActive(ring, false); return; }
@@ -163,10 +203,259 @@ script ARPlacement : ConquerorScript
         EntitySetColor(ring, {r: 0.25, g: 0.7, b: 1.0, a: a});
     }
 
+    // ---- Live camera -------------------------------------------------------------------------------------------------
+
+    // The daylight and the sky of the simulated room are not the light of a real one: a soft light from the ceiling and the
+    // reflections of a neutral room (Assets/AR/room.hdr) take their place, as bright as the camera picture says
+    func StartLive()
+    {
+        live = true;
+        touch = true;
+        RenderSettingSet("Environment.Sky", "Auto");
+        SceneSetSkybox("Assets/AR/room.hdr");
+        RenderSettingSet("Shadows.Enabled", false);     // the soft shadows under the objects are in Assets/AR/Shadows
+        var window = Find("Window Light");
+        if (window >= 0) { EntitySetActive(window, false); }
+        if (sun >= 0) { EntitySetRotation(sun, -68, 24, 0); }
+        // The plant has 176 000 triangles: simpler versions for the distances it is looked at from
+        var plant = catalog["Floor Plant"];
+        var model = plant != null ? EntityFindChild(plant, "Model") : -1;
+        if (model >= 0)
+        {
+            EntityAddComponent(model, "AutoLODComponent");
+            EntitySetComponentField(model, "AutoLODComponent", "Levels", 2);
+            EntitySetComponentField(model, "AutoLODComponent", "Reduction", 0.35);
+            EntitySetComponentField(model, "AutoLODComponent", "ScreenSize1", 1.2);
+            EntitySetComponentField(model, "AutoLODComponent", "ScreenSize2", 0.45);
+        }
+        SelectItem(selectedItem);
+        SetText("DeviceText", "LIVE CAMERA");
+        ApplyLight();
+    }
+
+    func ApplyLight()
+    {
+        if (sun >= 0)
+        {
+            EntitySetComponentField(sun, "DirectionalLight", "Color", {x: light.r, y: light.g, z: light.b});
+            EntitySetComponentField(sun, "DirectionalLight", "Intensity", 0.9 * light.i);
+        }
+        RenderSettingSet("Lighting.AmbientIntensity", light.i);
+        RenderSettingSet("Environment.ReflectionIntensity", light.i);
+    }
+
+    // The estimate follows the room (ARGetLightEstimate); it is passed on when it changed by what can be seen
+    func UpdateLight()
+    {
+        var e = ARGetLightEstimate();
+        if (e == null) { return; }
+        var i = MathClamp(e.intensity, 0.3, 1.5);
+        if (MathAbs(i - light.i) < 0.015 && MathAbs(e.r - light.r) + MathAbs(e.b - light.b) < 0.02) { return; }
+        light = {i: i, r: e.r, g: e.g, b: e.b};
+        ApplyLight();
+    }
+
+    func PlaceLive(p, hit)
+    {
+        p.home = {x: hit.point.x, y: hit.point.y, z: hit.point.z};
+        Anchor(p);
+        // The shadow is an entity of its own: as a child it would count to the object when it is tapped
+        var e = CreateEntity("Shadow of " + p.item);
+        EntityAddComponent(e, "MeshRenderer");
+        EntitySetComponentField(e, "MeshRenderer", "Mesh", "Plane");
+        EntitySetComponentField(e, "MeshRenderer", "Texture", "Assets/AR/Shadows/" + p.item + ".png");
+        EntitySetComponentField(e, "MeshRenderer", "Unlit", true);
+        EntitySetComponentField(e, "MeshRenderer", "CastShadows", false);
+        EntitySetColor(e, {r: 1, g: 1, b: 1, a: 0.99});
+        p.shadow = e;
+    }
+
+    // The scanned pieces are larger than what is sold for a living room. In the simulated room everything is, in a real one it shows: the size of usual
+    // furniture (the armchair 79 x 91 cm, the footstool 46 cm high, the plant 87 cm, the shelves 125 cm, the side table 47 cm, the vase 28 cm)
+    func LiveSize(item)
+    {
+        if (item == "Lounge Chair") { return 0.78; }
+        if (item == "Ottoman") { return 0.74; }
+        if (item == "Floor Plant") { return 0.65; }
+        if (item == "Shelves") { return 0.8; }
+        if (item == "Side Table") { return 0.85; }
+        return 0.7;
+    }
+
+    // Where the soft shadow of each piece lies: the middle and half the size of its picture, for the model's own size (m)
+    func ShadowRect(item)
+    {
+        if (item == "Lounge Chair") { return {x: 0.000, z: -0.066, half: 1.235}; }
+        if (item == "Ottoman") { return {x: 0.002, z: 0.001, half: 0.826}; }
+        if (item == "Floor Plant") { return {x: -0.045, z: -0.047, half: 0.957}; }
+        if (item == "Shelves") { return {x: 0.0, z: 0.0, half: 1.179}; }
+        if (item == "Side Table") { return {x: 0.0, z: 0.0, half: 0.618}; }
+        return {x: 0.0, z: 0.0, half: 0.324};
+    }
+
+    func ShadowUnder(p, s)
+    {
+        var r = ShadowRect(p.item);
+        var a = MathDegToRad(p.yaw + p.turn);
+        var pos = EntityGetWorldPosition(p.e);
+        var x = r.x * s;
+        var z = r.z * s;
+        EntitySetPosition(p.shadow, pos.x + x * MathCos(a) + z * MathSin(a), pos.y + 0.002, pos.z - x * MathSin(a) + z * MathCos(a));
+        EntitySetRotation(p.shadow, 0, p.yaw + p.turn, 0);
+        EntitySetScale(p.shadow, r.half * s, 1, r.half * s);
+    }
+
+    // A new anchor where the object stands now
+    func Anchor(p)
+    {
+        if (p.anchor != null) { ARRemoveAnchor(p.anchor); }
+        p.yaw = MathNormalizeAngle(p.yaw + p.turn);
+        p.turn = 0.0;
+        p.anchor = ARCreateAnchor(p.home.x, p.home.y, p.home.z, 0.0);
+        p.anchorAt = null;
+    }
+
+    // Every object goes where its anchor is now. What stands on the floor stands at the height the floor has now; when a lower floor was found (the
+    // first one was a bed) it slides down along the line of sight, so it stays in the same place of the picture
+    func UpdateObjects(dt)
+    {
+        var follow = 1.0 - MathExp(-10.0 * dt);
+        var floorFound = GetScriptField(session, "floorFound") == true;
+        var floorHeight = GetScriptField(session, "floorHeight");
+        var eye = EntityGetWorldPosition(camera);
+        for (var i = 0; i < placed.Count; i++)
+        {
+            var p = placed[i];
+            EntitySetActive(p.e, lost < 0.3);
+            EntitySetActive(p.shadow, lost < 0.3);
+            if (lost > 0.0 || (dragging && i == sel)) { continue; }
+            if (p.key == "floor" && floorFound)
+            {
+                if (MathAbs(floorHeight - p.home.y) > 0.04 && eye.y > p.home.y + 0.1)
+                {
+                    var k = (eye.y - floorHeight) / (eye.y - p.home.y);
+                    p.home = {x: eye.x + (p.home.x - eye.x) * k, y: floorHeight, z: eye.z + (p.home.z - eye.z) * k};
+                    Anchor(p);
+                }
+                p.home.y = floorHeight;
+            }
+            // The device corrected its position by what the anchor moved since the last look (an anchor that is not tracked for a while changes nothing)
+            var a = p.anchor != null ? ARGetAnchor(p.anchor) : null;
+            if (a != null && a.tracking)
+            {
+                if (p.anchorAt != null)
+                {
+                    p.home.x += a.position.x - p.anchorAt.x;
+                    p.home.z += a.position.z - p.anchorAt.z;
+                    if (p.key != "floor") { p.home.y += a.position.y - p.anchorAt.y; }
+                    p.turn = MathNormalizeAngle(p.turn + a.yaw - p.anchorAt.yaw);
+                }
+                p.anchorAt = {x: a.position.x, y: a.position.y, z: a.position.z, yaw: a.yaw};
+            }
+            var pos = EntityGetWorldPosition(p.e);
+            EntitySetWorldPosition(p.e, pos.x + (p.home.x - pos.x) * follow, pos.y + (p.home.y - pos.y) * follow, pos.z + (p.home.z - pos.z) * follow);
+        }
+    }
+
+    func DragLive(p, ray)
+    {
+        if (ray == null) { return; }
+        var y = p.home.y;
+        if (OnRaised(p.item))
+        {
+            // From the table to the floor and back
+            var o = ray.origin;
+            var d = ray.direction;
+            var hit = InvokeMethod(session, "RaycastLive", o.x, o.y, o.z, d.x, d.y, d.z, true);
+            if (hit == null) { return; }
+            if (hit.key != p.key) { dragOffset = {x: 0.0, z: 0.0}; }
+            p.key = hit.key;
+            y = hit.y;
+        }
+        var g = PlaneAtHeight(ray, y);
+        if (g == null) { return; }
+        var eye = EntityGetWorldPosition(camera);
+        var x = g.x + dragOffset.x;
+        var z = g.z + dragOffset.z;
+        var far = MathSqrt((x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z));
+        var reach = GetScriptField(session, "reach");
+        if (far > reach) { x = eye.x + (x - eye.x) * reach / far; z = eye.z + (z - eye.z) * reach / far; }
+        p.home = {x: x, y: y, z: z};
+        EntitySetWorldPosition(p.e, x, y, z);
+    }
+
+    func Say(text)
+    {
+        hint = text;
+        hintTime = 2.6;
+    }
+
+    func Centimetres(p)
+    {
+        var b = EntityGetBounds(p.e, true);
+        if (b == null) { return ""; }
+        return MathRound(MathMax(b.size.x, b.size.z) * 100.0) + " x " + MathRound(b.size.y * 100.0) + " CM";
+    }
+
+    func LiveInstruction(state)
+    {
+        if (state == "Installing") { return "INSTALL GOOGLE PLAY SERVICES FOR AR, THEN COME BACK"; }
+        if (state == "Waiting for camera permission") { return "ALLOW THE CAMERA TO SEE YOUR ROOM"; }
+        if (state == "Initializing") { return "STARTING THE CAMERA..."; }
+        if (state != "Tracking")
+        {
+            var why = GetScriptField(session, "limitedReason");
+            if (why == "InsufficientLight") { return "TOO DARK  -  TURN ON A LIGHT"; }
+            if (why == "ExcessiveMotion") { return "TOO FAST  -  MOVE THE PHONE SLOWLY"; }
+            if (why == "InsufficientFeatures") { return "NOTHING TO HOLD ON TO  -  POINT AT A SPOT WITH MORE DETAIL"; }
+            if (why == "CameraUnavailable") { return "ANOTHER APP IS USING THE CAMERA"; }
+            if (why == "Relocalizing") { return "POINT THE PHONE AT THE PLACE YOU SAW BEFORE"; }
+            return "MOVE THE PHONE SLOWLY FROM SIDE TO SIDE";
+        }
+        if (hintTime > 0.0) { return hint; }
+        if (GetTouchCount() >= 2 && sel >= 0) { return Centimetres(placed[sel]); }
+        if (dragging) { return "DRAG IT ALONG THE FLOOR"; }
+        if (sel >= 0) { return "DRAG TO MOVE     PINCH TO RESIZE     TWIST TO ROTATE"; }
+        if (GetScriptField(session, "planeCount") == 0) { return "POINT AT THE FLOOR AND MOVE THE PHONE SLOWLY"; }
+        var where = OnRaised(selectedItem) ? "THE FLOOR OR A TABLE" : "THE FLOOR";
+        if (placed.Count == 0) { return "TAP " + where + " TO PLACE THE " + StringToUpper(selectedItem); }
+        return "TAP " + where + " TO PLACE     TAP AN OBJECT TO SELECT IT";
+    }
+
+    func LiveStatus(state)
+    {
+        var text = GetScriptField(session, "floorFound") == true ? "FLOOR FOUND" : "LOOKING FOR THE FLOOR";
+        if (state != "Tracking") { text = StringToUpper(state); }
+        if (placed.Count > 0) { text = text + "     OBJECTS  " + placed.Count; }
+        return showTimings ? text + "     " + timings : text;
+    }
+
+    func CountFrames(dt)
+    {
+        frames += 1.0;
+        framesTime += dt;
+        slowestFrame = MathMax(slowestFrame, dt);
+        if (framesTime < 1.0) { return; }
+        timings = MathRound(frames / framesTime) + " FPS     SLOWEST " + MathRound(slowestFrame * 1000.0) + " MS";
+        frames = 0.0;
+        slowestFrame = 0.0;
+        framesTime = 0.0;
+    }
+
+    // ---- UI -----------------------------------------------------------------------------------------------------------
+
+    func SetText(name, text)
+    {
+        if (shownTexts[name] == text) { return; }
+        shownTexts[name] = text;
+        UISetText(name, text);
+    }
+
     func Instruction()
     {
         var state = session >= 0 ? GetScriptField(session, "trackingState") : "Tracking";
         var planes = session >= 0 ? GetScriptField(session, "planeCount") : 0;
+        if (live) { return LiveInstruction(state); }
         if (state == "Initializing") { return "STARTING THE AR SESSION..."; }
         if (state == "Limited") { return "TRACKING LIMITED  -  MOVE THE DEVICE MORE SLOWLY"; }
         if (planes == 0) { return "MOVE YOUR DEVICE SLOWLY TO FIND SURFACES"; }
@@ -184,32 +473,33 @@ script ARPlacement : ConquerorScript
     {
         var state = session >= 0 ? GetScriptField(session, "trackingState") : "Tracking";
         var planes = session >= 0 ? GetScriptField(session, "planeCount") : 0;
-        UISetText("InstructionText", Instruction());
+        SetText("InstructionText", Instruction());
         var scanning = state != "Tracking" || planes == 0;
         UISetVisible("ScanIcon", scanning);
         if (scanning) { UISetPosition("ScanIcon", -560 + MathSin(clock * 2.4) * 18.0, -70); UISetRotation("ScanIcon", MathSin(clock * 2.4) * 10.0); }
-        UISetText("StatusText", "AR SESSION  " + StringToUpper(state) + "     PLANES  " + planes + "     OBJECTS  " + placed.Count);
+        SetText("StatusText", live ? LiveStatus(state) : "AR SESSION  " + StringToUpper(state) + "     PLANES  " + planes + "     OBJECTS  " + placed.Count);
         if (state == "Tracking") { UISetColor("StatusDot", 0.25, 0.9, 0.45, 1); }
         else { UISetColor("StatusDot", 1.0, 0.72, 0.15, 1); }
         var show = session >= 0 && GetScriptField(session, "showPlanes") == true;
-        UISetText("Planes", show ? "PLANES  ON" : "PLANES  OFF");
-        // A phone with a real AR session: its camera and the finger gestures instead of the simulation and the mouse
-        if (ARIsAvailable() && !liveShown)
-        {
-            liveShown = true;
-            touch = true;
-            UISetText("DeviceText", "LIVE CAMERA");
-        }
+        SetText("Planes", show ? "PLANES  ON" : "PLANES  OFF");
         if (touch && !touchShown)
         {
             touchShown = true;
-            UISetText("HintText", "TAP PLACE / SELECT     DRAG MOVE     PINCH SIZE     TWIST ROTATE");
+            SetText("HintText", "TAP PLACE / SELECT     DRAG MOVE     PINCH SIZE     TWIST ROTATE");
         }
     }
 
     func Update(dt)
     {
         clock += dt;
+        if (!live && ARIsAvailable()) { StartLive(); }
+        if (live)
+        {
+            hintTime = MathMax(0.0, hintTime - dt);
+            lost = GetScriptField(session, "trackingState") == "Tracking" ? 0.0 : lost + dt;
+            UpdateLight();
+            if (showTimings) { CountFrames(dt); }
+        }
         foreach (var ev in UIGetEvents())
         {
             if (ev.type != "Click") { continue; }
@@ -221,7 +511,11 @@ script ARPlacement : ConquerorScript
             else if (n == "Reset")
             {
                 ClearAll();
-                if (session >= 0) { InvokeMethod(session, "ResetSession"); }
+                if (session >= 0)
+                {
+                    InvokeMethod(session, "ResetSession");
+                    if (live) { InvokeMethod(session, "SetShowPlanes", true); }
+                }
             }
         }
         // Keyboard shortcuts: 1-6 catalog, Delete deletes
@@ -230,6 +524,7 @@ script ARPlacement : ConquerorScript
 
         var fingers = GetTouchCount();
         if (fingers > 0) { touch = true; }
+        var dragWas = dragging;
         var overUI = UIIsPointerOver();
         var ray = MouseRay();
         // Tap: first a placed object (select + start dragging), otherwise place on the plane
@@ -258,11 +553,13 @@ script ARPlacement : ConquerorScript
         {
             tapPending = false;
             dragging = false;
+            if (live && dragWas && sel >= 0) { Anchor(placed[sel]); }
             Gesture();
         }
         if (!IsMouseButtonPressed(0))
         {
             dragging = false;
+            if (live && dragWas && sel >= 0) { Anchor(placed[sel]); }
             if (tapPending)
             {
                 tapPending = false;
@@ -270,7 +567,8 @@ script ARPlacement : ConquerorScript
                 if (MathAbs(m.x - tapX) + MathAbs(m.y - tapY) < 40.0) { TapPlane(ray); }
             }
         }
-        if (dragging && sel >= 0)
+        if (dragging && sel >= 0 && live) { DragLive(placed[sel], ray); }
+        else if (dragging && sel >= 0)
         {
             var p = placed[sel];
             var cur = EntityGetWorldPosition(p.e);
@@ -291,6 +589,7 @@ script ARPlacement : ConquerorScript
             if (IsKeyPressed("Shift")) { placed[sel].yaw = MathNormalizeAngle(placed[sel].yaw + wheel * 15.0); }
             else { placed[sel].scale = MathClamp(placed[sel].scale * (1.0 + wheel * 0.08), minScale, maxScale); }
         }
+        if (live) { UpdateObjects(dt); }
         foreach (var pl in placed)
         {
             if (pl.pop < 1.0) { pl.pop = MathMin(1.0, pl.pop + dt / 0.38); }
@@ -300,9 +599,10 @@ script ARPlacement : ConquerorScript
         if (reticle >= 0)
         {
             // If the cursor is over a placed object the tap selects it: the indicator hides
-            var rh = (!overUI && !dragging && (!touch || fingers == 1) && PickPlaced(ray) < 0) ? PlaneHit(ray) : null;
-            EntitySetActive(reticle, rh != null);
-            if (rh != null)
+            var rh = (!overUI && !dragging && lost == 0.0 && (!touch || fingers == 1) && PickPlaced(ray) < 0) ? PlaneHit(ray) : null;
+            var there = rh != null && rh.blocked != true;
+            EntitySetActive(reticle, there);
+            if (there)
             {
                 EntitySetPosition(reticle, rh.point.x, rh.y + 0.009, rh.point.z);
                 EntitySetRotation(reticle, 0, clock * 25.0, 0);
@@ -317,9 +617,24 @@ script ARPlacement : ConquerorScript
     // Place on the plane under the finger / the cursor, or deselect
     func TapPlane(ray)
     {
+        if (live && lost > 0.0) { return; }
         var hit = PlaneHit(ray);
-        if (hit != null) { Place(hit); }
-        else { Select(-1); }
+        if (hit != null && hit.blocked == true)
+        {
+            Select(-1);
+            Say("THE " + StringToUpper(selectedItem) + " STANDS ON THE FLOOR  -  TAP THE FLOOR");
+        }
+        else if (hit != null)
+        {
+            Place(hit);
+            // Something stands now: the dots on the floor are not in the way of looking at it (PLANES shows them again)
+            if (live && placed.Count == 1) { InvokeMethod(session, "SetShowPlanes", false); }
+        }
+        else
+        {
+            if (live && sel < 0) { Say("NO FLOOR FOUND THERE YET  -  POINT AT IT AND MOVE SLOWLY"); }
+            Select(-1);
+        }
     }
 
     // Two fingers on the selected object (ARTransformer): the change of their distance = size, of their direction = rotation

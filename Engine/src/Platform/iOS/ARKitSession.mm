@@ -38,6 +38,8 @@ namespace Conqueror::ARKitBridge
         int s_TexW = 0, s_TexH = 0;
         bool s_HasImage = false;
         std::vector<uint8_t> s_Rgba;
+        NSMutableDictionary<NSNumber*, ARAnchor*>* s_Anchors = nil;   // the number the engine knows -> the anchor as it was added
+        uint64_t s_NextAnchor = 1;
 
         glm::mat4 ToGlm(const simd_float4x4& m)
         {
@@ -169,6 +171,14 @@ namespace Conqueror::ARKitBridge
                     p.Type = 2;
                 else if (ARPlaneAnchor.classificationSupported && pa.classification == ARPlaneClassificationCeiling)
                     p.Type = 1;
+                if (ARPlaneAnchor.classificationSupported)
+                    switch (pa.classification)
+                    {
+                        case ARPlaneClassificationFloor: p.Hint = ARCore::SurfaceLabel::Floor; break;
+                        case ARPlaneClassificationTable:
+                        case ARPlaneClassificationSeat: p.Hint = ARCore::SurfaceLabel::Raised; break;
+                        default: break;
+                    }
                 // Boundary: the anchor's local XZ, relative to the centre (like ARCore's polygon)
                 ARPlaneGeometry* geo = pa.geometry;
                 for (NSUInteger i = 0; geo && i < geo.boundaryVertexCount; ++i)
@@ -177,6 +187,40 @@ namespace Conqueror::ARKitBridge
                     p.Polygon.emplace_back(v.x - center.x, v.z - center.z);
                 }
                 planes.push_back(std::move(p));
+            }
+        }
+    }
+
+    namespace
+    {
+        // The colour of a light of this temperature, linear, green = 1 (Tanner Helland's fit of the black body colours)
+        glm::vec3 ColorOfTemperature(float kelvin)
+        {
+            const float t = std::clamp(kelvin, 1500.0f, 15000.0f) / 100.0f;
+            const float r = t <= 66.0f ? 255.0f : 329.698727f * std::pow(t - 60.0f, -0.1332047592f);
+            const float g = t <= 66.0f ? 99.4708025861f * std::log(t) - 161.1195681661f : 288.1221695283f * std::pow(t - 60.0f, -0.0755148492f);
+            const float b = t >= 66.0f ? 255.0f : t <= 19.0f ? 0.0f : 138.5177312231f * std::log(t - 10.0f) - 305.0447927307f;
+            const auto linear = [](float v) { return std::pow(std::clamp(v, 0.0f, 255.0f) / 255.0f, 2.2f); };
+            const glm::vec3 c(linear(r), linear(g), linear(b));
+            return c / std::max(c.y, 1e-3f);
+        }
+
+        void ReadRoom(ARFrame* frame, Room& room)
+        {
+            // The points the device follows: they tell a bed from the floor before the floor itself is found
+            if (ARPointCloud* cloud = frame.rawFeaturePoints)
+                for (NSUInteger i = 0; i < cloud.count; ++i)
+                {
+                    const vector_float3 p = cloud.points[i];
+                    room.Points.emplace_back(p.x, p.y, p.z, 1.0f);
+                    room.Ids.push_back((int32_t)cloud.identifiers[i]);
+                }
+            if (ARLightEstimate* light = frame.lightEstimate)
+            {
+                // 1000 lumen: a normally lit room; the white point against 6500 K
+                room.Light.Valid = light.ambientIntensity > 0.0;
+                room.Light.Intensity = (float)light.ambientIntensity / 1000.0f;
+                room.Light.Color = ColorOfTemperature((float)light.ambientColorTemperature) / ColorOfTemperature(6500.0f);
             }
         }
     }
@@ -217,6 +261,7 @@ namespace Conqueror::ARKitBridge
         if (s_Session)
             [s_Session pause];
         s_Session = nil;
+        s_Anchors = nil;
         s_Running = false;
         s_CamValid = false;
         s_HasImage = false;
@@ -228,7 +273,7 @@ namespace Conqueror::ARKitBridge
         }
     }
 
-    void Update(std::string& state, std::string& error, std::vector<ARCore::Plane>& planes)
+    void Update(std::string& state, std::string& error, std::string& failure, std::vector<ARCore::Plane>& planes, Room& room)
     {
         if (!s_Running || !s_Session)
             return;
@@ -256,6 +301,16 @@ namespace Conqueror::ARKitBridge
                 case ARTrackingStateLimited: state = "Limited"; break;
                 default: state = "Initializing"; break;
             }
+            failure.clear();
+            if (camera.trackingState == ARTrackingStateLimited)
+                switch (camera.trackingStateReason)
+                {
+                    case ARTrackingStateReasonExcessiveMotion: failure = "ExcessiveMotion"; break;
+                    case ARTrackingStateReasonInsufficientFeatures: failure = "InsufficientFeatures"; break;
+                    case ARTrackingStateReasonRelocalizing: failure = "Relocalizing"; break;
+                    case ARTrackingStateReasonInitializing: state = "Initializing"; break;
+                    default: break;
+                }
             const UIInterfaceOrientation orientation = Orientation();
             const CGSize viewport = ViewportPoints();
             s_CamValid = camera.trackingState != ARTrackingStateNotAvailable;
@@ -271,6 +326,7 @@ namespace Conqueror::ARKitBridge
                 s_FovY = f > 0.0f ? glm::degrees(2.0f * std::atan(1.0f / f)) : 0.0f;
             }
             ReadPlanes(frame, planes);
+            ReadRoom(frame, room);
             CopyCameraImage(frame, orientation, viewport);
         }
     }
@@ -287,6 +343,54 @@ namespace Conqueror::ARKitBridge
     }
 
     float CameraFovY() { return s_CamValid ? s_FovY : 0.0f; }
+
+    uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation)
+    {
+        if (!s_Running || !s_Session || !s_CamValid)
+            return 0;
+        glm::mat4 m = glm::mat4_cast(rotation);
+        m[3] = glm::vec4(position, 1.0f);
+        simd_float4x4 t;
+        for (int c = 0; c < 4; ++c)
+            t.columns[c] = simd_make_float4(m[c][0], m[c][1], m[c][2], m[c][3]);
+        ARAnchor* anchor = [[ARAnchor alloc] initWithTransform:t];
+        [s_Session addAnchor:anchor];
+        if (!s_Anchors)
+            s_Anchors = [NSMutableDictionary new];
+        s_Anchors[@(s_NextAnchor)] = anchor;
+        return s_NextAnchor++;
+    }
+
+    ARCore::AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation)
+    {
+        ARAnchor* added = s_Anchors[@(anchor)];
+        if (!s_Running || !added)
+            return ARCore::AnchorState::None;
+        @autoreleasepool
+        {
+            // The frame holds the corrected one (it arrives a frame or two after it was added)
+            ARAnchor* now = added;
+            for (ARAnchor* candidate in s_Session.currentFrame.anchors)
+                if ([candidate.identifier isEqual:added.identifier])
+                {
+                    now = candidate;
+                    break;
+                }
+            const glm::mat4 m = ToGlm(now.transform);
+            position = glm::vec3(m[3]);
+            rotation = glm::normalize(glm::quat_cast(glm::mat3(m)));
+        }
+        return s_Session.currentFrame.camera.trackingState == ARTrackingStateNormal ? ARCore::AnchorState::Tracking : ARCore::AnchorState::Paused;
+    }
+
+    void RemoveAnchor(uint64_t anchor)
+    {
+        if (ARAnchor* added = s_Anchors[@(anchor)])
+        {
+            [s_Session removeAnchor:added];
+            [s_Anchors removeObjectForKey:@(anchor)];
+        }
+    }
 
     bool Raycast(float pixelX, float pixelY, ARCore::HitResult& out)
     {

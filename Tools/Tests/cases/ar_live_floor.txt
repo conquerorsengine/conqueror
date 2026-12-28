@@ -1,0 +1,58 @@
+# template: ar
+# User (28 December, Galaxy A24): the AR app takes the bed for the floor, the furniture is far too big, "PLANES 0" while an object stands. The device is
+# played by ar_device. Every step has its check in ar_live_floor.cqs: 1 only the bed is seen; 2 feature points beside it lie lower: the floor is there, the
+# chair already placed moves down; 3 the floor's plane comes, the bed is a raised surface; 4 a mirror image under the floor; 5 a tap on the bed places no
+# chair but a vase; 6 the planes are gone, the floor stays; 7 the device corrects its position; 8 a dim warm room; 9 tracking lost: nothing is drawn at a wrong place; then found again
+timeout 120
+cvar t.MaxFPS 60
+wait 20
+focus Game
+script_errors mark
+play
+wait 60
+ar_device on
+ar_device state Tracking
+ar_device camera 0 1.5 0 -32 0
+ar_device light 1.0
+ar_device plane 1 up 0.5 0.35 -3.2 1.9 -1.6
+wait 60
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device points 0 -1.5 -3 0.2 -1.2 80
+wait 150
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device plane 2 up 0 -1.6 -3.4 0.3 -1.2
+wait 60
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device plane 3 up -0.6 -1.4 -3.2 0.1 -1.4
+ar_device points -0.6 -1.4 -3.2 0.1 -1.4 60
+wait 60
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device remove all
+wait 60
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device correct 0.12 0 0
+wait 60
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device light 0.4 1.2 1.0 0.7
+wait 120
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device state Limited ExcessiveMotion
+wait 40
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+entity expect_active "Placed Lounge Chair 1" false
+ar_device state Tracking
+wait 40
+entity expect_active "Placed Lounge Chair 1" true
+entity expect_active LiveOK1 true
+entity expect_active LiveOK2 true
+entity expect_active LiveOK3 true
+entity expect_active LiveOK4 true
+entity expect_active LiveOK5 true
+entity expect_active LiveOK6 true
+entity expect_active LiveOK7 true
+entity expect_active LiveOK8 true
+entity expect_active LiveOK9 true
+script_errors expect 0
+stop
+quit

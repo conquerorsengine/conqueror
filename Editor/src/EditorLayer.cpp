@@ -8021,6 +8021,74 @@ namespace Conqueror::Editor
             ARCore::SetTestPicture(a[1] == "off" ? "" : a[1], value(2), value(3), value(4));
             return true;
         });
+        // ar_device: a phone in an AR session without a phone. What the device would report is written here, the scripts, the floor recognition and
+        // the anchors run as on a phone.  on | off | state <state> [<failure>] | camera <x> <y> <z> [<pitch> <yaw>] [<fov>]
+        // | plane <id> <up | down> <y> <x0> <z0> <x1> <z1> | remove <id> | points <y> <x0> <z0> <x1> <z1> <count> | light <intensity> [<r> <g> <b>]
+        // | correct <x> <y> <z> (the device corrects its position: the anchors move by it)
+        Automation::RegisterCommand("ar_device", [](const Args& a, std::string& err) {
+            const auto value = [&a](size_t i, float otherwise) { return a.size() > i ? std::stof(a[i]) : otherwise; };
+            const std::string what = a.size() > 1 ? a[1] : "";
+            if (what == "off")
+            {
+                ARCore::EndTest();
+                return true;
+            }
+            ARCore::TestDevice* device = ARCore::Test(what == "on");
+            if (what == "on")
+                return true;
+            if (!device) { err = "ar_device on first"; return false; }
+            if (what == "state" && a.size() > 2)
+            {
+                device->State = a[2];
+                device->Failure = a.size() > 3 ? a[3] : "";
+            }
+            else if (what == "camera" && a.size() > 4)
+            {
+                device->CameraPosition = { value(2, 0.0f), value(3, 0.0f), value(4, 0.0f) };
+                device->CameraRotation = glm::angleAxis(glm::radians(value(6, 0.0f)), glm::vec3(0.0f, 1.0f, 0.0f))
+                                       * glm::angleAxis(glm::radians(value(5, 0.0f)), glm::vec3(1.0f, 0.0f, 0.0f));
+                device->FovY = value(7, device->FovY);
+            }
+            else if (what == "plane" && a.size() > 8)
+            {
+                ARCore::Plane plane;
+                plane.Id = (uint64_t)std::stoull(a[2]);
+                plane.Type = a[3] == "down" ? 1 : 0;
+                const float x0 = value(5, 0.0f), z0 = value(6, 0.0f), x1 = value(7, 0.0f), z1 = value(8, 0.0f);
+                plane.Position = { (x0 + x1) * 0.5f, value(4, 0.0f), (z0 + z1) * 0.5f };
+                plane.ExtentX = std::abs(x1 - x0);
+                plane.ExtentZ = std::abs(z1 - z0);
+                const float hx = plane.ExtentX * 0.5f, hz = plane.ExtentZ * 0.5f;
+                // Cut corners like the outlines of a device, not a plain rectangle
+                const float c = std::min(hx, hz) * 0.25f;
+                plane.Polygon = { { -hx + c, -hz }, { hx - c, -hz }, { hx, -hz + c }, { hx, hz - c }, { hx - c, hz }, { -hx + c, hz }, { -hx, hz - c }, { -hx, -hz + c } };
+                std::erase_if(device->Planes, [&plane](const ARCore::Plane& p) { return p.Id == plane.Id; });
+                device->Planes.push_back(plane);
+            }
+            else if (what == "remove" && a.size() > 2)
+                std::erase_if(device->Planes, [&a](const ARCore::Plane& p) { return a[2] == "all" || std::to_string(p.Id) == a[2]; });
+            else if (what == "points" && a.size() > 7)
+            {
+                const int count = std::max(std::atoi(a[7].c_str()), 1), side = std::max((int)std::ceil(std::sqrt((float)count)), 1);
+                for (int i = 0; i < count; ++i)
+                {
+                    // A jittered grid; the heights within a centimetre as from a device
+                    const float u = ((float)(i % side) + 0.5f) / (float)side, v = ((float)(i / side) + 0.5f) / (float)side;
+                    device->Points.emplace_back(glm::mix(value(3, 0.0f), value(5, 0.0f), u), value(2, 0.0f) + 0.01f * std::sin((float)i * 12.9898f),
+                                                glm::mix(value(4, 0.0f), value(6, 0.0f), v), 0.8f);
+                }
+            }
+            else if (what == "light" && a.size() > 2)
+                device->Light = { true, value(2, 1.0f), { value(3, 1.0f), value(4, 1.0f), value(5, 1.0f) } };
+            else if (what == "correct" && a.size() > 4)
+                device->Correction = { value(2, 0.0f), value(3, 0.0f), value(4, 0.0f) };
+            else
+            {
+                err = "ar_device on | off | state | camera | plane | remove | points | light | correct";
+                return false;
+            }
+            return true;
+        });
         // viewport_region: the same statistic on the Viewport (scene view) image
         Automation::RegisterCommand("viewport_region", [this, regionProbe](const Args& a, std::string& err) {
             return regionProbe(m_ViewportPanel ? m_ViewportPanel->GetFramebuffer() : nullptr, a, err);

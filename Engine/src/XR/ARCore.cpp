@@ -1,4 +1,5 @@
 #include "ARCore.h"
+#include "ARSurfaces.h"
 
 #include "Core/Logging/Log.h"
 #include "Core/Project/Project.h"
@@ -6,12 +7,16 @@
 #include "Renderer/RHI/Shader.h"
 #include "Renderer/RHI/Texture.h"
 
-#include <algorithm>
 #include <glad/glad.h>
 #endif
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <unordered_map>
 
 #if defined(__ANDROID__)
     #include "Core/Application.h"
@@ -22,10 +27,6 @@
     #include <android_native_app_glue.h>
     #include <dlfcn.h>
     #include <jni.h>
-
-    #include <algorithm>
-    #include <chrono>
-    #include <cmath>
 #elif defined(CQ_PLATFORM_IOS)
     // iPhone / iPad: the same AR functions with Apple ARKit (Platform/iOS/ARKitSession.mm, 256)
     #include "XR/ARKitBridge.h"
@@ -37,7 +38,62 @@ namespace Conqueror::ARCore
     {
         std::string s_State = "Unavailable";
         std::string s_Error;
+        std::string s_Failure;
         std::vector<Plane> s_Planes;
+        SurfaceMap s_Surfaces;
+        LightEstimate s_Light;
+        uint64_t s_PlanesVersion = 0, s_PlanesSignature = 0;
+        std::chrono::steady_clock::time_point s_LastUpdate{};
+
+        void ForgetRoom()
+        {
+            s_Planes.clear();
+            s_Surfaces.Reset();
+            s_Light = {};
+            s_Failure.clear();
+            ++s_PlanesVersion;
+            s_PlanesSignature = 0;
+            s_LastUpdate = {};
+        }
+
+        // The part all devices share, after a new frame: which plane is the floor, did a plane change, the light without flicker
+        void AfterUpdate(const glm::vec3& camera, const LightEstimate& light)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            const float seconds = s_LastUpdate.time_since_epoch().count() == 0 ? 1.0f / 30.0f
+                                                                                : std::clamp(std::chrono::duration<float>(now - s_LastUpdate).count(), 0.0f, 0.25f);
+            s_LastUpdate = now;
+            s_Surfaces.Update(s_Planes, camera, seconds);
+            uint64_t signature = 1469598103934665603ull;
+            const auto mix = [&signature](uint64_t v) { signature = (signature ^ v) * 1099511628211ull; };
+            const auto place = [&mix](float v) { mix((uint64_t)(int64_t)std::lround(v * 500.0f)); };   // 2 mm
+            for (const Plane& plane : s_Planes)
+            {
+                mix(plane.Id);
+                mix((uint64_t)plane.Label);
+                for (int i = 0; i < 3; ++i)
+                    place(plane.Position[i]);
+                for (int i = 0; i < 4; ++i)
+                    place(plane.Rotation[i]);
+                for (const glm::vec2& v : plane.Polygon)
+                {
+                    place(v.x);
+                    place(v.y);
+                }
+            }
+            if (signature != s_PlanesSignature)
+            {
+                s_PlanesSignature = signature;
+                ++s_PlanesVersion;
+            }
+            if (light.Valid)
+            {
+                const float k = s_Light.Valid ? 1.0f - std::exp(-seconds * 3.0f) : 1.0f;
+                s_Light.Intensity = glm::mix(s_Light.Intensity, light.Intensity, k);
+                s_Light.Color = glm::mix(s_Light.Color, light.Color, k);
+                s_Light.Valid = true;
+            }
+        }
     }
 
     bool WantedAtStartup()
@@ -58,12 +114,16 @@ namespace Conqueror::ARCore
 
     const std::string& GetTrackingState() { return s_State; }
     const std::string& GetError() { return s_Error; }
+    const std::string& GetTrackingFailure() { return s_Failure; }
     const std::vector<Plane>& GetPlanes() { return s_Planes; }
+    uint64_t PlanesVersion() { return s_PlanesVersion; }
+    const Floor& GetFloor() { return s_Surfaces.GetFloor(); }
+    const LightEstimate& GetLightEstimate() { return s_Light; }
 
 #if defined(CQ_PLATFORM_IOS)
     bool Start()
     {
-        s_Planes.clear();
+        ForgetRoom();
         const bool ok = ARKitBridge::Start(s_State, s_Error);
         if (!ok)
             CQ_CORE_WARN("[ARKit] {0}", s_Error);
@@ -72,10 +132,25 @@ namespace Conqueror::ARCore
     void Stop()
     {
         ARKitBridge::Stop();
-        s_Planes.clear();
+        ForgetRoom();
         s_State = "Unavailable";
     }
-    void Update() { ARKitBridge::Update(s_State, s_Error, s_Planes); }
+    void Update()
+    {
+        const uint64_t before = ARKitBridge::FramesUpdated();
+        ARKitBridge::Room room;
+        ARKitBridge::Update(s_State, s_Error, s_Failure, s_Planes, room);
+        glm::vec3 position(0.0f);
+        glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+        if (ARKitBridge::FramesUpdated() == before || !ARKitBridge::CameraPose(position, rotation))
+            return;
+        if (!room.Points.empty())
+            s_Surfaces.AddPoints(&room.Points[0].x, room.Ids.data(), (int)room.Points.size(), position);
+        AfterUpdate(position, room.Light);
+    }
+    uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation) { return ARKitBridge::CreateAnchor(position, rotation); }
+    AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation) { return ARKitBridge::AnchorPose(anchor, position, rotation); }
+    void RemoveAnchor(uint64_t anchor) { ARKitBridge::RemoveAnchor(anchor); }
     bool IsRunning() { return ARKitBridge::IsRunning(); }
     bool CameraPose(glm::vec3& position, glm::quat& rotation) { return ARKitBridge::CameraPose(position, rotation); }
     float CameraFovY() { return ARKitBridge::CameraFovY(); }
@@ -95,6 +170,26 @@ namespace Conqueror::ARCore
         };
         TestFeed* s_Test = nullptr;   // deleted by "off" while the graphics context lives, never by the end of the process
         uint64_t s_TestFrames = 0;
+        struct TestAnchor { glm::vec3 Position; glm::quat Rotation; };
+        std::unique_ptr<TestDevice> s_Device;
+        std::unordered_map<uint64_t, TestAnchor> s_TestAnchors;
+        uint64_t s_NextTestAnchor = 1;
+    }
+    TestDevice* Test(bool create)
+    {
+        if (!s_Device && create)
+        {
+            s_Device = std::make_unique<TestDevice>();
+            ForgetRoom();
+        }
+        return s_Device.get();
+    }
+    void EndTest()
+    {
+        s_Device.reset();
+        s_TestAnchors.clear();
+        ForgetRoom();
+        s_State = "Unavailable";
     }
     void SetTestPicture(const std::string& file, float from, float to, float step)
     {
@@ -115,9 +210,22 @@ namespace Conqueror::ARCore
         s_Test->Step = step;
     }
     bool Start() { s_State = "Unavailable"; s_Error = "ARCore runs on Android phones and tablets, ARKit on iPhone and iPad"; return false; }
-    void Stop() { SetTestPicture("", 0.0f, 0.0f, 0.0f); }
+    void Stop()
+    {
+        SetTestPicture("", 0.0f, 0.0f, 0.0f);
+        EndTest();
+    }
     void Update()
     {
+        if (s_Device)
+        {
+            s_State = s_Device->State;
+            s_Failure = s_Device->Failure;
+            s_Planes = s_Device->Planes;
+            if (!s_Device->Points.empty())
+                s_Surfaces.AddPoints(&s_Device->Points[0].x, nullptr, (int)s_Device->Points.size(), s_Device->CameraPosition);
+            AfterUpdate(s_Device->CameraPosition, s_Device->Light);
+        }
         if (!s_Test)
             return;
         if (!s_Test->Program)
@@ -173,10 +281,34 @@ namespace Conqueror::ARCore
         ++s_TestFrames;
         s_Test->At = s_Test->Step >= 0.0f ? std::min(s_Test->At + s_Test->Step, s_Test->To) : std::max(s_Test->At + s_Test->Step, s_Test->To);
     }
-    bool IsRunning() { return false; }
-    bool CameraPose(glm::vec3&, glm::quat&) { return false; }
-    float CameraFovY() { return 0.0f; }
+    bool IsRunning() { return s_Device != nullptr; }
+    bool CameraPose(glm::vec3& position, glm::quat& rotation)
+    {
+        if (!s_Device)
+            return false;
+        position = s_Device->CameraPosition;
+        rotation = s_Device->CameraRotation;
+        return true;
+    }
+    float CameraFovY() { return s_Device ? s_Device->FovY : 0.0f; }
     bool Raycast(float, float, HitResult&) { return false; }
+    uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation)
+    {
+        if (!s_Device)
+            return 0;
+        s_TestAnchors[s_NextTestAnchor] = { position - s_Device->Correction, rotation };
+        return s_NextTestAnchor++;
+    }
+    AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation)
+    {
+        const auto it = s_TestAnchors.find(anchor);
+        if (!s_Device || it == s_TestAnchors.end())
+            return AnchorState::None;
+        position = it->second.Position + s_Device->Correction;
+        rotation = it->second.Rotation;
+        return s_Device->State == "Tracking" ? AnchorState::Tracking : AnchorState::Paused;
+    }
+    void RemoveAnchor(uint64_t anchor) { s_TestAnchors.erase(anchor); }
     uint32_t BackgroundTexture() { return s_Test ? s_Test->Texture : 0; }
     uint64_t FramesUpdated() { return s_TestFrames; }
 #else
@@ -185,14 +317,15 @@ namespace Conqueror::ARCore
         // ------------------------------------------------------------ ARCore C API (our own declarations for interop;
         // Google's header is not in the repository). The types are opaque, the enums int32_t (arcore_c_api.h AR_DEFINE_ENUM)
         struct ArSession; struct ArConfig; struct ArFrame; struct ArCamera; struct ArPose; struct ArTrackable; struct ArTrackableList;
-        struct ArHitResult; struct ArHitResultList;
+        struct ArHitResult; struct ArHitResultList; struct ArAnchor; struct ArPointCloud; struct ArLightEstimate;
         using ArStatus = int32_t;
         constexpr int32_t AR_SUCCESS = 0, AR_ERROR_SESSION_PAUSED = -3, AR_ERROR_CAMERA_PERMISSION_NOT_GRANTED = -9;
         constexpr int32_t AR_AVAILABILITY_UNKNOWN_CHECKING = 1, AR_AVAILABILITY_SUPPORTED_NOT_INSTALLED = 201,
                           AR_AVAILABILITY_SUPPORTED_APK_TOO_OLD = 202, AR_AVAILABILITY_SUPPORTED_INSTALLED = 203;
         constexpr int32_t AR_INSTALL_STATUS_INSTALLED = 0;
-        constexpr int32_t AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL = 3, AR_FOCUS_MODE_AUTO = 1, AR_LIGHT_ESTIMATION_MODE_DISABLED = 0;
-        constexpr int32_t AR_TRACKING_STATE_TRACKING = 0, AR_TRACKING_STATE_PAUSED = 1;
+        constexpr int32_t AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL = 3, AR_FOCUS_MODE_AUTO = 1, AR_LIGHT_ESTIMATION_MODE_AMBIENT_INTENSITY = 1,
+                          AR_LIGHT_ESTIMATE_STATE_VALID = 1;
+        constexpr int32_t AR_TRACKING_STATE_TRACKING = 0, AR_TRACKING_STATE_PAUSED = 1, AR_TRACKING_STATE_STOPPED = 2;
         constexpr int32_t AR_TRACKABLE_PLANE = 0x41520101;
         constexpr int32_t AR_COORDINATES_2D_TEXTURE_NORMALIZED = 1, AR_COORDINATES_2D_OPENGL_NORMALIZED_DEVICE_COORDINATES = 6;
         constexpr GLenum kTextureExternalOES = 0x8D65;
@@ -248,7 +381,26 @@ namespace Conqueror::ARCore
             X(void, ArHitResult_create, (const ArSession*, ArHitResult**)) \
             X(void, ArHitResult_destroy, (ArHitResult*)) \
             X(void, ArHitResult_getHitPose, (const ArSession*, const ArHitResult*, ArPose*)) \
-            X(void, ArHitResult_acquireTrackable, (const ArSession*, const ArHitResult*, ArTrackable**))
+            X(void, ArHitResult_acquireTrackable, (const ArSession*, const ArHitResult*, ArTrackable**)) \
+            X(void, ArFrame_getTimestamp, (const ArSession*, const ArFrame*, int64_t*)) \
+            X(void, ArCamera_getTrackingFailureReason, (const ArSession*, const ArCamera*, int32_t*)) \
+            X(ArStatus, ArSession_acquireNewAnchor, (ArSession*, const ArPose*, ArAnchor**)) \
+            X(ArStatus, ArTrackable_acquireNewAnchor, (ArSession*, ArTrackable*, ArPose*, ArAnchor**)) \
+            X(void, ArAnchor_getPose, (const ArSession*, const ArAnchor*, ArPose*)) \
+            X(void, ArAnchor_getTrackingState, (const ArSession*, const ArAnchor*, int32_t*)) \
+            X(void, ArAnchor_detach, (ArSession*, ArAnchor*)) \
+            X(void, ArAnchor_release, (ArAnchor*)) \
+            X(ArStatus, ArFrame_acquirePointCloud, (const ArSession*, const ArFrame*, ArPointCloud**)) \
+            X(void, ArPointCloud_getNumberOfPoints, (const ArSession*, const ArPointCloud*, int32_t*)) \
+            X(void, ArPointCloud_getData, (const ArSession*, const ArPointCloud*, const float**)) \
+            X(void, ArPointCloud_getPointIds, (const ArSession*, const ArPointCloud*, const int32_t**)) \
+            X(void, ArPointCloud_getTimestamp, (const ArSession*, const ArPointCloud*, int64_t*)) \
+            X(void, ArPointCloud_release, (ArPointCloud*)) \
+            X(void, ArLightEstimate_create, (const ArSession*, ArLightEstimate**)) \
+            X(void, ArLightEstimate_destroy, (ArLightEstimate*)) \
+            X(void, ArFrame_getLightEstimate, (const ArSession*, const ArFrame*, ArLightEstimate*)) \
+            X(void, ArLightEstimate_getState, (const ArSession*, const ArLightEstimate*, int32_t*)) \
+            X(void, ArLightEstimate_getColorCorrection, (const ArSession*, const ArLightEstimate*, float*))
         struct Api
         {
             #define CQ_AR_MEMBER(ret, name, args) ret (*name) args = nullptr;
@@ -260,6 +412,10 @@ namespace Conqueror::ARCore
         ArSession* s_Session = nullptr;
         ArFrame* s_Frame = nullptr;
         ArPose* s_Pose = nullptr;
+        ArLightEstimate* s_LightEstimate = nullptr;
+        std::unordered_map<uint64_t, ArAnchor*> s_Anchors;
+        uint64_t s_NextAnchor = 1;
+        int64_t s_FrameTime = 0, s_PointsTime = 0;   // of the camera picture / the points read last
         bool s_Running = false;
         bool s_Requested = false;            // Start was called (may be waiting for permission / installation)
         bool s_PermissionAsked = false, s_InstallAsked = false;
@@ -523,7 +679,7 @@ namespace Conqueror::ARCore
             ArConfig* config = nullptr;
             s_Api.ArConfig_create(s_Session, &config);
             s_Api.ArConfig_setPlaneFindingMode(s_Session, config, AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL);
-            s_Api.ArConfig_setLightEstimationMode(s_Session, config, AR_LIGHT_ESTIMATION_MODE_DISABLED);
+            s_Api.ArConfig_setLightEstimationMode(s_Session, config, AR_LIGHT_ESTIMATION_MODE_AMBIENT_INTENSITY);
             s_Api.ArConfig_setFocusMode(s_Session, config, AR_FOCUS_MODE_AUTO);
             const ArStatus configured = s_Api.ArSession_configure(s_Session, config);
             s_Api.ArConfig_destroy(config);
@@ -541,6 +697,8 @@ namespace Conqueror::ARCore
             s_Api.ArFrame_create(s_Session, &s_Frame);
             const float identity[7] = { 0, 0, 0, 1, 0, 0, 0 };
             s_Api.ArPose_create(s_Session, identity, &s_Pose);
+            s_Api.ArLightEstimate_create(s_Session, &s_LightEstimate);
+            s_FrameTime = s_PointsTime = 0;
             const ArStatus resumed = s_Api.ArSession_resume(s_Session);
             if (resumed != AR_SUCCESS)
             {
@@ -560,9 +718,10 @@ namespace Conqueror::ARCore
             position = glm::vec3(raw[4], raw[5], raw[6]);
         }
 
-        void UpdatePlanes()
+        // Runs a function with every plane the session knows
+        template<typename Function>
+        void ForEachPlane(Function&& function)
         {
-            s_Planes.clear();
             ArTrackableList* list = nullptr;
             s_Api.ArTrackableList_create(s_Session, &list);
             s_Api.ArSession_getAllTrackables(s_Session, AR_TRACKABLE_PLANE, list);
@@ -574,6 +733,17 @@ namespace Conqueror::ARCore
                 s_Api.ArTrackableList_acquireItem(s_Session, list, i, &t);
                 if (!t)
                     continue;
+                function(t);
+                s_Api.ArTrackable_release(t);
+            }
+            s_Api.ArTrackableList_destroy(list);
+        }
+
+        void UpdatePlanes()
+        {
+            s_Planes.clear();
+            ForEachPlane([](ArTrackable* t)
+            {
                 int32_t state = -1;
                 s_Api.ArTrackable_getTrackingState(s_Session, t, &state);
                 ArTrackable* subsumedBy = nullptr;
@@ -600,9 +770,50 @@ namespace Conqueror::ARCore
                         p.Polygon.emplace_back(xz[(size_t)k], xz[(size_t)k + 1]);
                     s_Planes.push_back(std::move(p));
                 }
-                s_Api.ArTrackable_release(t);
+            });
+        }
+
+        // The points the device follows: they tell a bed from the floor before the floor itself is found
+        void UpdatePoints()
+        {
+            ArPointCloud* cloud = nullptr;
+            if (s_Api.ArFrame_acquirePointCloud(s_Session, s_Frame, &cloud) != AR_SUCCESS || !cloud)
+                return;
+            int64_t time = 0;
+            s_Api.ArPointCloud_getTimestamp(s_Session, cloud, &time);
+            int32_t count = 0;
+            s_Api.ArPointCloud_getNumberOfPoints(s_Session, cloud, &count);
+            if (count > 0 && time != s_PointsTime)
+            {
+                const float* data = nullptr;
+                const int32_t* ids = nullptr;
+                s_Api.ArPointCloud_getData(s_Session, cloud, &data);
+                s_Api.ArPointCloud_getPointIds(s_Session, cloud, &ids);
+                if (data)
+                    s_Surfaces.AddPoints(data, ids, count, s_CamPos);
+                s_PointsTime = time;
             }
-            s_Api.ArTrackableList_destroy(list);
+            s_Api.ArPointCloud_release(cloud);
+        }
+
+        LightEstimate ReadLight()
+        {
+            LightEstimate light;
+            if (!s_LightEstimate)
+                return light;
+            s_Api.ArFrame_getLightEstimate(s_Session, s_Frame, s_LightEstimate);
+            int32_t state = 0;
+            s_Api.ArLightEstimate_getState(s_Session, s_LightEstimate, &state);
+            if (state != AR_LIGHT_ESTIMATE_STATE_VALID)
+                return light;
+            float correction[4] = { 1.0f, 1.0f, 1.0f, 0.466f };
+            s_Api.ArLightEstimate_getColorCorrection(s_Session, s_LightEstimate, correction);
+            // Gamma values, middle grey is 0.466 (arcore_c_api.h ArLightEstimate_getPixelIntensity)
+            light.Valid = correction[3] > 0.0f;
+            light.Intensity = std::pow(std::max(correction[3], 0.0f), 2.2f) / 0.18f;
+            for (int i = 0; i < 3; ++i)
+                light.Color[i] = std::pow(std::max(correction[i], 0.0f), 2.2f);
+            return light;
         }
 
         // The camera image -> RGBA8 at the screen size (the display rotation and the crop with
@@ -668,7 +879,11 @@ namespace Conqueror::ARCore
     {
         if (s_Session)
         {
+            for (const auto& [id, anchor] : s_Anchors)
+                s_Api.ArAnchor_release(anchor);
+            s_Anchors.clear();
             s_Api.ArSession_pause(s_Session);
+            if (s_LightEstimate) s_Api.ArLightEstimate_destroy(s_LightEstimate);
             if (s_Pose) s_Api.ArPose_destroy(s_Pose);
             if (s_Frame) s_Api.ArFrame_destroy(s_Frame);
             s_Api.ArSession_destroy(s_Session);
@@ -676,11 +891,12 @@ namespace Conqueror::ARCore
         s_Session = nullptr;
         s_Frame = nullptr;
         s_Pose = nullptr;
+        s_LightEstimate = nullptr;
         s_Running = false;
         s_Requested = false;
         s_HasImage = false;
         s_CamValid = false;
-        s_Planes.clear();
+        ForgetRoom();
         s_Rotation = -1;
         s_State = "Unavailable";
     }
@@ -729,6 +945,12 @@ namespace Conqueror::ARCore
         }
         if (st != AR_SUCCESS)
             return;
+        // The camera gives fewer pictures than the screen shows frames at times (in a dark room it exposes longer): the same one again changes nothing
+        int64_t time = 0;
+        s_Api.ArFrame_getTimestamp(s_Session, s_Frame, &time);
+        if (time == s_FrameTime && time != 0 && s_HasImage)
+            return;
+        s_FrameTime = time;
         ++s_Frames;
         CopyCameraImage(w, h);
         ArCamera* camera = nullptr;
@@ -747,11 +969,77 @@ namespace Conqueror::ARCore
             if (std::abs(proj[5]) > 1e-4f)
                 s_FovY = glm::degrees(2.0f * std::atan(1.0f / proj[5]));
             s_State = "Tracking";
+            s_Failure.clear();
         }
         else
+        {
             s_State = tracking == AR_TRACKING_STATE_PAUSED ? (s_CamValid ? "Limited" : "Initializing") : "Limited";
+            int32_t reason = 0;
+            s_Api.ArCamera_getTrackingFailureReason(s_Session, camera, &reason);
+            static const char* const kReasons[] = { "", "BadState", "InsufficientLight", "ExcessiveMotion", "InsufficientFeatures", "CameraUnavailable" };
+            s_Failure = reason >= 0 && reason < 6 ? kReasons[reason] : "";
+        }
         s_Api.ArCamera_release(camera);
-        UpdatePlanes();
+        if (tracking == AR_TRACKING_STATE_TRACKING)   // otherwise the planes of the last good frame stay
+        {
+            UpdatePlanes();
+            UpdatePoints();
+            AfterUpdate(s_CamPos, ReadLight());
+        }
+    }
+
+    uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation)
+    {
+        if (!s_Running || s_State != "Tracking")
+            return 0;
+        const float raw[7] = { rotation.x, rotation.y, rotation.z, rotation.w, position.x, position.y, position.z };
+        ArPose* pose = nullptr;
+        s_Api.ArPose_create(s_Session, raw, &pose);
+        // On a plane if there is one under it: the anchor then follows what the device learns about that plane
+        uint64_t under = 0;
+        for (const Plane& plane : s_Planes)
+            if (plane.Type == 0 && std::abs(plane.Position.y - position.y) < 0.1f && InsidePlane(plane, position.x, position.z))
+                under = plane.Id;
+        ArAnchor* anchor = nullptr;
+        if (under)
+            ForEachPlane([&](ArTrackable* t)
+            {
+                if (!anchor && reinterpret_cast<uintptr_t>(t) == under && s_Api.ArTrackable_acquireNewAnchor(s_Session, t, pose, &anchor) != AR_SUCCESS)
+                    anchor = nullptr;
+            });
+        if (!anchor && s_Api.ArSession_acquireNewAnchor(s_Session, pose, &anchor) != AR_SUCCESS)
+            anchor = nullptr;
+        s_Api.ArPose_destroy(pose);
+        if (!anchor)
+            return 0;
+        s_Anchors[s_NextAnchor] = anchor;
+        return s_NextAnchor++;
+    }
+
+    AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation)
+    {
+        const auto it = s_Anchors.find(anchor);
+        if (!s_Running || it == s_Anchors.end())
+            return AnchorState::None;
+        int32_t state = AR_TRACKING_STATE_STOPPED;
+        s_Api.ArAnchor_getTrackingState(s_Session, it->second, &state);
+        if (state == AR_TRACKING_STATE_STOPPED)
+            return AnchorState::None;
+        float raw[7];
+        s_Api.ArAnchor_getPose(s_Session, it->second, s_Pose);
+        s_Api.ArPose_getPoseRaw(s_Session, s_Pose, raw);
+        ReadPose(raw, position, rotation);
+        return state == AR_TRACKING_STATE_TRACKING ? AnchorState::Tracking : AnchorState::Paused;
+    }
+
+    void RemoveAnchor(uint64_t anchor)
+    {
+        const auto it = s_Anchors.find(anchor);
+        if (it == s_Anchors.end())
+            return;
+        s_Api.ArAnchor_detach(s_Session, it->second);
+        s_Api.ArAnchor_release(it->second);
+        s_Anchors.erase(it);
     }
 
     bool IsRunning() { return s_Running; }

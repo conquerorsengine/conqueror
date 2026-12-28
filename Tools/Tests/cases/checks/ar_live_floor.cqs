@@ -1,0 +1,49 @@
+using nativebridge;
+// Which step this is: the first one without its LiveStep entity
+var step = 1;
+while (FindEntity("LiveStep" + step) != null) { step++; }
+CreateEntity("LiveStep" + step);
+var s = FindEntity("AR Session");
+var i = FindEntity("AR Interaction");
+var floor = ARGetFloor(false);
+var height = floor != null ? floor.height : 99.0;
+var labels = "";
+foreach (var plane in ARGetPlanes()) { labels = labels + plane.id + ":" + plane.label + " "; }
+var chair = FindEntity("Placed Lounge Chair 1");
+var at = chair != null ? EntityGetPosition(chair) : null;
+var ok = false;
+// Straight down onto the floor beside the bed, and onto the bed
+func Down(x, z, raised) { return InvokeMethod(s, "RaycastLive", x, 1.5, z, 0.0, -1.0, 0.0, raised); }
+if (step == 1)
+{
+    var hit = Down(1.0, -2.2, false);
+    if (hit != null && hit.blocked != true) { InvokeMethod(i, "Place", hit); }
+    ok = MathAbs(height - 0.5) < 0.03 && FindEntity("Placed Lounge Chair 1") != null;
+}
+if (step == 2) { ok = MathAbs(height) < 0.03 && at != null && MathAbs(at.y) < 0.05; }
+if (step == 3) { ok = MathAbs(height) < 0.03 && StringContains(labels, "1:Raised") && StringContains(labels, "2:Floor"); }
+if (step == 4) { ok = MathAbs(height) < 0.03 && StringContains(labels, "2:Floor") && !StringContains(labels, "3:Floor"); }
+if (step == 5)
+{
+    var bed = Down(1.0, -2.2, false);
+    InvokeMethod(i, "SelectItem", "Vase");
+    var hit = Down(1.0, -2.2, true);
+    if (hit != null) { InvokeMethod(i, "Place", hit); }
+    var vase = FindEntity("Placed Vase 2");
+    ok = bed != null && bed.blocked == true && vase != null && MathAbs(EntityGetPosition(vase).y - 0.5) < 0.05;
+}
+if (step == 6) { ok = MathAbs(height) < 0.03 && GetScriptField(s, "floorFound") == true; var mark = CreateEntity("LiveX"); EntitySetPosition(mark, at.x, at.y, at.z); }
+if (step == 7) { var before = EntityGetPosition(FindEntity("LiveX")); ok = MathAbs(at.x - before.x - 0.12) < 0.01 && MathAbs(at.y - before.y) < 0.01; }
+if (step == 8)
+{
+    var light = ARGetLightEstimate();
+    ok = light != null && light.intensity < 0.45 && light.r > light.b;
+}
+if (step == 9)
+{
+    // The test looks whether the chair is hidden; it must not have moved meanwhile
+    var before = EntityGetPosition(FindEntity("LiveX"));
+    ok = ARGetTrackingFailure() == "ExcessiveMotion" && MathAbs(at.x - before.x - 0.12) < 0.005;
+}
+LogInfo("REGRESSION ar_live_floor " + step + " ok=" + ok + " floor=" + height + " planes=" + labels + " chair=" + (at != null ? at.x + "," + at.y + "," + at.z : "none"));
+if (ok) { CreateEntity("LiveOK" + step); }

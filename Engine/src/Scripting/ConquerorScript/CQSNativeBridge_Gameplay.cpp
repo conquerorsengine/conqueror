@@ -2,6 +2,8 @@
 #include "CQSValue.h"
 #include "Scripting/NativeRegistry.h"
 #include "Scripting/ScriptContext.h"
+#include "Core/Math/Triangulate2D.h"
+#include "Renderer/Utilities/Renderer3D/Mesh.h"
 #include "Scene/Scene.h"
 #include "Scene/Entity.h"
 #include "Scene/Components.h"
@@ -1215,6 +1217,50 @@ namespace Conqueror::CQS
             for (int i = 0; i < 4; ++i) list->Elements.push_back(Value::MakeFloat(c[i]));
             return Value::MakeObject(list);
         }, -1);
+
+        // ================================================================ A mesh from outlines
+        // MeshSetPolygon(target, outlines): a flat surface facing up in the entity's x z plane, filled inside each outline ([[{x, z}]] or one [{x, z}]).
+        // The Mesh Renderer draws it in the place of its own mesh; an empty list gives that one back
+        vm->DefineNative("MeshSetPolygon", [](int argc, Value* args) -> Value {
+            Entity e = Target(argc > 0 ? args[0] : Value::MakeNull());
+            if (!e || !e.HasComponent<MeshRendererComponent>() || argc < 2 || !args[1].IsList())
+                return Value::MakeBool(false);
+            auto& renderer = e.GetComponent<MeshRendererComponent>();
+            const auto& outer = args[1].AsList()->Elements;
+            const auto readLoop = [](const Value& v, std::vector<glm::vec2>& out) {
+                if (!v.IsList())
+                    return;
+                for (const Value& p : v.AsList()->Elements)
+                    if (p.IsMap())
+                    {
+                        const auto& f = p.AsMap()->Entries;
+                        const auto get = [&f](const char* name) { const auto it = f.find(name); return it != f.end() && it->second.IsNumber() ? (float)it->second.ToNumber() : 0.0f; };
+                        out.emplace_back(get("x"), f.count("z") ? get("z") : get("y"));
+                    }
+            };
+            std::vector<std::vector<glm::vec2>> loops;
+            if (!outer.empty() && outer[0].IsMap())
+                readLoop(args[1], loops.emplace_back());
+            else
+                for (const Value& v : outer)
+                    readLoop(v, loops.emplace_back());
+            std::vector<Vertex> vertices;
+            std::vector<uint32_t> indices, triangles;
+            for (const auto& loop : loops)
+            {
+                if (loop.size() < 3)
+                    continue;
+                Triangulate2D::Triangulate(loop, triangles);
+                const auto first = (uint32_t)vertices.size();
+                for (const glm::vec2& p : loop)
+                    vertices.push_back({ { p.x, 0.0f, p.y }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f }, p, p });
+                // Counter-clockwise in x z looks from below: the other way round it faces up
+                for (size_t i = 0; i + 2 < triangles.size(); i += 3)
+                    indices.insert(indices.end(), { first + triangles[i], first + triangles[i + 2], first + triangles[i + 1] });
+            }
+            renderer.CustomMesh = indices.empty() ? nullptr : std::make_shared<Mesh>(vertices, indices);
+            return Value::MakeBool(!indices.empty());
+        }, 2);
 
         // ================================================================ Auto LOD
         vm->DefineNative("MeshGenerateLODs", [](int argc, Value* args) -> Value {

@@ -16,7 +16,16 @@ namespace Conqueror::ARKitBridge
     void Stop();
     // Every frame (main thread, GL context): the pose, field of view, planes and camera image if there is a new ARKit
     // frame
-    void Update(std::string& state, std::string& error, std::vector<ARCore::Plane>& planes);
+    struct Room
+    {
+        std::vector<glm::vec4> Points;       // feature points in world space, w = 1
+        std::vector<int32_t> Ids;
+        ARCore::LightEstimate Light;
+    };
+    void Update(std::string& state, std::string& error, std::string& failure, std::vector<ARCore::Plane>& planes, Room& room);
+    uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation);
+    ARCore::AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation);
+    void RemoveAnchor(uint64_t anchor);
     bool IsRunning();
     bool CameraPose(glm::vec3& position, glm::quat& rotation);
     float CameraFovY();
