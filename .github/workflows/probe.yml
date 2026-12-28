@@ -1,0 +1,39 @@
+name: Probe software OpenGL pixels
+on: { push: { branches: ["ci/probe38"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  linux:
+    name: Pixels ${{ matrix.v }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { v: [base, noplain, noraw, neither, noaa, taaonly, width128] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-linux, run-id: 52235992447, github-token: "${{ github.token }}" }
+      - name: Unpack
+        run: |
+          zstd -dc linux.tar.zst | tar -xf - && rm linux.tar.zst
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 python3-numpy python3-pil ffmpeg zstd > /dev/null
+          dpkg -l libgl1-mesa-dri | tail -1; lscpu | grep -E 'Model name|Flags' | cut -c1-900
+      - name: Tests
+        timeout-minutes: 45
+        run: |
+          set +e
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=1200 CQ_PROCESS_TIMEOUT=1300 CQ_AUTOMATION_SLOWER=4
+          C=Tools/Tests/cases; F="$C/world_text_sign_stable.txt $C/target_rise_trail.txt"
+          add() { for f in $F; do sed -i "/^cvar r.Upscaler 3/a $1" $f; done; }
+          case ${{ matrix.v }} in
+            noplain) add 'cvar r.TAAUPlain 0';;
+            noraw) add 'cvar r.TAAURawFrames 0';;
+            neither) add 'cvar r.TAAUPlain 0'; add 'cvar r.TAAURawFrames 0';;
+            noaa) add 'cvar r.AntiAliasing 0';;
+            taaonly) add 'cvar r.Upscaler 0';;
+            width128) export LP_NATIVE_VECTOR_WIDTH=128;;
+          esac
+          python3 -u Tools/Tests/regression.py --report out/a world_text_sign_stable target_rise_trail
+          R=~/.cache/cq-build/regression; mkdir -p out/p; cp $R/wtext404_tnis_*.png out/p/; ls $R | head -40
+          for k in 60 100 140 180 220; do for n in ref nis; do f=$(ls -v $R/trail324_$n*/* $R/trail324_${n}_*.png 2>/dev/null | sed -n ${k}p); [ -n "$f" ] && cp "$f" out/p/trail_${n}_$k.png; done; done; exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "p38-${{ matrix.v }}", path: out, retention-days: 3, if-no-files-found: ignore }
