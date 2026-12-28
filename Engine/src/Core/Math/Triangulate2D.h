@@ -159,7 +159,7 @@ namespace Conqueror::Triangulate2D
                 for (size_t k = 0; k < outline.size(); ++k)
                 {
                     const glm::vec2 &a = outline[k], &b = outline[(k + 1) % outline.size()];
-                    if ((a.y > from.y) == (b.y > from.y))
+                    if (a.y > from.y || b.y <= from.y)     // the inside is on the left of an edge: only those that go up are met from the inside (a cut is there both ways)
                         continue;
                     const float x = a.x + (b.x - a.x) * (from.y - a.y) / (b.y - a.y);
                     if (x >= from.x && x < met)
