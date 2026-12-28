@@ -2709,27 +2709,102 @@ namespace Conqueror
             const bool narrow = aoSharpen > 1.0001f;
             if (!narrow || !Renderer3D::GetMovingOccluderBoxes(this, s_AOBoxes))
                 s_AOBoxes.clear();
+            // At most 32 boxes, and as few as possible. A thing made of parts has a box for each one, and a second one for where it was in the previous frame: a target of ten parts is twenty. What
+            // lies (almost) in a box joins it, and with too many every further box joins the one that grows least. (All the rest in one box reached from target to target: everything between
+            // them had the wide blur, which reads the whole 5 x 5 and is softer)
             constexpr size_t kMaxAOBoxes = 32;
-            if (s_AOBoxes.size() > kMaxAOBoxes * 2)
+            if (s_AOBoxes.size() > 2)
             {
-                // The extra boxes are merged into the last one (a larger widened area, never a missing one)
-                glm::vec4 lo = s_AOBoxes[kMaxAOBoxes * 2 - 2], hi = s_AOBoxes[kMaxAOBoxes * 2 - 1];
-                for (size_t i = kMaxAOBoxes * 2; i + 1 < s_AOBoxes.size(); i += 2)
+                const float close = 0.05f * std::max(settings.AORadius, 0.01f);
+                size_t kept = 1;
+                for (size_t i = 1; i < s_AOBoxes.size() / 2; ++i)
                 {
-                    lo = glm::min(lo, s_AOBoxes[i]);
-                    hi = glm::max(hi, s_AOBoxes[i + 1]);
+                    const glm::vec3 lo(s_AOBoxes[2 * i]), hi(s_AOBoxes[2 * i + 1]);
+                    size_t best = kept;
+                    float least = kept < kMaxAOBoxes ? close : 1e30f;
+                    for (size_t k = 0; k < kept; ++k)
+                    {
+                        // How far a side of the kept box would move out
+                        const glm::vec3 grows = glm::max(glm::vec3(s_AOBoxes[2 * k]) - lo, hi - glm::vec3(s_AOBoxes[2 * k + 1]));
+                        const float most = std::max(grows.x, std::max(grows.y, grows.z));
+                        if (most < least)
+                        {
+                            least = most;
+                            best = k;
+                        }
+                    }
+                    if (best == kMaxAOBoxes)   // (a box that is not a number)
+                        continue;
+                    if (best == kept)
+                    {
+                        s_AOBoxes[2 * kept] = s_AOBoxes[2 * i];
+                        s_AOBoxes[2 * kept + 1] = s_AOBoxes[2 * i + 1];
+                        ++kept;
+                        continue;
+                    }
+                    s_AOBoxes[2 * best] = glm::min(s_AOBoxes[2 * best], s_AOBoxes[2 * i]);
+                    s_AOBoxes[2 * best + 1] = glm::max(s_AOBoxes[2 * best + 1], s_AOBoxes[2 * i + 1]);
                 }
-                s_AOBoxes.resize(kMaxAOBoxes * 2);
-                s_AOBoxes[kMaxAOBoxes * 2 - 2] = lo;
-                s_AOBoxes[kMaxAOBoxes * 2 - 1] = hi;
+                s_AOBoxes.resize(2 * kept);
             }
             blur->SetInt("u_MovingBoxCount", (int)(s_AOBoxes.size() / 2));
             blur->SetFloat4Array("u_MovingBoxes", s_AOBoxes.data(), (uint32_t)s_AOBoxes.size());
             if (!s_AOBoxes.empty())
             {
                 blur->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
-                blur->SetFloat("u_AOReach", 2.0f * std::max(settings.AORadius, 0.01f));
+                const float reach = 2.0f * std::max(settings.AORadius, 0.01f);
+                blur->SetFloat("u_AOReach", reach);
                 blur->SetFloat("u_WideScale", 1.0f / (aoScale * aoScale));
+                // Which boxes a surface can be in reach of: the screen's width, its height and the distance in 32 slices each, and for every slice the boxes that touch it (a bit for each
+                // one, in two halves a float holds exactly). A pixel asks only for the distance to the boxes all three of its slices name: almost everywhere none
+                constexpr int kSlices = 32;
+                static_assert(kMaxAOBoxes <= 32);
+                std::array<glm::uvec3, kSlices> touched{};
+                float farthest = 0.0f;   // (nothing beyond it is in reach of any box: one comparison)
+                const glm::mat4 toClip = JitteredProjection(camera) * camera.View;
+                const glm::vec2 size((float)std::max(m_Width, 1u), (float)std::max(m_Height, 1u));
+                const auto mark = [&](int axis, float from, float to, uint32_t bit) {
+                    for (int k = (int)std::clamp(std::floor(from), 0.0f, kSlices - 1.0f); k <= (int)std::clamp(std::floor(to), 0.0f, kSlices - 1.0f); ++k)
+                        touched[k][axis] |= bit;
+                };
+                const auto slice = [](float w) { return std::log2(std::max(w, 1e-3f)) * 4.0f + 8.0f; };   // (as in Include/SSAOBlurFragment.glsl)
+                for (size_t i = 0; i + 1 < s_AOBoxes.size(); i += 2)
+                {
+                    const glm::vec3 from = glm::vec3(s_AOBoxes[i]) - reach * 1.01f, to = glm::vec3(s_AOBoxes[i + 1]) + reach * 1.01f;
+                    glm::vec2 lo(1e9f), hi(-1e9f), range(1e9f, -1e9f);
+                    for (int c = 0; c < 8; ++c)
+                    {
+                        const glm::vec4 q = toClip * glm::vec4((c & 1) ? to.x : from.x, (c & 2) ? to.y : from.y, (c & 4) ? to.z : from.z, 1.0f);
+                        range = glm::vec2(std::min(range.x, q.w), std::max(range.y, q.w));
+                        const glm::vec2 uv = glm::vec2(q) / std::max(q.w, 0.01f) * 0.5f + 0.5f;
+                        lo = glm::min(lo, uv);
+                        hi = glm::max(hi, uv);
+                    }
+                    if (range.y <= 0.0f)   // (all of it is behind the camera)
+                        continue;
+                    if (camera.Orthographic || range.x <= 0.01f)   // (around the camera: anywhere on the screen)
+                    {
+                        lo = glm::vec2(0.0f);
+                        hi = glm::vec2(1.0f);
+                    }
+                    if (camera.Orthographic)
+                        range = glm::vec2(0.0f, 1e9f);
+                    const uint32_t bit = 1u << (uint32_t)(i / 2);
+                    mark(0, (lo.x - 2.0f / size.x) * kSlices, (hi.x + 2.0f / size.x) * kSlices, bit);
+                    mark(1, (lo.y - 2.0f / size.y) * kSlices, (hi.y + 2.0f / size.y) * kSlices, bit);
+                    range.y = range.y * 1.01f + 0.02f;
+                    mark(2, slice(range.x * 0.99f - 0.02f), slice(range.y), bit);
+                    farthest = std::max(farthest, range.y);
+                }
+                std::array<glm::vec4, kSlices * 2> cells;
+                for (int k = 0; k < kSlices; ++k)
+                {
+                    const glm::uvec3 low = touched[k] & 0xFFFFu, high = touched[k] >> 16u;
+                    cells[k] = glm::vec4((float)low.x, (float)high.x, (float)low.y, (float)high.y);
+                    cells[kSlices + k] = glm::vec4((float)low.z, (float)high.z, 0.0f, 0.0f);
+                }
+                blur->SetFloat4Array("u_MovingCells", cells.data(), (uint32_t)cells.size());
+                blur->SetFloat("u_MovingFarthest", farthest);
             }
         }
         BindTexture(0, aoSource.Texture);
