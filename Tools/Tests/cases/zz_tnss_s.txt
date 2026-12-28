@@ -26,7 +26,7 @@ script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -1
 wait 150
 random_seed 7
-screenshot_frames /home/fazli/.cache/cq-harness/work/out/tns/mref4s 60
+screenshot_frames {work}/out/tns/mref4s 60
 entity move "Target 2" -2.3850 0 -27
 wait 1
 entity move "Target 2" -2.3700 0 -27
@@ -184,7 +184,7 @@ script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -1
 wait 150
 random_seed 7
-screenshot_frames /home/fazli/.cache/cq-harness/work/out/tns/mtaa_s 60
+screenshot_frames {work}/out/tns/mtaa_s 60
 entity move "Target 2" -2.3850 0 -27
 wait 1
 entity move "Target 2" -2.3700 0 -27

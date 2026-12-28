@@ -7825,9 +7825,13 @@ namespace Conqueror::Editor
             return ok;
         });
         Automation::RegisterCommand("run_cqs_file", [this](const Args& a, std::string& err) {
-            // run_cqs_file <path>: run a CQS file in the editor scene (outside the game) — scene setup scripts
+            // run_cqs_file <path>: run a CQS file in the editor scene (outside the game), a path inside the project or a whole one: scene setup scripts
             if (a.size() < 2 || !m_ActiveScene) { err = "run_cqs_file <path>"; return false; }
-            std::ifstream f(a[1], std::ios::binary);
+            std::filesystem::path path(a[1]);
+            if (path.is_relative() && !Project::GetActiveProjectDirectory().empty())
+                if (std::error_code ec; std::filesystem::exists(Project::GetActiveProjectDirectory() / path, ec))
+                    path = Project::GetActiveProjectDirectory() / path;
+            std::ifstream f(path, std::ios::binary);
             if (!f) { err = "cannot read " + a[1]; return false; }
             std::string code((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
             Scene* previous = ScriptContext::GetActiveScene();

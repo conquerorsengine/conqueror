@@ -874,18 +874,18 @@ def main():
         path = os.path.join(OUT, scene + ".cqs")
         with open(path, "w", encoding="utf-8") as fp:
             fp.write(out)
-        auto += ["new_scene", f'run_cqs_file "{path}"', "wait 3", "entity expect_active BuildSceneDone true",
+        auto += ["new_scene", f'run_cqs_file "Tools/Levels/{os.path.basename(path)}"', "wait 3", "entity expect_active BuildSceneDone true",
                  "entity delete BuildSceneDone", "material_bake Assets/Materials", 'uieditor save_widget HUD Assets/UI/HUD.cqwidget',
-                 f'save_scene_as "{os.path.join(ROOT, "Assets", "Scenes", scene + ".cqscene")}"']
+                 f'save_scene_as "Assets/Scenes/{scene}.cqscene"']
         summary.append(f"{scene:12s} {name:16s} cp={course.cp} len={length:.0f} gold={gold}")
     data = ";".join(THEMES[c]["title"] + ":" + ",".join(
         f"{scene_name(c, i)}|{level_id(c, i)}|{(LEVELS[c][i] or ('SKYLINE RUN',))[0]}" for i in range(4)) for c in CATEGORIES)
     path = os.path.join(OUT, "Menu.cqs")
     with open(path, "w", encoding="utf-8") as fp:
         fp.write(build_menu(head, sec, data))
-    auto += ["new_scene", f'run_cqs_file "{path}"', "wait 3", "entity expect_active BuildSceneDone true",
+    auto += ["new_scene", f'run_cqs_file "Tools/Levels/{os.path.basename(path)}"', "wait 3", "entity expect_active BuildSceneDone true",
              "entity delete BuildSceneDone", "material_bake Assets/Materials", 'uieditor save_widget MenuCanvas Assets/UI/Menu.cqwidget',
-             f'save_scene_as "{os.path.join(ROOT, "Assets", "Scenes", "Menu.cqscene")}"']
+             'save_scene_as "Assets/Scenes/Menu.cqscene"']
     auto.append("quit")
     with open(os.path.join(OUT, "build_levels.txt"), "w", encoding="utf-8") as fp:
         fp.write("\n".join(auto) + "\n")

@@ -177,7 +177,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `render_setting` | render_setting <name> <value>: an image setting of the active scene (the RenderSettingSet names in scripts: Post.AOIntensity ...). So the tests can run with settings other than the template's defaults (as in the user's project) |
 | `render_stats` | render_stats [shadow_max <n> \| shadow_meshes <0\|1> \| plain <0\|1> \| uniforms]: the render counters of the last drawn view (without opening the profiler window; does not close the screenshot). shadow_max: fails with more shadow draw calls (objects with the same mesh go in one call per cascade). plain: fails unless no object (0) / at least one object (1) was drawn with a short surface program (PBRPlain.cqsh). shadow_meshes: the same for the shadow copies of the meshes (ShadowMesh.h) |
 | `resolution` | Usage: `resolution <preset index>` |
-| `run_cqs_file` | run_cqs_file <path>: run a CQS file in the editor scene (outside the game) — scene setup scripts |
+| `run_cqs_file` | run_cqs_file <path>: run a CQS file in the editor scene (outside the game), a path inside the project or a whole one: scene setup scripts |
 | `save_project` | expect_unsaved <true\|false>: unsaved change detection (the close question uses it) |
 | `save_scene` | save_project: File > Save Project (the open scene and the .cqproj) |
 | `save_scene_as` | save_scene_as <path>: Save As without a dialog |

@@ -25,7 +25,7 @@ script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -1
 wait 150
 random_seed 7
-screenshot_frames /home/fazli/.cache/cq-harness/work/out/tns/sref 60
+screenshot_frames {work}/out/tns/sref 60
 wait 1
 wait 1
 wait 1
@@ -113,7 +113,7 @@ script set Player@FirstPersonShooter yaw float 0
 script set Player@FirstPersonShooter pitch float -1
 wait 150
 random_seed 7
-screenshot_frames /home/fazli/.cache/cq-harness/work/out/tns/stnis_X 60
+screenshot_frames {work}/out/tns/stnis_X 60
 wait 1
 wait 1
 wait 1

@@ -406,14 +406,14 @@ def main():
         with open(os.path.join(OUT, scene + ".txt"), "w") as fp:
             fp.write("\n".join(rows) + "\n")
         # The HUD is the same Assets/UI/HUD.cqwidget in every level (like an Unreal Widget Blueprint)
-        auto += ["new_scene", f'run_cqs_file "{path}"', "wait 3", "entity expect_active BuildSceneDone true", "entity delete BuildSceneDone",
-                 'uieditor save_widget HUD Assets/UI/HUD.cqwidget', f'save_scene_as "{os.path.join(ROOT, "Assets", "Scenes", scene + ".cqscene")}"']
+        auto += ["new_scene", f'run_cqs_file "Tools/Levels/{os.path.basename(path)}"', "wait 3", "entity expect_active BuildSceneDone true", "entity delete BuildSceneDone",
+                 'uieditor save_widget HUD Assets/UI/HUD.cqwidget', f'save_scene_as "Assets/Scenes/{scene}.cqscene"']
         print(f"{scene:8s} {title:16s} {lv.w:3d} cols  solution {ticks / 60.0:5.2f}s  embers {len(lv.embers)}  shards {len(lv.shards)}")
     path = os.path.join(OUT, "Menu.cqs")
     with open(path, "w", encoding="utf-8") as fp:
         fp.write(menu_builder(levels))
-    auto += ["new_scene", f'run_cqs_file "{path}"', "wait 3", "entity expect_active BuildSceneDone true", "entity delete BuildSceneDone",
-             'uieditor save_widget MenuCanvas Assets/UI/Menu.cqwidget', f'save_scene_as "{os.path.join(ROOT, "Assets", "Scenes", "Menu.cqscene")}"', "quit"]
+    auto += ["new_scene", f'run_cqs_file "Tools/Levels/{os.path.basename(path)}"', "wait 3", "entity expect_active BuildSceneDone true", "entity delete BuildSceneDone",
+             'uieditor save_widget MenuCanvas Assets/UI/Menu.cqwidget', 'save_scene_as "Assets/Scenes/Menu.cqscene"', "quit"]
     with open(os.path.join(OUT, "build_levels.txt"), "w") as fp:
         fp.write("\n".join(auto) + "\n")
     with open(CACHE, "w") as fp:
