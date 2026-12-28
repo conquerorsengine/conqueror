@@ -948,7 +948,8 @@ namespace Conqueror::ARCore
         }
 
         // The camera picture (its Y plane) and the pose of the camera itself: which part of it is the floor?
-        void UpdatePicture(const ArCamera* camera)
+        bool s_PictureSeen = false;
+        void UpdatePicture(const ArCamera* camera, bool tracking)
         {
             float raw[7];
             glm::vec3 position(0.0f);
@@ -957,7 +958,7 @@ namespace Conqueror::ARCore
             s_Api.ArPose_getPoseRaw(s_Session, s_Pose, raw);
             ReadPose(raw, position, rotation);
             const glm::mat3 orientation = glm::mat3_cast(rotation);
-            AddPicture(position, orientation, [&](double time) {
+            const auto take = [&](double time) {
                 GreyPicture picture;
                 ArImage* image = nullptr;
                 if (s_Api.ArFrame_acquireCameraImage(s_Session, s_Frame, &image) != AR_SUCCESS || !image)
@@ -980,8 +981,16 @@ namespace Conqueror::ARCore
                     (int64_t)length >= (int64_t)row * (height - 1) + (int64_t)(width - 1) * pixel + 1)
                     picture = ShrinkPicture(data, width, height, row, pixel, focal, center, position, orientation, time);
                 s_Api.ArImage_release(image);
+                if (!s_PictureSeen)
+                    CQ_CORE_INFO("AR: camera pictures of {0} x {1} pixels (row {2}, pixel {3} bytes), focal length {4:.1f} / {5:.1f}, centre {6:.1f} / {7:.1f}{8}", width, height, row,
+                                 pixel, focal.x, focal.y, center.x, center.y, picture.Pixels.empty() ? ": not usable for the floor search" : "");
+                s_PictureSeen = true;
                 return picture;
-            });
+            };
+            if (tracking)
+                AddPicture(position, orientation, take);
+            else if (!s_PictureSeen)
+                take(0.0);
         }
 
         LightEstimate ReadLight()
@@ -1171,9 +1180,11 @@ namespace Conqueror::ARCore
         {
             UpdatePlanes();
             UpdatePoints();
-            UpdatePicture(camera);
+            UpdatePicture(camera, true);
             AfterUpdate(s_CamPos, ReadLight());
         }
+        else
+            UpdatePicture(camera, false);
         s_Api.ArCamera_release(camera);
     }
 

@@ -278,6 +278,15 @@ def icon_look(path):
     return "shape", "#1c2438" if bright > 160 else "#ffffff"
 
 
+def icon_inset(icon, percent):
+    """The free room around the icon in a square picture: percent on every side, more above and below (or beside) an icon that is not square"""
+    head = Path(icon).read_bytes()[:24]
+    w, h = struct.unpack(">II", head[16:24]) if head[:8] == b"\x89PNG\r\n\x1a\n" else (1, 1)
+    side = 100 - 2 * percent
+    x, y = ((100 - side * min(a / b, 1.0)) / 2 for a, b in ((w, h), (h, w)))
+    return " ".join(f'android:inset{name}="{value:.1f}%"' for name, value in (("Left", x), ("Right", x), ("Top", y), ("Bottom", y)))
+
+
 def write_icon_resources(res, icon):
     """The launcher icon as an adaptive icon (without one Android puts it small into a white box, in the launcher and on the launch screen) and the launch
     screen's picture: the icon in its own shape"""
@@ -290,12 +299,12 @@ def write_icon_resources(res, icon):
     (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/cq_icon_background"/>
-    <foreground><inset android:drawable="@drawable/cq_icon" android:inset="{'16.6%' if kind == 'tile' else '27%'}"/></foreground>
+    <foreground><inset android:drawable="@drawable/cq_icon" {icon_inset(icon, 16.6 if kind == 'tile' else 27)}/></foreground>
 </adaptive-icon>
 """, encoding="utf-8")
     # The launch screen's picture is 288 dp wide, what lies in the circle of 192 dp is seen
-    (res / "drawable" / "cq_splash.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
-<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/cq_icon" android:inset="27%"/>
+    (res / "drawable" / "cq_splash.xml").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/cq_icon" {icon_inset(icon, 27)}/>
 """, encoding="utf-8")
     return colour, "#000000" if kind == "tile" else colour
 
