@@ -85,7 +85,9 @@ namespace Conqueror
         d.MaxGap = std::max(d.MaxGap, now - d.Last);
         d.Last = now;
         ++d.Pumps;
-        glfwPollEvents();
+#ifndef CQ_PLATFORM_MACOS
+        glfwPollEvents();   // on a Mac the panel's own loop hands out the events; fetching them here would take them from it
+#endif
         if (const char* t = std::getenv("CQ_NATIVE_DIALOG_TEST_CANCEL_MS"))
             if ((now - d.Start) * 1000.0 >= std::atof(t))
                 return 1;

@@ -201,10 +201,30 @@ void NFD_FreePathU8(nfdu8char_t* filePath) {
 
 static NSApplicationActivationPolicy old_app_policy;
 
+static nfdeventpump_t g_eventPump = NULL;
+static void* g_eventPumpUser = NULL;
+
+// NSOpenPanel is a kind of NSSavePanel. The timer runs in the panel's own loop
+static NSModalResponse RunPanel(NSSavePanel* panel) {
+    if (!g_eventPump) return [panel runModal];
+    NSTimer* timer = [NSTimer timerWithTimeInterval:0.02
+                                            repeats:YES
+                                              block:^(NSTimer* t) {
+                                                if (g_eventPump && g_eventPump(g_eventPumpUser)) {
+                                                    [t invalidate];
+                                                    [panel cancel:nil];
+                                                }
+                                              }];
+    [[NSRunLoop currentRunLoop] addTimer:timer forMode:NSModalPanelRunLoopMode];
+    const NSModalResponse response = [panel runModal];
+    [timer invalidate];
+    return response;
+}
+
 void NFD_SetEventPump(nfdeventpump_t pump, void* user) {
-    // 375: the modal loop of this backend dispatches the application's window messages itself
-    (void)pump;
-    (void)user;
+    // 375: runModal dispatches the application's events itself; the pump only hears that the dialog is open and can close it
+    g_eventPump = pump;
+    g_eventPumpUser = user;
 }
 
 nfdresult_t NFD_Init(void) {
@@ -259,7 +279,7 @@ nfdresult_t NFD_OpenDialogN_With_Impl(nfdversion_t version,
         // Set the starting directory
         SetDefaultPath(dialog, args->defaultPath);
 
-        if ([dialog runModal] == NSModalResponseOK) {
+        if (RunPanel(dialog) == NSModalResponseOK) {
             const NSURL* url = [dialog URL];
             const char* utf8Path = [[url path] UTF8String];
             result = CopyUtf8String(utf8Path, outPath);
@@ -319,7 +339,7 @@ nfdresult_t NFD_OpenDialogMultipleN_With_Impl(nfdversion_t version,
         // Set the starting directory
         SetDefaultPath(dialog, args->defaultPath);
 
-        if ([dialog runModal] == NSModalResponseOK) {
+        if (RunPanel(dialog) == NSModalResponseOK) {
             const NSArray* urls = [dialog URLs];
 
             if ([urls count] > 0) {
@@ -392,7 +412,7 @@ nfdresult_t NFD_SaveDialogN_With_Impl(nfdversion_t version,
         // Set the default file name
         SetDefaultName(dialog, args->defaultName);
 
-        if ([dialog runModal] == NSModalResponseOK) {
+        if (RunPanel(dialog) == NSModalResponseOK) {
             const NSURL* url = [dialog URL];
             const char* utf8Path = [[url path] UTF8String];
             result = CopyUtf8String(utf8Path, outPath);
@@ -448,7 +468,7 @@ nfdresult_t NFD_PickFolderN_With_Impl(nfdversion_t version,
         // Set the starting directory
         SetDefaultPath(dialog, args->defaultPath);
 
-        if ([dialog runModal] == NSModalResponseOK) {
+        if (RunPanel(dialog) == NSModalResponseOK) {
             const NSURL* url = [dialog URL];
             const char* utf8Path = [[url path] UTF8String];
             result = CopyUtf8String(utf8Path, outPath);
@@ -500,7 +520,7 @@ nfdresult_t NFD_PickFolderMultipleN_With_Impl(nfdversion_t version,
         // Set the starting directory
         SetDefaultPath(dialog, args->defaultPath);
 
-        if ([dialog runModal] == NSModalResponseOK) {
+        if (RunPanel(dialog) == NSModalResponseOK) {
             const NSArray* urls = [dialog URLs];
 
             if ([urls count] > 0) {

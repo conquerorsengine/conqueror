@@ -1,0 +1,19 @@
+name: Probe Mac dialog and window
+on: { push: { branches: ["ci/probe37"] } }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install ninja && python3 -m pip install --break-system-packages numpy pillow
+      - name: Build
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+      - name: Tests
+        run: |
+          set +e; export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=400 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal
+          python3 -u Tools/Tests/regression.py --report out/a native_dialog_responsive player_pointer collide_move music_interactive plain_surfaces_lights_same_image; S=$?
+          cat ~/.cache/cq-build/regression/_Reg_native_dialog*.result.txt out/a/native_dialog*/*.result.txt 2>/dev/null | grep -a NATIVE_DIALOG; exit $S
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe37, path: out, retention-days: 7, if-no-files-found: ignore }
