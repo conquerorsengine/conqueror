@@ -150,17 +150,23 @@ minidumps of Windows and the reports of macOS.
 
 | System | Checks |
 |--------|--------|
-| Linux x64 | Build without warnings in our own code, editor on OpenGL 4.5, 4.1, 3.3 and OpenGL ES 3.2, every shader, Android package, player on OpenGL and Vulkan, crash report |
+| Linux x64 | Build without warnings in our own code, editor on OpenGL 4.5, 4.1, 3.3 and OpenGL ES 3.2, every shader, Android package, player on OpenGL and Vulkan, editor and player in a Wayland session, crash report |
 | Linux ARM64 | Build, editor, every shader, player |
 | Linux on 32-bit ARM and x86, RISC-V, PowerPC, LoongArch | Build, player on a Debian of that processor |
 | Embedded Linux | Build, player on Wayland with OpenGL ES |
 | Sanitizers | Editor built with AddressSanitizer and UndefinedBehaviorSanitizer, several templates played |
-| Windows x64 and ARM64 | Build, Launcher, editor and every shader on Direct3D 11 and 12, player, a project set to Vulkan without a Vulkan driver, crash report |
+| Windows x64 and ARM64 | Build, Launcher, editor and every shader on Direct3D 11 and 12, player, a project set to Vulkan or OpenGL without a driver for it, crash report, Windows Defender finds nothing in our programs |
+| Windows x64 with Mesa's software drivers | Editor, every shader and player on OpenGL and Vulkan |
 | macOS (Apple Silicon and Intel) | Build, editor on Metal, player, a Mac without Metal, crash report, iOS Simulator |
 | Web | Build, player in Chrome with WebGL 2 and WebGPU |
 | Android 9, 14 and 16 | Build, a packaged game in the emulator |
 | FreeBSD, OpenBSD, NetBSD | Build; editor and player in `bsd-smoke.yml` when main moves |
 | GNU/Hurd, HarmonyOS | Build, and a check that the system has every library and function the program needs |
+
+`.github/workflows/release.yml` runs the player of the Linux, Windows and macOS packages with a game from another folder before anything is published.
+
+The case `shader_math` asks every graphics API whether `isnan()` and `isinf()` of a shader answer right. The temporal effects keep broken pixels out of
+their history with them.
 
 `.github/workflows/tests.yml` runs the whole suite on Linux, Windows and macOS every night when something changed, and by hand (Actions > Whole suite > Run
 workflow, also for a few chosen cases). `Tools/Tests/ci/linux.txt`, `windows.txt` and `macos.txt` list the cases that need a graphics card, each with the reason.
