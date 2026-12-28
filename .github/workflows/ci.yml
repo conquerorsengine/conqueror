@@ -627,6 +627,13 @@ jobs:
           done
           grep -E "MtlGL|ray quer|ERROR|CRITICAL" build/bin/Conqueror.log | tail -40 || true
           exit $status
+      - name: The Mac still has its graphics card
+        if: ${{ !cancelled() }}
+        run: |
+          # 28 December: a virtual Mac had none any more after the path tracer ("No Metal device") and every later step failed for that reason
+          printf 'import Metal\nprint(MTLCreateSystemDefaultDevice()?.name ?? "none")\n' > "$RUNNER_TEMP/device.swift"
+          card=$(swift "$RUNNER_TEMP/device.swift"); echo "graphics card: $card"
+          [ "$card" != none ] || { echo "::error::GitHub's Mac has lost its graphics card. The failures after this step come from that: run the job again"; exit 1; }
       - name: iOS Simulator test (the editor builds the 3D template for iOS without a Team ID; the player is compiled with Xcode for the simulator, installed, started and its screen checked)
         timeout-minutes: 150
         run: |
