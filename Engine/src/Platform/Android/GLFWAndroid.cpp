@@ -84,6 +84,7 @@ namespace
         EGLDisplay Display = EGL_NO_DISPLAY;
         EGLConfig Config = nullptr;
         GLFWwindow* Window = nullptr;
+        bool SurfaceLost = false;   // the last swap failed
         GLFWwindow* Current = nullptr;
         GLFWerrorfun ErrorCallback = nullptr;
         GLFWmonitor Monitor;
@@ -572,6 +573,7 @@ namespace
         eglMakeCurrent(s.Display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         eglDestroySurface(s.Display, w->Surface);
         w->Surface = EGL_NO_SURFACE;
+        s.SurfaceLost = false;
     }
 
     void HandleCommand(android_app* app, int32_t cmd)
@@ -1011,7 +1013,13 @@ extern "C"
 
     void glfwSwapBuffers(GLFWwindow* w)
     {
-        if (w && w->Surface != EGL_NO_SURFACE) eglSwapBuffers(s.Display, w->Surface);
+        if (!w || w->Surface == EGL_NO_SURFACE || eglSwapBuffers(s.Display, w->Surface))
+            return;
+        // A surface that failed once stays broken: back from the background the game went on drawing into it without a picture (28 December, the Android 9
+        // emulator on GitHub). glfwPollEvents opens a new one: until then the context stays current for what the frame still does
+        const EGLint error = eglGetError();
+        if (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW)
+            s.SurfaceLost = true;
     }
 
     void glfwSwapInterval(int interval)
@@ -1033,6 +1041,11 @@ extern "C"
     {
         BeginFrame();
         PumpEvents(0);
+        if (std::exchange(s.SurfaceLost, false) && s.Window && s.Window->Surface != EGL_NO_SURFACE)
+        {
+            __android_log_print(ANDROID_LOG_INFO, "Conqueror", "the window's surface is lost, a new one is opened");
+            DestroySurface(s.Window);
+        }
         // In the background (no surface): wait until the window comes back or quitting is requested
         while (s.Window && s.Window->Surface == EGL_NO_SURFACE && !s.Destroy)
         {
