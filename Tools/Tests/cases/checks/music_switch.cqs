@@ -1,4 +1,9 @@
 using nativebridge;
+// The sound runs by the real clock and a computer that draws slowly needs a second for a few frames: the checks after this one work out from the clock what
+// has to be heard at that moment. MusicBar: when Calm's next bar starts (120 BPM, 4 beats = 2 s), in seconds of the clock (its last three digits before the point)
+func Clock() { return (DateNow() / 1000) % 1000; }
+var pos = MusicGetPosition("Holder");
 var ok = MusicSwitchToClip("Holder", "Battle");
-LogInfo("REGRESSION music switch=" + ok + " calmPos=" + MusicGetPosition("Holder"));
+PrefsSetFloat("MusicBar", Clock() + 2 - pos % 2);
+LogInfo("REGRESSION music switch=" + ok + " calmPos=" + pos);
 if (ok) { CreateEntity("M_Requested"); }

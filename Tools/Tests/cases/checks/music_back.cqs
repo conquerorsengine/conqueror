@@ -1,5 +1,9 @@
 using nativebridge;
+func Clock() { return (DateNow() / 1000) % 1000; }
+var since = Clock() - PrefsGetFloat("MusicSting", 0);
 var clip = MusicGetCurrentClip("Holder");
 var pos = MusicGetPosition("Holder");
-LogInfo("REGRESSION music back clip=" + clip + " pos=" + pos);
-if (clip == "Calm" && pos > 0.1) { CreateEntity("M_Back"); }
+LogInfo("REGRESSION music back clip=" + clip + " pos=" + pos + " since=" + since);
+if (clip == "Calm" && pos > 0.1 && MathAbs((since - 0.5) % 4 - pos) < 0.2) { CreateEntity("M_Back"); }
+PrefsDeleteKey("MusicBar");
+PrefsDeleteKey("MusicSting");

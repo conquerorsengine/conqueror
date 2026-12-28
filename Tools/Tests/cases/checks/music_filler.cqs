@@ -1,4 +1,8 @@
 using nativebridge;
+// Sting (0.5 s) plays between Battle and Calm. Calm is planned 0.3 s before Sting ends and is the current clip from then on, but is not heard yet
+func Clock() { return (DateNow() / 1000) % 1000; }
+var since = Clock() - PrefsGetFloat("MusicSting", 0);
 var clip = MusicGetCurrentClip("Holder");
-LogInfo("REGRESSION music filler clip=" + clip);
-if (clip == "Sting") { CreateEntity("M_Filler"); }
+var pos = MusicGetPosition("Holder");
+LogInfo("REGRESSION music filler clip=" + clip + " pos=" + pos + " since=" + since);
+if (clip == "Sting" && since < 0.45 || clip == "Calm" && since > 0.15 && MathAbs(MathMax(since - 0.5, 0) - pos) < 0.15) { CreateEntity("M_Filler"); }
