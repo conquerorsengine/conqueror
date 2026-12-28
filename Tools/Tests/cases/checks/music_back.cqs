@@ -1,5 +1,11 @@
 using nativebridge;
+// Calm follows Sting (0.5 s). It is planned by the frames, 0.3 s before Sting ends: the test's pause of 0.9 s without a frame may start it that much later, never
+// earlier. Calm lasts 4 s and is repeated
+func Clock() { return (DateNow() / 1000) % 1000; }
+var since = Clock() - PrefsGetFloat("MusicSting", 0);
 var clip = MusicGetCurrentClip("Holder");
 var pos = MusicGetPosition("Holder");
-LogInfo("REGRESSION music back clip=" + clip + " pos=" + pos);
-if (clip == "Calm" && pos > 0.1) { CreateEntity("M_Back"); }
+LogInfo("REGRESSION music back clip=" + clip + " pos=" + pos + " since=" + since);
+if (clip == "Calm" && pos > 0.1 && (pos < since - 0.35 || since > 4)) { CreateEntity("M_Back"); }
+PrefsDeleteKey("MusicBar");
+PrefsDeleteKey("MusicSting");

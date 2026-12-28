@@ -1,5 +1,9 @@
 using nativebridge;
+// Still waiting for the bar, or started exactly there. The playlist (0.5 s a track) is past its first track
+func Clock() { return (DateNow() / 1000) % 1000; }
+var late = Clock() - PrefsGetFloat("MusicBar", 0);
 var pos = MusicGetPosition("Holder");
 var track = MusicGetCurrentClip("Tracks");
-LogInfo("REGRESSION music wait pos=" + pos + " track=" + track);
-if (pos < 0.02 && track != "0") { CreateEntity("M_Waiting"); }
+var off = MathAbs(late % 2 - pos);
+LogInfo("REGRESSION music wait pos=" + pos + " bar=" + late + " track=" + track);
+if ((late < 0.1 && pos < 0.15 || late > -0.1 && (off < 0.15 || off > 1.85)) && track != "0") { CreateEntity("M_Waiting"); }

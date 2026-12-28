@@ -2,6 +2,7 @@
 idle_hold_no_hitch no graphics card: the processor draws, a frame takes seconds
 maximize_play_no_freeze no graphics card: the processor draws, a frame takes seconds
 script_gc_no_hitch no graphics card: the processor draws, a frame takes seconds
+record_no_freeze no graphics card: the processor draws, a frame takes 0.3 to 0.5 s (the test allows 0.08 s)
 particles_upload_no_wait no graphics card: the particles are drawn by the processor (396 ms a frame), the test measures a wait of the graphics driver
 vkgl_interop Mesa's software OpenGL has no GL_EXT_memory_object
 gl_profiles@4.6 Mesa's software OpenGL ends at 4.5
