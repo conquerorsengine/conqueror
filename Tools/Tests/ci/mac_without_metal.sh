@@ -7,7 +7,8 @@ BIN=$(cd "$1" && pwd); mkdir -p "$2"; OUT=$(cd "$2" && pwd); ROOT=$(cd "$(dirnam
 bad() { echo "FAIL: $1"; S=1; }
 
 echo "== software OpenGL: project, editor, Game view"
-export CQ_REGRESSION_BIN=$BIN CQ_PROCESS_TIMEOUT=${CQ_PROCESS_TIMEOUT:-900}
+# (a frame takes two seconds there: measured on GitHub, 28 December)
+export CQ_REGRESSION_BIN=$BIN CQ_PROCESS_TIMEOUT=${CQ_PROCESS_TIMEOUT:-1800} CQ_AUTOMATION_SLOWER=${CQ_AUTOMATION_SLOWER:-4}
 rm -f "$BIN"/Conqueror*.log
 CQ_GL_SOFTWARE=1 CQ_RENDERER=opengl python3 "$ROOT/Tools/Tests/regression.py" --report "$OUT/software" linux_smoke || bad "the editor on Apple's software OpenGL"
 grep -aE "Graphics backend|Device|Renderer:" "$BIN/Conqueror.log" | tail -2 | tee "$OUT/device.txt"
