@@ -142,7 +142,7 @@ vec4 FarSurfaceColor(vec2 r, out vec4 farHist)
     farHist = vec4(0.0);
     float dN = r.x, dF = r.y;
     bool fSky = dF > 1e29;
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));

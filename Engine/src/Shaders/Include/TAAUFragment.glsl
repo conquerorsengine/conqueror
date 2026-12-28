@@ -336,6 +336,56 @@ uniform int u_StillCells = 0;
 uniform int u_StillPhase = 0;
 // The history's alpha below its whole numbers: the rest of the accumulated weight's half steps. A standing frame counts 0.06 to 1: without the rest most of them would not count at all
 const float kStateFraction = 0.48;
+// What the samples of a standing frame (squared light, with the table's weights) lack or have too much of the nearer surface: its share in the exact depth against its share in the weights,
+// times the difference of both surfaces' colours. Nothing where this frame's 3x3 shows only one of them or something the exact depth does not know (a billboard, a texture with holes), and
+// nothing where the surfaces touch (a wall's foot on the floor: no step in the distance that tells them apart) or have a pattern of their own (a surface's mean is not the colour at its edge)
+vec3 StillShares(vec2 range, vec2 inPos, ivec2 base, ivec2 cell, ivec2 inMax)
+{
+    vec2 wide = texelFetch(u_ExactWide, ivec2(gl_FragCoord.xy), 0).rg;
+    bool sky = range.y > 1e29;
+    vec4 near = vec4(0.0), far = vec4(0.0);
+    float nearWeight = 0.0, farWeight = 0.0, stepSize = sky ? range.x : range.y - range.x;
+    float nearSquare = 0.0, farSquare = 0.0;
+    for (int k = 0; k < 9 * cqLoopOne; ++k)
+    {
+        ivec2 o = ivec2(k % 3 - 1, k / 3 - 1), t = clamp(base + o, ivec2(0), inMax);
+        float dep = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r), w = dep >= 1.0 ? 1e9 : ViewW((vec2(t) + 0.5) * u_InTexel, dep);
+        if (w < wide.x * 0.97 - 0.02 || w > (wide.y > 1e29 ? 1e30 : wide.y * 1.03 + 0.02))
+            return vec3(0.0);
+        float nearOff = abs(w - range.x), farOff = sky ? (w > 1e8 ? 0.0 : 1e30) : abs(w - range.y);
+        vec3 c = max(texelFetch(u_Current, t, 0).rgb, vec3(0.0));
+        vec2 d = (vec2(t) - inPos) * (u_InTexel / u_OutTexel);
+        vec4 add = vec4(c * c, 1.0) * exp(-2.7 * dot(d, d));
+        vec3 row = texelFetch(u_ExactHist, cell + ivec2(o.y, 0), 0).rgb;
+        float counts = o.x < 0 ? row.x : o.x == 0 ? row.y : row.z;
+        float light = dot(c, c), square = light * light * add.a;
+        if (min(nearOff, farOff) > 0.25 * stepSize)
+            return vec3(0.0);
+        if (nearOff < farOff)
+        {
+            near += add;
+            nearWeight += counts;
+            nearSquare += square;
+        }
+        else
+        {
+            far += add;
+            farWeight += counts;
+            farSquare += square;
+        }
+    }
+    if (near.a < 1e-3 || far.a < 1e-3)
+        return vec3(0.0);
+    nearSquare /= near.a;
+    farSquare /= far.a;
+    near /= near.a;
+    far /= far.a;
+    vec3 differ = near.rgb - far.rgb;
+    float nearLight = near.r + near.g + near.b, farLight = far.r + far.g + far.b;
+    // (the spread of a surface's samples around its mean)
+    float pattern = sqrt(max(max(nearSquare - nearLight * nearLight, farSquare - farLight * farLight), 0.0)) / max(abs(nearLight - farLight), 1e-5);
+    return differ * ((1.0 - smoothstep(0.15, 0.5, pattern)) * (texelFetch(u_ExactShare, ivec2(gl_FragCoord.xy), 0).r * (nearWeight + farWeight) - nearWeight));
+}
 const float kStillSame = 0.08;   // a sample this near to the history's colour at its place saw the same picture
 vec3 ClampButLines(vec3 h, vec3 lo, vec3 hi, float flicker)
 {
@@ -362,7 +412,7 @@ bool PassRawColor(ivec2 outPix)
     ShadowOut = 0.0;
     if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
     {
-        vec2 inSize = 1.0 / u_InTexel;
+        vec2 inSize = floor(1.0 / u_InTexel + 0.5);
         ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize));
         float shadow = 0.0;
         for (int k = 0; k < 9; ++k)
@@ -385,7 +435,7 @@ void ResolveTAAU()
     if (PassRawColor(outPix))
         return;
     vec4 exHist = texelFetch(u_ExactHist, outPix, 0);
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));
@@ -465,10 +515,10 @@ void ResolveTAAU()
     if (magnify > 0.0)
         feedback = min(feedback, HistoryKept(magnify, kGrowthTAAU));
     float alpha = max((1.0 - feedback) * (exactSky ? 1.0 : wmax), 0.02);
-    vec3 accumulated = max(mix(history, current, alpha), vec3(0.0));
+    vec3 accumulated = max(history + (current - history) * alpha, vec3(0.0));   // (not mix(), as in the whole program below: the same rounding)
     float lightOver = max(RGBToYCoCg(history).x, RGBToYCoCg(current).x) - m1 / 9.0;
     if (lightOver > 0.06)
-        accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
+        accumulated += (MixLight(history, current, alpha) - accumulated) * smoothstep(0.06, 0.15, lightOver);
     FragColor = vec4(accumulated, 512.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0));
     DisplayOut = FragColor;
     ShadowOut = 0.0;
@@ -497,7 +547,7 @@ void ResolveTAAU()
     cqLoopOne = textureSize(u_Depth, 0).x > 0 ? 1 : 0;
 #endif
     ShadowOut = 0.0;
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     // The centre of the output pixel in this frame's jittered internal resolution coordinates (the texel
     // centres are integers)
@@ -507,9 +557,11 @@ void ResolveTAAU()
     ivec2 stillCell = ivec2(0);
     if (u_CameraStill == 1 && u_StillCells > 0)
     {
-        vec2 place = v_UV * inSize, whole = floor(place);
-        stillCell = min(ivec2((place - whole) * float(u_StillCells)), ivec2(u_StillCells - 1));
-        base = ivec2(whole + floor((vec2(stillCell) + 0.5) / float(u_StillCells) + u_JitterUV * inSize));
+        // (precise, and the 1 / 1024 of TemporalKernel.cpp: every program made from this file has to take the same cell and the same sample, also where a sample lies just between two pixels)
+        precise vec2 place = gl_FragCoord.xy * inSize * u_OutTexel + 0.5 / float(u_StillCells);
+        vec2 whole = floor(place);
+        stillCell = clamp(ivec2((place - whole) * float(u_StillCells)), ivec2(0), ivec2(u_StillCells - 1));
+        base = ivec2(whole + floor(vec2(stillCell) / float(u_StillCells) + u_JitterUV * inSize + 1.0 / 1024.0));
         stillCell = ivec2(stillCell.x * 3 + 1, stillCell.y + u_StillPhase * u_StillCells);
     }
     vec3 sum = vec3(0.0);
@@ -1462,6 +1514,10 @@ void ResolveTAAU()
     bool settleYoung = settle && accBefore < 3.99;
     if (settle && !settleYoung)
     {
+        // Where two surfaces meet every sample stands for both, in the shares the exact depth knows: by the samples alone the share came in steps of the jitter's places, other ones in every
+        // third column of the picture (a wall's top edge lay 0.065 pixels off a straight line, 0.044 with this)
+        if (u_CameraStill == 1 && u_HasExact == 1 && u_StillCells > 0 && erAll.x < 1e29 && erAll.y > erAll.x * 1.02 + 0.02)
+            sumN += StillShares(erAll, inPos, base, stillCell, inMax);
         // (the weights of one frame can add up to less than nothing where only samples at the rim came: the history gets the sum, not a mean)
         float cap = skyNear ? u_AccCapSky : u_AccCap;
         float kept = min(accBefore, cap);
@@ -1583,10 +1639,12 @@ void ResolveTAAU()
     // Only while the camera moves and on still surfaces: beside a moving object (the pistol, a sliding post) the lighter background grew into it by a
     // pixel (tnis_fire_pistol_rim 0.21 -> 0.34 %), and after the camera stopped single pixels settled in larger steps (play_start_stop_flicker)
     bool lightStill = u_CameraStill == 1 || moving || objectVelocity || reactive || movedBefore || vacated;
-    vec3 accumulated = settled && alpha == alphaSettle ? stillSum : max(mix(history, current, alpha), vec3(0.0));
+    // (Written out: Mesa turns a mix() into one of several sums, depending on the program's other mix()es. Each of the programs made from this file rounded it in another way, and the
+    // difference grew from frame to frame through the history; taau_still_same_picture)
+    vec3 accumulated = settled && alpha == alphaSettle ? stillSum : max(history + (current - history) * alpha, vec3(0.0));
     float lightOver = lightStill ? 0.0 : max(RGBToYCoCg(history).x, RGBToYCoCg(current).x) - mean.x;
     if (lightOver > 0.06)
-        accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
+        accumulated += (MixLight(history, current, alpha) - accumulated) * smoothstep(0.06, 0.15, lightOver);
     FragColor = vec4(accumulated, floor(acc * 2.0) * 64.0 + fract(acc * 2.0) * kStateFraction + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
                                                                     + ((moving || objectNear || vacated || (reactive && !particleFrozen)) ? 8192.0 : 0.0));
     // Liste 1 item 6: a reactive pixel whose 3x3 got clearly lighter than its history shows this frame. Only shown: the history keeps its

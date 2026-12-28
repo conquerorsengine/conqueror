@@ -206,7 +206,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
     color = vec3(0.0);
     if (r.x > 1e29)
         return false;
-    vec2 inSize = 1.0 / u_InTexel, ratio = u_InTexel / u_OutTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5), ratio = u_InTexel / u_OutTexel;
     ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize)), center = clamp(base, ivec2(0), ivec2(inSize) - 1);
 #ifndef CQ_RAW_MOVES
     // An object that moves by itself or its shadow in reach: the pixel is ExactHistMoves.cqsh's

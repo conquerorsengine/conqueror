@@ -15,6 +15,9 @@ namespace Conqueror
         constexpr float kFar = 4.0f;          // above the largest distance of two samples: the matrix is positive definite
         constexpr int kMost = 192;            // samples in reach at the least magnification (16 phases, nine a frame)
         constexpr int kGrid = 48;             // the target's table: steps from 0 to kReach
+        // A sample just between two internal pixels (17 cells and phases at the usual scale) belongs to the second of them, here and in the shader (TAAUFragment.glsl adds the same): without it
+        // the rounding decided, and where the two differed every weight went to the wrong sample. No other cell and phase comes within 7e-5 of the border
+        constexpr float kBetween = 1.0f / 1024.0f;
 
         float Lanczos2(float x)
         {
@@ -79,11 +82,11 @@ namespace Conqueror
         {
             std::array<float, kMost> px, py, x, y;
             std::array<int, kMost> phase, sample;
-            const glm::vec2 place = (glm::vec2(c) + 0.5f) / (float)out.Cells;
+            const glm::vec2 place = glm::vec2(c) / (float)out.Cells;
             int n = 0;
             for (int k = 0; k < out.Phases; ++k)
             {
-                const glm::vec2 at = place + jitter[(size_t)k], base = glm::floor(at);
+                const glm::vec2 at = place + jitter[(size_t)k], base = glm::floor(at + kBetween);
                 for (int s = 0; s < 9 && n < kMost; ++s)
                 {
                     const glm::vec2 d = (base + glm::vec2((float)(s % 3) - 0.5f, (float)(s / 3) - 0.5f) - at) * scale;
