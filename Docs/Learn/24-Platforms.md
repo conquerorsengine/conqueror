@@ -237,6 +237,8 @@ through that folder's `CMakeCache.txt`; `CQ_ENGINE_SOURCE_DIR` names another one
   Web > Threads the multithreaded player needs SharedArrayBuffer (served with COOP / COEP, or through `coi-serviceworker.js`).
 * Not in browsers: UDP networking (ENet), UPnP, native C++ scripts, video recording, the AI assistant, JIT (ConquerorScript runs
   interpreted).
+* The player keeps WebGL's render state (blend, depth, cull, scissor, bound programs and framebuffers) itself. Asking the browser for it stops the frame
+  until the graphics process has caught up.
 * WebGPU: `Tools/WebGPU/fetch-dawn.sh <folder>` and `-DCQ_DAWN_DIR=<folder>` build the GL -> WebGPU translation layer (shaders
   SPIR-V -> WGSL with Tint). The page requests a WebGPU device when Graphics API is WebGPU and falls back to WebGL 2 without it.
   Not yet in the WebGPU backend: compute shaders and multisample textures (NIS, CMAA 2, FSR 2, SRAA and MSAA are not selectable) and

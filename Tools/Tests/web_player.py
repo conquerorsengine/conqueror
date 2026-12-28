@@ -6,7 +6,7 @@ engine's own packager, opens it in a headless Chromium / Chrome and measures the
   python3 Tools/Tests/web_player.py --runtime <folder with conqueror.js + conqueror.wasm> [--graphics-api webgl2|webgpu] [--window] [--hdr-off] [--out <folder>]
 
 Passes when the player shows the smoke fading in front of the cube and the shallow water (both shaders read the scene depth, checks/*.py), without
-an uncaught exception. The last picture, the browser's console and its own messages are left in --out.
+an uncaught exception, and asks the browser nothing in its frames that waits for the graphics process. The last picture, the browser's console and its own messages are left in --out.
 
 On a computer without a graphics card Chrome cannot show a WebGPU canvas while headless (no swap chain, the device is lost): use --window on a virtual
 display there, xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/web_player.py --graphics-api webgpu --window ..."""
@@ -115,6 +115,30 @@ def make_game(game, hdr=True):
     return game
 
 
+# A browser runs WebGL in another process: a question about the render state (cull face, depth function, scissor box ...) waits until that process has worked through
+# everything sent before. In the FPS template these questions took more than half of every frame, so the player keeps the state itself (GLProfile.cpp, KeptState)
+STATE = {0x0B45: "CULL_FACE_MODE", 0x0B72: "DEPTH_WRITEMASK", 0x0B74: "DEPTH_FUNC", 0x0BA2: "VIEWPORT", 0x0C10: "SCISSOR_BOX", 0x8009: "BLEND_EQUATION_RGB",
+         0x80C8: "BLEND_DST_RGB", 0x80C9: "BLEND_SRC_RGB", 0x80CA: "BLEND_DST_ALPHA", 0x80CB: "BLEND_SRC_ALPHA", 0x883D: "BLEND_EQUATION_ALPHA"}
+COUNT_QUESTIONS = """(() => { const P = WebGL2RenderingContext.prototype, asked = window.cqAsked = { frames: 0, names: {} };
+const note = name => { asked.names[name] = (asked.names[name] || 0) + 1; };
+for (const f of ["getParameter", "isProgram", "checkFramebufferStatus"]) { const real = P[f]; P[f] = function (a) { note(f === "getParameter" ? a : f); return real.apply(this, arguments); }; }
+const raf = window.requestAnimationFrame; const tick = () => { asked.frames++; raf(tick); }; raf(tick); })()"""
+
+
+def check_questions(browser, seconds=6):
+    """(no question that waits for the graphics process in ordinary frames, one line about them)"""
+    evaluate = lambda text: browser.call("Runtime.evaluate", returnByValue=True, expression=text)["result"].get("value")
+    evaluate("cqAsked.frames = 0; cqAsked.names = {}; 0")
+    end = time.time() + seconds
+    while time.time() < end:
+        browser.receive(end - time.time())
+    asked = json.loads(evaluate("JSON.stringify(cqAsked)"))
+    waits = {STATE.get(int(n), n) if n.isdigit() else n: c for n, c in asked["names"].items() if not n.isdigit() or int(n) in STATE}
+    # (a pass that starts late may still ask once)
+    passed = asked["frames"] > 0 and sum(waits.values()) <= max(4, 0.2 * asked["frames"])
+    return passed, f"questions that wait for the graphics process: {waits or 'none'} in {asked['frames']} frames"
+
+
 CHECKS = (("smoke", ["particles_soft_depth.py"]), ("water", ["water_scene_depth.py", "0.3", "0.75", "0.9", "1.0"]))
 
 
@@ -168,6 +192,8 @@ def main():
         browser.session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
         for domain in ("Runtime", "Log", "Page"):
             browser.call(domain + ".enable")
+        if args.graphics_api == "webgl2":
+            browser.call("Page.addScriptToEvaluateOnNewDocument", source=COUNT_QUESTIONS)
         if args.inject:
             browser.call("Page.addScriptToEvaluateOnNewDocument", source=Path(args.inject).read_text(encoding="utf-8"))
         started = time.time()
@@ -188,6 +214,9 @@ def main():
                 passed = False
                 results.append("the player ended: " + str(broken[0])[:400])
                 break
+        if passed and args.graphics_api == "webgl2":
+            passed, line = check_questions(browser)
+            results.append(line)
         (out / "web_player.log").write_text("\n".join(browser.console + ["EXCEPTION " + e for e in browser.exceptions]), encoding="utf-8")
         for line in results:
             print(line)

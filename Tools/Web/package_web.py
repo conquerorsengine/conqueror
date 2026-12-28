@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Conqueror Engine -> Web (WebAssembly + WebGL 2) paketleyici.
+"""Conqueror Engine -> Web (WebAssembly + WebGL 2) packager.
 
 Turns a built game folder (the folder Build makes in the editor: .cqproj, Assets/, Resources/, Engine/src/Shaders ...)
 into a web site that opens in the browser (like a Unity Web build):

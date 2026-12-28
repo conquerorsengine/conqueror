@@ -7,13 +7,16 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #if defined(__EMSCRIPTEN__)
@@ -72,6 +75,7 @@ namespace Conqueror::GLProfile
             bool Compare = false;
         };
         std::unordered_map<GLuint, TextureRecord> s_Textures;
+        uint32_t s_StorageChanges = 0;   // how often a texture got (new) storage: a framebuffer known to be complete may not be any more
 
         GLenum TargetOf(GLuint texture)
         {
@@ -219,6 +223,7 @@ namespace Conqueror::GLProfile
 
         void RecordSize(GLenum target, GLint level, GLint internalFormat, GLsizei w, GLsizei h)
         {
+            ++s_StorageChanges;
             if (level != 0) return;
             GLuint id = BoundTexture(target);
             if (!id) return;
@@ -953,16 +958,25 @@ namespace Conqueror::GLProfile
             static const struct { GLenum Attachment; GLbitfield Mask; } kTries[] = {
                 { GL_COLOR_ATTACHMENT0, GL_COLOR_BUFFER_BIT }, { GL_DEPTH_STENCIL_ATTACHMENT, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT },
                 { GL_DEPTH_ATTACHMENT, GL_DEPTH_BUFFER_BIT } };
+            // Which attachment a pair of formats takes is asked once: in a browser every question waits for the graphics process
+            static std::unordered_map<uint64_t, const void*> s_Fitting;
+            const auto known = [](GLuint name, GLenum target) { const auto it = target != GL_RENDERBUFFER ? s_Textures.find(name) : s_Textures.end(); return it != s_Textures.end() ? (uint32_t)it->second.InternalFormat : 0u; };
+            const uint32_t srcFormat = known(src, srcTarget), dstFormat = known(dst, dstTarget);
+            const void** const fitting = srcFormat && dstFormat ? &s_Fitting[(uint64_t)srcFormat << 32 | dstFormat] : nullptr;
             for (GLsizei z = 0; z < std::max<GLsizei>(depth, 1); ++z)
             {
                 for (const auto& t : kTries)
                 {
+                    if (fitting && *fitting && *fitting != &t)
+                        continue;
                     CopyAttach(GL_READ_FRAMEBUFFER, t.Attachment, src, srcTarget, srcLevel, srcZ + z);
                     CopyAttach(GL_DRAW_FRAMEBUFFER, t.Attachment, dst, dstTarget, dstLevel, dstZ + z);
-                    const bool ok = glad_glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE &&
-                                    glad_glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+                    const bool ok = (fitting && *fitting) || (glad_glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE &&
+                                                              glad_glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
                     if (ok)
                     {
+                        if (fitting)
+                            *fitting = &t;
                         if (t.Attachment == GL_COLOR_ATTACHMENT0)
                             glad_glReadBuffer(GL_COLOR_ATTACHMENT0);
                         glad_glBlitFramebuffer(srcX, srcY, srcX + w, srcY + h, dstX, dstY, dstX + w, dstY + h, t.Mask, GL_NEAREST);
@@ -1345,7 +1359,10 @@ namespace Conqueror::GLProfile
         std::unordered_map<GLuint, std::vector<FragOutput>> g_FragOutputs;     // shader -> outputs
         std::unordered_map<GLuint, std::vector<GLuint>> g_ProgramShaders;     // program -> the attached shaders
         std::unordered_map<GLuint, uint32_t> g_ProgramOutputs;                // program -> the written draw buffer bits
-        GLuint g_Program = 0;
+        GLuint g_Program = 0, g_ReadFbo = 0;
+        std::unordered_set<GLuint> g_Programs;
+        using Attachments = std::array<uint64_t, 10>;   // colour 0 to 7, depth, stencil: kind, face / layer, level and name
+        std::unordered_map<GLuint, Attachments> g_Attached;   // framebuffer -> what is attached to it
         PFNGLGETFRAGDATALOCATIONPROC w_GetFragDataLocation = nullptr;
 
         std::vector<FragOutput> ParseFragOutputs(const std::string& source)
@@ -1508,6 +1525,7 @@ namespace Conqueror::GLProfile
         {
             g_ProgramOutputs.erase(p);
             g_ProgramShaders.erase(p);
+            g_Programs.erase(p);
             if (g_Program == p) g_Program = 0;
             w_DeleteProgram(p);
         }
@@ -1515,6 +1533,8 @@ namespace Conqueror::GLProfile
         {
             if (target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER)
                 g_DrawFbo = fb;
+            if (target == GL_FRAMEBUFFER || target == GL_READ_FRAMEBUFFER)
+                g_ReadFbo = fb;
             w_BindFramebuffer(target, fb);
         }
         void APIENTRY W_DeleteFramebuffers(GLsizei n, const GLuint* fbs)
@@ -1522,7 +1542,9 @@ namespace Conqueror::GLProfile
             for (GLsizei i = 0; fbs && i < n; ++i)
             {
                 g_FbDraw.erase(fbs[i]);
+                g_Attached.erase(fbs[i]);
                 if (g_DrawFbo == fbs[i]) g_DrawFbo = 0;
+                if (g_ReadFbo == fbs[i]) g_ReadFbo = 0;
             }
             w_DeleteFramebuffers(n, fbs);
         }
@@ -1574,6 +1596,203 @@ namespace Conqueror::GLProfile
             if (p) { w_GetProgramInfoLog(p, max, len, log); return; }
             if (log && max > 0) log[0] = 0;
             if (len) *len = 0;
+        }
+
+        // The render state, kept here. A browser runs WebGL in another process: glGetIntegerv of a value it does not keep on the page's side (cull face, depth
+        // function, scissor box, blend functions ...) waits until that process has worked through everything sent before, once per question. In the FPS template
+        // these questions took more than half of every frame
+        struct RenderState
+        {
+            GLint CullFace = GL_BACK, DepthFunc = GL_LESS, DepthMask = GL_TRUE, ActiveTexture = GL_TEXTURE0;
+            GLint Scissor[4] = {}, Viewport[4] = {};
+            GLint SrcRGB = GL_ONE, DstRGB = GL_ZERO, SrcAlpha = GL_ONE, DstAlpha = GL_ZERO, EquationRGB = GL_FUNC_ADD, EquationAlpha = GL_FUNC_ADD;
+        } g_State;
+
+        PFNGLGETINTEGERVPROC w_GetIntegerv = nullptr;
+        PFNGLGETBOOLEANVPROC w_GetBooleanv = nullptr;
+        PFNGLCREATEPROGRAMPROC w_CreateProgram = nullptr;
+        PFNGLCULLFACEPROC w_CullFace = nullptr;
+        PFNGLDEPTHFUNCPROC w_DepthFunc = nullptr;
+        PFNGLDEPTHMASKPROC w_DepthMask = nullptr;
+        PFNGLACTIVETEXTUREPROC w_ActiveTexture = nullptr;
+        PFNGLSCISSORPROC w_Scissor = nullptr;
+        PFNGLVIEWPORTPROC w_Viewport = nullptr;
+        PFNGLBLENDFUNCPROC w_BlendFunc = nullptr;
+        PFNGLBLENDFUNCSEPARATEPROC w_BlendFuncSeparate = nullptr;
+        PFNGLBLENDEQUATIONPROC w_BlendEquation = nullptr;
+        PFNGLBLENDEQUATIONSEPARATEPROC w_BlendEquationSeparate = nullptr;
+
+        // glCheckFramebufferStatus waits in the same way. The attachments of every framebuffer are kept, and a set of attachments that was complete once is not
+        // asked about again until a texture or renderbuffer gets other storage or is deleted (the engine attaches the same textures anew in every frame)
+        std::set<Attachments> g_Complete;
+        uint32_t g_CompleteSince = 0;
+
+        PFNGLFRAMEBUFFERTEXTURE2DPROC w_FramebufferTexture2D = nullptr;
+        PFNGLFRAMEBUFFERTEXTURELAYERPROC w_FramebufferTextureLayer = nullptr;
+        PFNGLFRAMEBUFFERRENDERBUFFERPROC w_FramebufferRenderbuffer = nullptr;
+        PFNGLCHECKFRAMEBUFFERSTATUSPROC w_CheckFramebufferStatus = nullptr;
+        PFNGLRENDERBUFFERSTORAGEPROC w_RenderbufferStorage = nullptr;
+        PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC w_RenderbufferStorageMultisample = nullptr;
+        PFNGLTEXIMAGE3DPROC w_TexImage3D = nullptr;
+        PFNGLDELETETEXTURESPROC w_DeleteTextures = nullptr;
+        PFNGLDELETERENDERBUFFERSPROC w_DeleteRenderbuffers = nullptr;
+
+        GLuint BoundFramebuffer(GLenum target) { return target == GL_READ_FRAMEBUFFER ? g_ReadFbo : g_DrawFbo; }
+        void Attach(GLenum target, GLenum attachment, uint64_t what)
+        {
+            Attachments& a = g_Attached[BoundFramebuffer(target)];
+            if (attachment >= GL_COLOR_ATTACHMENT0 && attachment <= GL_COLOR_ATTACHMENT7) a[attachment - GL_COLOR_ATTACHMENT0] = what;
+            if (attachment == GL_DEPTH_ATTACHMENT || attachment == GL_DEPTH_STENCIL_ATTACHMENT) a[8] = what;
+            if (attachment == GL_STENCIL_ATTACHMENT || attachment == GL_DEPTH_STENCIL_ATTACHMENT) a[9] = what;
+        }
+        // kind 1 to 7: a texture's face, 8: a layer, 9: a renderbuffer
+        uint64_t Attached(uint64_t kind, uint64_t layer, GLint level, GLuint name) { return name ? kind << 60 | (layer & 0xffff) << 40 | (uint64_t)(level & 0xff) << 32 | name : 0; }
+        void APIENTRY W_FramebufferTexture2D(GLenum t, GLenum a, GLenum face, GLuint name, GLint level)
+        {
+            Attach(t, a, Attached(face >= GL_TEXTURE_CUBE_MAP_POSITIVE_X && face <= GL_TEXTURE_CUBE_MAP_NEGATIVE_Z ? 2 + (face - GL_TEXTURE_CUBE_MAP_POSITIVE_X) : 1, 0, level, name));
+            w_FramebufferTexture2D(t, a, face, name, level);
+        }
+        void APIENTRY W_FramebufferTextureLayer(GLenum t, GLenum a, GLuint name, GLint level, GLint layer)
+        {
+            Attach(t, a, Attached(8, (uint64_t)layer, level, name));
+            w_FramebufferTextureLayer(t, a, name, level, layer);
+        }
+        void APIENTRY W_FramebufferRenderbuffer(GLenum t, GLenum a, GLenum rt, GLuint name)
+        {
+            Attach(t, a, Attached(9, 0, 0, name));
+            w_FramebufferRenderbuffer(t, a, rt, name);
+        }
+        GLenum APIENTRY W_CheckFramebufferStatus(GLenum target)
+        {
+            if (g_CompleteSince != s_StorageChanges)
+            {
+                g_Complete.clear();
+                g_CompleteSince = s_StorageChanges;
+            }
+            const auto it = g_Attached.find(BoundFramebuffer(target));
+            if (it == g_Attached.end() || !it->first)
+                return w_CheckFramebufferStatus(target);
+            if (g_Complete.count(it->second))
+                return GL_FRAMEBUFFER_COMPLETE;
+            const GLenum status = w_CheckFramebufferStatus(target);
+            if (status == GL_FRAMEBUFFER_COMPLETE)
+                g_Complete.insert(it->second);
+            return status;
+        }
+        void APIENTRY W_RenderbufferStorage(GLenum t, GLenum f, GLsizei w, GLsizei h) { ++s_StorageChanges; w_RenderbufferStorage(t, f, w, h); }
+        void APIENTRY W_RenderbufferStorageMultisample(GLenum t, GLsizei n, GLenum f, GLsizei w, GLsizei h) { ++s_StorageChanges; w_RenderbufferStorageMultisample(t, n, f, w, h); }
+        void APIENTRY W_TexImage3D(GLenum t, GLint l, GLint i, GLsizei w, GLsizei h, GLsizei d, GLint b, GLenum f, GLenum e, const void* p) { ++s_StorageChanges; w_TexImage3D(t, l, i, w, h, d, b, f, e, p); }
+        // A deleted texture or renderbuffer leaves the framebuffers that are bound at that moment
+        void Detach(GLsizei n, const GLuint* names, bool renderbuffer)
+        {
+            ++s_StorageChanges;
+            for (GLsizei i = 0; names && i < n; ++i)
+                for (const GLuint fb : { g_DrawFbo, g_ReadFbo })
+                    if (const auto it = g_Attached.find(fb); names[i] && it != g_Attached.end())
+                        for (uint64_t& a : it->second)
+                            if ((GLuint)a == names[i] && (a >> 60 == 9) == renderbuffer)
+                                a = 0;
+        }
+        void APIENTRY W_DeleteTextures(GLsizei n, const GLuint* names) { Detach(n, names, false); w_DeleteTextures(n, names); }
+        void APIENTRY W_DeleteRenderbuffers(GLsizei n, const GLuint* names) { Detach(n, names, true); w_DeleteRenderbuffers(n, names); }
+
+        // The kept values of a state; 0: not kept here
+        int KeptState(GLenum name, GLint* v)
+        {
+            const auto one = [v](GLint x) { v[0] = x; return 1; };
+            switch (name)
+            {
+                case GL_CULL_FACE_MODE: return one(g_State.CullFace);
+                case GL_DEPTH_FUNC: return one(g_State.DepthFunc);
+                case GL_DEPTH_WRITEMASK: return one(g_State.DepthMask);
+                case GL_ACTIVE_TEXTURE: return one(g_State.ActiveTexture);
+                case GL_BLEND_SRC_RGB: return one(g_State.SrcRGB);
+                case GL_BLEND_DST_RGB: return one(g_State.DstRGB);
+                case GL_BLEND_SRC_ALPHA: return one(g_State.SrcAlpha);
+                case GL_BLEND_DST_ALPHA: return one(g_State.DstAlpha);
+                case GL_BLEND_EQUATION_RGB: return one(g_State.EquationRGB);
+                case GL_BLEND_EQUATION_ALPHA: return one(g_State.EquationAlpha);
+                case GL_CURRENT_PROGRAM: return one((GLint)g_Program);
+                case GL_DRAW_FRAMEBUFFER_BINDING: return one((GLint)g_DrawFbo);
+                case GL_READ_FRAMEBUFFER_BINDING: return one((GLint)g_ReadFbo);
+                case GL_SCISSOR_BOX: std::copy_n(g_State.Scissor, 4, v); return 4;
+                case GL_VIEWPORT: std::copy_n(g_State.Viewport, 4, v); return 4;
+                default: return 0;
+            }
+        }
+        void APIENTRY W_GetIntegerv(GLenum name, GLint* v)
+        {
+            if (!v || !KeptState(name, v))
+                w_GetIntegerv(name, v);
+        }
+        void APIENTRY W_GetBooleanv(GLenum name, GLboolean* v)
+        {
+            GLint kept[4];
+            const int n = v ? KeptState(name, kept) : 0;
+            for (int i = 0; i < n; ++i)
+                v[i] = kept[i] ? GL_TRUE : GL_FALSE;
+            if (!n)
+                w_GetBooleanv(name, v);
+        }
+        GLboolean APIENTRY W_IsProgram(GLuint p) { return g_Programs.count(p) ? GL_TRUE : GL_FALSE; }
+        GLuint APIENTRY W_CreateProgram()
+        {
+            const GLuint p = w_CreateProgram();
+            if (p)
+                g_Programs.insert(p);
+            return p;
+        }
+        void APIENTRY W_CullFace(GLenum f) { g_State.CullFace = (GLint)f; w_CullFace(f); }
+        void APIENTRY W_DepthFunc(GLenum f) { g_State.DepthFunc = (GLint)f; w_DepthFunc(f); }
+        void APIENTRY W_DepthMask(GLboolean on) { g_State.DepthMask = on ? GL_TRUE : GL_FALSE; w_DepthMask(on); }
+        void APIENTRY W_ActiveTexture(GLenum t) { g_State.ActiveTexture = (GLint)t; w_ActiveTexture(t); }
+        void APIENTRY W_Scissor(GLint x, GLint y, GLsizei w, GLsizei h)
+        {
+            if (w >= 0 && h >= 0) { const GLint box[4] = { x, y, w, h }; std::copy_n(box, 4, g_State.Scissor); }
+            w_Scissor(x, y, w, h);
+        }
+        void APIENTRY W_Viewport(GLint x, GLint y, GLsizei w, GLsizei h)
+        {
+            if (w >= 0 && h >= 0) { const GLint box[4] = { x, y, w, h }; std::copy_n(box, 4, g_State.Viewport); }
+            w_Viewport(x, y, w, h);
+        }
+        void APIENTRY W_BlendFunc(GLenum s, GLenum d)
+        {
+            g_State.SrcRGB = g_State.SrcAlpha = (GLint)s; g_State.DstRGB = g_State.DstAlpha = (GLint)d;
+            w_BlendFunc(s, d);
+        }
+        void APIENTRY W_BlendFuncSeparate(GLenum s, GLenum d, GLenum sa, GLenum da)
+        {
+            g_State.SrcRGB = (GLint)s; g_State.DstRGB = (GLint)d; g_State.SrcAlpha = (GLint)sa; g_State.DstAlpha = (GLint)da;
+            w_BlendFuncSeparate(s, d, sa, da);
+        }
+        void APIENTRY W_BlendEquation(GLenum e) { g_State.EquationRGB = g_State.EquationAlpha = (GLint)e; w_BlendEquation(e); }
+        void APIENTRY W_BlendEquationSeparate(GLenum e, GLenum a) { g_State.EquationRGB = (GLint)e; g_State.EquationAlpha = (GLint)a; w_BlendEquationSeparate(e, a); }
+
+        // After the guards, with the context's own values
+        void InstallStateMirror()
+        {
+            if (!w_GetIntegerv)
+                w_GetIntegerv = glad_glGetIntegerv;
+            const auto read = [](GLenum name, GLint* v) { w_GetIntegerv(name, v); };
+            read(GL_CULL_FACE_MODE, &g_State.CullFace); read(GL_DEPTH_FUNC, &g_State.DepthFunc); read(GL_DEPTH_WRITEMASK, &g_State.DepthMask);
+            read(GL_ACTIVE_TEXTURE, &g_State.ActiveTexture); read(GL_SCISSOR_BOX, g_State.Scissor); read(GL_VIEWPORT, g_State.Viewport);
+            read(GL_BLEND_SRC_RGB, &g_State.SrcRGB); read(GL_BLEND_DST_RGB, &g_State.DstRGB); read(GL_BLEND_SRC_ALPHA, &g_State.SrcAlpha);
+            read(GL_BLEND_DST_ALPHA, &g_State.DstAlpha); read(GL_BLEND_EQUATION_RGB, &g_State.EquationRGB); read(GL_BLEND_EQUATION_ALPHA, &g_State.EquationAlpha);
+            GLint bound = 0;
+            read(GL_CURRENT_PROGRAM, &bound); g_Program = (GLuint)bound;
+            read(GL_DRAW_FRAMEBUFFER_BINDING, &bound); g_DrawFbo = (GLuint)bound;
+            read(GL_READ_FRAMEBUFFER_BINDING, &bound); g_ReadFbo = (GLuint)bound;
+    #define CQ_GUARD(fn, w) if (glad_##fn && glad_##fn != &W_##w) { w_##w = glad_##fn; glad_##fn = &W_##w; }
+            CQ_GUARD(glGetIntegerv, GetIntegerv); CQ_GUARD(glGetBooleanv, GetBooleanv); glad_glIsProgram = &W_IsProgram; CQ_GUARD(glCreateProgram, CreateProgram);
+            CQ_GUARD(glCullFace, CullFace); CQ_GUARD(glDepthFunc, DepthFunc); CQ_GUARD(glDepthMask, DepthMask); CQ_GUARD(glActiveTexture, ActiveTexture);
+            CQ_GUARD(glScissor, Scissor); CQ_GUARD(glViewport, Viewport); CQ_GUARD(glBlendFunc, BlendFunc); CQ_GUARD(glBlendFuncSeparate, BlendFuncSeparate);
+            CQ_GUARD(glBlendEquation, BlendEquation); CQ_GUARD(glBlendEquationSeparate, BlendEquationSeparate);
+            CQ_GUARD(glFramebufferTexture2D, FramebufferTexture2D); CQ_GUARD(glFramebufferTextureLayer, FramebufferTextureLayer);
+            CQ_GUARD(glFramebufferRenderbuffer, FramebufferRenderbuffer); CQ_GUARD(glCheckFramebufferStatus, CheckFramebufferStatus);
+            CQ_GUARD(glRenderbufferStorage, RenderbufferStorage); CQ_GUARD(glRenderbufferStorageMultisample, RenderbufferStorageMultisample);
+            CQ_GUARD(glTexImage3D, TexImage3D); CQ_GUARD(glDeleteTextures, DeleteTextures); CQ_GUARD(glDeleteRenderbuffers, DeleteRenderbuffers);
+    #undef CQ_GUARD
         }
 
         void InstallWebGLGuards()
@@ -2105,6 +2324,7 @@ namespace Conqueror::GLProfile
         glad_glGetQueryiv = &emscripten_glGetQueryiv;
         glad_glGetQueryObjectuiv = &emscripten_glGetQueryObjectuiv;
         InstallWebGLGuards();
+        InstallStateMirror();
         if (const int stubs = InstallMissingStubs(); stubs > 0)
             CQ_CORE_INFO("WebGL 2: {0} desktop OpenGL functions are unavailable (calls are ignored with a warning)", stubs);
 #endif
