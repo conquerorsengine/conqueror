@@ -20,6 +20,7 @@ void main()
 #type fragment
 #version 450 core
 
+#include "Include/HalfFloat.glsl"
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
 #include "Include/CloudDome.glsl"
@@ -64,6 +65,12 @@ bool Visible(vec3 dir)
     return c.w > 0.0 && abs(c.x) < 1.15 * c.w && abs(c.y) < 1.15 * c.w;
 }
 
+// As the dome's half floats hold it (a value cut off at every update made the clouds 0.1 % darker)
+vec4 Stored(vec4 v)
+{
+    return vec4(NearestHalf(v.rgb), NearestHalf(v.aaa).x);
+}
+
 vec4 March(ivec2 t)
 {
     float jitter = fract(InterleavedGradientNoise(vec2(t)) + float(u_Frame >> 4) * 0.6180340);
@@ -91,12 +98,12 @@ void main()
     vec4 old = texelFetch(u_Dome, t, 0);
     if (Visible(TexelDir(t)))
     {
-        FragColor = u_Restart != 0 ? old : mix(old, March(t), u_WeightVisible);
+        FragColor = u_Restart != 0 ? old : Stored(mix(old, March(t), u_WeightVisible));
         return;
     }
     // The invisible blocks in turn as tiles of 8x8 blocks (the fragments in the same tile run together or skip together)
     if ((((p.x >> 3) + (p.y >> 3)) & 7) == ((u_Frame >> 4) & 7))
-        FragColor = mix(old, March(t), u_WeightHidden);
+        FragColor = Stored(mix(old, March(t), u_WeightHidden));
     else
         FragColor = old;
 }

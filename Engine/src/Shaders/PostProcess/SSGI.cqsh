@@ -8,6 +8,7 @@
 
 #type fragment
 #version 450 core
+#include "Include/HalfFloat.glsl"
 #include "Include/SceneDepth.glsl"
 
 #include "Include/Common.glsl"
@@ -177,7 +178,8 @@ void main()
             mx = max(mx, s);
         }
         history = clamp(history, mn - (mx - mn) * 0.5, mx + (mx - mn) * 0.5);
-        FragColor = mix(current, history, u_Feedback);
+        vec4 sum = mix(current, history, u_Feedback);
+        FragColor = vec4(NearestHalf(sum.rgb), NearestHalf(sum.aaa).x);   // cut off by the graphics card instead, the bounce light was 0.34 % too dark
         return;
     }
     // Spatial filter: 5x5, weighted by depth and normal similarity

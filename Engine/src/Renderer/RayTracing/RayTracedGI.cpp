@@ -76,6 +76,12 @@ ivec2 giBorderSource(ivec2 t, int T)
     if (bx) return ivec2(t.x == 0 ? 1 : n, T - 1 - t.y);
     return t;
 }
+// The nearest half float (Shaders/Include/HalfFloat.glsl): cut off by the graphics card instead, every update loses a little and the history adds the losses up
+vec4 giNearestHalf(vec4 v)
+{
+    vec4 up = v + uintBitsToFloat(floatBitsToUint(v) & uvec4(0x7F800000u)) * (1.0 / 2048.0);
+    return uintBitsToFloat(floatBitsToUint(up) & uvec4(0xFFFFE000u));
+}
 vec3 giTexelDir(ivec2 src, int T)
 {
     float n = float(T - 2);
@@ -221,7 +227,7 @@ void main()
     }
     else
         h = 0.0;   // a new probe: no history
-    imageStore(u_IrrImg, coord, vec4(mix(enc, prev, h), mix(skyVis, prev4.a, hVis)));
+    imageStore(u_IrrImg, coord, giNearestHalf(vec4(mix(enc, prev, h), mix(skyVis, prev4.a, hVis))));
 }
 )";
 
@@ -272,7 +278,7 @@ void main()
     ivec2 coord = tile * 16 + t;
     vec2 prev = imageLoad(u_DistImg, coord).rg;
     float h = pd.w < 0.5 ? 0.0 : clamp(exp(-period * u_DeltaTime / max(u_Tau, 1e-3)), 0.0, 0.99);
-    imageStore(u_DistImg, coord, vec4(mix(result, prev, h), 0.0, 0.0));
+    imageStore(u_DistImg, coord, giNearestHalf(vec4(mix(result, prev, h), 0.0, 0.0)));
 }
 )";
 

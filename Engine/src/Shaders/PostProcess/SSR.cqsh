@@ -8,6 +8,7 @@
 
 #type fragment
 #version 450 core
+#include "Include/HalfFloat.glsl"
 #include "Include/SceneDepth.glsl"
 
 #include "Include/Common.glsl"
@@ -232,5 +233,6 @@ void main()
         mx = max(mx, s);
     }
     history = clamp(history, mn - (mx - mn) * 0.5, mx + (mx - mn) * 0.5);
-    FragColor = max(mix(current, history, u_Feedback), vec4(0.0));
+    vec4 sum = max(mix(current, history, u_Feedback), vec4(0.0));
+    FragColor = vec4(NearestHalf(sum.rgb), NearestHalf(sum.aaa).x);   // cut off by the graphics card instead, reflections were 0.35 - 0.45 % too dark
 }
