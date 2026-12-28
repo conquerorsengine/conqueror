@@ -653,7 +653,7 @@ def keep_evidence(folder, case):
         shutil.copy(p, target)
     if case in CHECK_OUTPUT:
         open(os.path.join(target, "check.txt"), "w", encoding="utf-8").write(CHECK_OUTPUT.pop(case))
-    # The files the case itself wrote ({work}/<name>; both values of a matrix): two of each folder, 40 MB together
+    # The files the case itself wrote ({work}/<name>; both values of a matrix): three of each folder, 40 MB together
     if case.startswith(("template:", "sample:")):
         return
     text = open(os.path.join(CASES, case.partition("@")[0] + ".txt"), encoding="utf-8").read()
@@ -662,7 +662,10 @@ def keep_evidence(folder, case):
         if name.startswith("Reg_"):
             continue
         for top in sorted(glob.glob(os.path.join(WORK, name + "*")))[:8]:
-            files = sorted(glob.glob(os.path.join(top, "*")))[:2] if os.path.isdir(top) else [top]
+            files = [top]
+            if os.path.isdir(top):   # (a recording lies in a folder of its own there: the first, the middle and the last picture)
+                files = sorted(f for f in glob.glob(os.path.join(top, "**"), recursive=True) if os.path.isfile(f))
+                files = list(dict.fromkeys(files[i] for i in (0, len(files) // 2, -1))) if files else []
             for f in files:
                 if os.path.isfile(f) and f.endswith((".png", ".txt", ".csv", ".json", ".log")):
                     left -= os.path.getsize(f)
