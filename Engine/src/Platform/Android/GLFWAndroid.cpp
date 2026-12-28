@@ -762,6 +762,7 @@ namespace
         if (!s_Car)
             HideSystemBars(activity);
         auto* app = static_cast<android_app*>(activity->instance);
+        __android_log_print(ANDROID_LOG_INFO, "Conqueror", "window %p opened", (void*)window);
         pthread_mutex_lock(&app->mutex);
         app->pendingWindow = window;
         Send(activity, APP_CMD_INIT_WINDOW);
@@ -788,7 +789,9 @@ namespace
                 }
                 break;
             }
+        const bool waiting = app->window == window;
         pthread_mutex_unlock(&app->mutex);
+        __android_log_print(ANDROID_LOG_INFO, "Conqueror", "window %p closed%s", (void*)window, waiting ? ", the game is still in a frame" : "");
     }
 }
 
