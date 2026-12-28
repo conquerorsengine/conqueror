@@ -14,7 +14,9 @@ LUAU_FASTFLAG(LuauEasyStateInit)
 #endif
 
 #include <chrono>
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -655,12 +657,39 @@ namespace Conqueror::Scripting
             return 0;
         }
 
+        // Memory for Luau. Its state is declared with an alignment of 16 (lstate.h: ecbdata) and the compiler counts on it, but malloc of a 32-bit system
+        // gives 8: on 32-bit ARM every game ended with a bus error in lua_newstate
+        static void* Allocate(void*, void* block, size_t oldSize, size_t newSize)
+        {
+            if (newSize == 0)
+            {
+                std::free(block);
+                return nullptr;
+            }
+        #if !defined(_WIN32)
+            if constexpr (sizeof(void*) == 4)
+            {
+                void* moved = nullptr;
+                if (::posix_memalign(&moved, 16, newSize) != 0)
+                    return nullptr;
+                if (block)
+                {
+                    std::memcpy(moved, block, std::min(oldSize, newSize));
+                    std::free(block);
+                }
+                return moved;
+            }
+        #endif
+            (void)oldSize;
+            return std::realloc(block, newSize);
+        }
+
         static lua_State* NewState()
         {
             // Luau's short way to set up a state (one memset). Microsoft's compiler for ARM64 makes wrong code of the long one: it writes to an address
             // taken from the wrong place on the stack, every program with a LuaQ script crashed on Windows on ARM (0.59.17)
             FFlag::LuauEasyStateInit.value = true;
-            lua_State* L = luaL_newstate();
+            lua_State* L = lua_newstate(Allocate, nullptr);
             luaL_openlibs(L);
             lua_callbacks(L)->interrupt = &LuaQRuntime::Interrupt;
             if (luau_codegen_supported())

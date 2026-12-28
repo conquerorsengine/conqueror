@@ -106,6 +106,8 @@ def make_game(game):
         if (ROOT / "Resources" / name).is_dir():
             shutil.copytree(ROOT / "Resources" / name, game / "Resources" / name)
     shutil.copytree(ROOT / "Engine" / "src" / "Shaders", game / "Engine" / "src" / "Shaders")
+    (game / "Engine" / "src" / "Core" / "Input").mkdir(parents=True)
+    shutil.copy(ROOT / "Engine" / "src" / "Core" / "Input" / "default.cqinput", game / "Engine" / "src" / "Core" / "Input")
     return game
 
 

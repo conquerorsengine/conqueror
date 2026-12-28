@@ -5,7 +5,8 @@
 set -euo pipefail
 ARCH=$1; BIN=$(cd "$2" && pwd); LIB=$(cd "$BIN/../lib" 2>/dev/null && pwd || echo "$BIN"); mkdir -p "$3"; OUT=$(cd "$3" && pwd); ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 case $ARCH in armhf) P=linux/arm/v7 ;; arm64) P=linux/arm64 ;; i386) P=linux/386 ;; riscv64) P=linux/riscv64 ;; ppc64el) P=linux/ppc64le ;; loong64) P=linux/loong64 ;; *) echo "unknown: $ARCH"; exit 2 ;; esac
-IMAGE=docker.io/library/debian:trixie-slim; [ "$ARCH" = loong64 ] && IMAGE=docker.io/library/debian:forky-slim
+IMAGE=docker.io/library/debian:trixie-slim; [ "$ARCH" = loong64 ] && IMAGE=ghcr.io/loong64/debian:forky-slim   # Docker's own Debian has no LoongArch
+chmod +x "$BIN/conquerorsruntime"
 docker run --rm --platform $P -v "$ROOT:$ROOT:ro" -v "$BIN:$BIN" -v "$LIB:$LIB:ro" -v "$OUT:$OUT" -e DEBIAN_FRONTEND=noninteractive $IMAGE bash -c "
 set -e; uname -m; . /etc/os-release; echo \"\$PRETTY_NAME\"
 for i in 1 2 3; do apt-get update -qq && break; sleep 10; done

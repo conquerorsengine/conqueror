@@ -113,6 +113,8 @@ Environment variables for a machine that is not a normal desktop computer:
 | Variable | What it does |
 |----------|--------------|
 | `CQ_AUTOMATION_SLOWER=4` | Multiplies the time limits of every script (`timeout`, `wait_until`) by 4, for a machine without a graphics card |
+| `CQ_PROCESS_TIMEOUT=600` | A program that runs longer than this many seconds is ended. Its child processes and the call stack of every thread are printed first (`gdb` on Linux, `cdb` on Windows, `sample` on the Mac) |
+| `CQ_SYSTEM_DUMPS=<folder>` | Windows: where the system writes its own minidumps (`Tools/Tests/ci/windows_dumps.ps1` turns them on). They are opened for a case whose program crashed |
 | `CQ_TEST_RENDERERS="d3d11 d3d12"` | The graphics APIs this machine has a driver for. Cases that run once per API use these, cases about another API are skipped |
 | `CQ_RENDERER_ONLY=1` | The engine does not try another graphics API when the wanted one does not start |
 
@@ -135,6 +137,9 @@ game to the background, brings it back and turns the screen.
 
 `Tools/Tests/ci/crash_report.py <bin folder> <output folder>` crashes the player in three ways and checks the report: the reason, the callers inside the
 engine, the last lines of the log and, on Windows, the minidump.
+
+When a program ends before its script does, the runner prints the exit code, the end of the log and every crash report it finds: the engine's own, the
+minidumps of Windows and the reports of macOS.
 
 ## What GitHub checks
 

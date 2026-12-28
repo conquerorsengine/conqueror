@@ -33,6 +33,7 @@
 #else
     #include <csignal>
     #include "Platform/Android/ExecInfoCompat.h"
+    #include <csetjmp>
     #include <fcntl.h>
     #include <sys/stat.h>
     #include <unistd.h>
@@ -160,6 +161,30 @@ namespace Conqueror
         #endif
         }
 
+        // The unwinder can crash itself (Android's did on the stack of a driver call): the report then goes on without the stack
+        sigjmp_buf s_UnwindFailed;
+        void OnUnwindCrash(int) { siglongjmp(s_UnwindFailed, 1); }
+
+        int SafeBacktrace(void** frames, int room)
+        {
+            struct sigaction sa{};
+            sa.sa_handler = OnUnwindCrash;
+            sigemptyset(&sa.sa_mask);
+            sa.sa_flags = SA_ONSTACK;
+            sigset_t open;
+            sigemptyset(&open);
+            for (int sig : { SIGSEGV, SIGBUS })
+            {
+                ::sigaction(sig, &sa, nullptr);
+                sigaddset(&open, sig);
+            }
+            ::sigprocmask(SIG_UNBLOCK, &open, nullptr);
+            const int count = sigsetjmp(s_UnwindFailed, 1) == 0 ? ::backtrace(frames, room) : 0;
+            for (int sig : { SIGSEGV, SIGBUS })
+                ::signal(sig, SIG_DFL);
+            return count;
+        }
+
         void SignalHandler(int sig, siginfo_t* info, void* context)
         {
             if (s_InHandler.fetch_add(1) > 0)
@@ -190,9 +215,8 @@ namespace Conqueror
             ::mkdir(s_ReportDir, 0755);   // signal-safe; EEXIST if it already exists
             const int fd = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 
-            void* frames[96];
-            const int count = ::backtrace(frames, 96);
-            for (int out : { fd, (int)STDERR_FILENO })
+            const int outputs[2] = { fd, (int)STDERR_FILENO };
+            for (int out : outputs)
             {
                 if (out < 0) continue;
                 WriteAll(out, line);
@@ -207,8 +231,14 @@ namespace Conqueror
                 WriteAll(out, place[0] ? "At, called from:\n" : "At a null function, called from:\n");
                 if (place[0]) ::backtrace_symbols_fd(&place[0], 1, out);
                 if (place[1]) ::backtrace_symbols_fd(&place[1], 1, out);
-                WriteAll(out, "Stack:\n");
-                ::backtrace_symbols_fd(frames, count, out);
+            }
+            void* frames[96];
+            const int count = SafeBacktrace(frames, 96);
+            for (int out : outputs)
+            {
+                if (out < 0) continue;
+                WriteAll(out, count > 0 ? "Stack:\n" : "Stack: the unwinder failed\n");
+                if (count > 0) ::backtrace_symbols_fd(frames, count, out);
                 WriteAll(out, "See Conqueror.log for the log leading up to the crash.\n");
             }
             if (fd >= 0)

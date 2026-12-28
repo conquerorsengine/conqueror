@@ -271,11 +271,15 @@ namespace Conqueror
 
         if (path.size() > 3 && path[0] == 'C' && path[1] == 'Q' && path[2] == ':')
         {
-            std::string relative = path.substr(3);
-            auto engineDir = GetEngineDirectory();
-            auto absolute = engineDir / std::filesystem::path(relative);
-            if (std::filesystem::exists(absolute))
-                return absolute.string();
+            // The engine's own files lie beside the program (editor, a desktop game). Elsewhere they are in the game's folder: on Android the program
+            // is /system/bin/app_process, a .cqspace is unpacked into a cache, a game can be passed to the player as an argument (the cubes with the
+            // Default Grid material were plain white there)
+            const std::filesystem::path relative(path.substr(3));
+            std::error_code ec;
+            for (const std::filesystem::path& base : { GetEngineDirectory(), Project::GetActiveProjectDirectory(), std::filesystem::current_path(ec) })
+                if (!base.empty())
+                    if (auto absolute = base / relative; std::filesystem::exists(absolute, ec))
+                        return absolute.string();
         }
 
         auto projectDir = Project::GetActiveProjectDirectory();
@@ -2920,12 +2924,14 @@ namespace Conqueror
                     {
                         // The old default (white + checker, no other setting) = the Default Grid material
                         // in the package
-                        const std::string texPath = legacy.Texture ? ToSerializablePath(legacy.Texture->GetPath()) : std::string();
+                        std::string texPath = legacy.Texture ? ToSerializablePath(legacy.Texture->GetPath()) : std::string();
+                        if (texPath.rfind("CQ:", 0) == 0)   // in a built game the engine's files are inside the project's folder: no prefix
+                            texPath.erase(0, 3);
                         const bool defaultGrid = legacy.Color == glm::vec4(1.0f) && legacy.Metallic == 0.0f && legacy.Roughness == 0.5f &&
                                                  legacy.AO == 1.0f && legacy.EmissionStrength == 0.0f && legacy.Tiling == glm::vec2(1.0f) &&
                                                  legacy.Offset == glm::vec2(0.0f) && !legacy.WorldAlignedUV && !legacy.NormalMap && !legacy.MaskMap &&
                                                  !legacy.Unlit && !legacy.AlphaClip &&
-                                                 (texPath == "CQ:Resources/Textures/texture_grid.png" || texPath == "CQ:Resources/Packages/Core/Textures/Grid.png");
+                                                 (texPath == "Resources/Textures/texture_grid.png" || texPath == "Resources/Packages/Core/Textures/Grid.png");
                         // The old default checker was fixed to the world: a world-aligned copy so the look
                         // does not change
                         if (defaultGrid && MaterialAsset::DefaultGridWorld())

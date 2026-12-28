@@ -28,8 +28,14 @@ def engine_version():
     return re.search(r'#define CQ_ENGINE_VERSION "([^"]+)"', text).group(1)
 
 
+PROGRAMS = re.compile(r"^(conquerors(engine|launcher|runtime)[^.]*|.*\.(sh|AppImage))$")
+
+
 def tar_filter(info):
-    # Readable by everyone, executables stay executable; ownership zero (reproducible archive)
+    # Readable by everyone, executables stay executable; ownership zero (reproducible archive). GitHub's artifacts drop the mode of a file, so the extra
+    # Linux and BSD players arrived here without the right to run
+    if info.isfile() and PROGRAMS.match(os.path.basename(info.name)):
+        info.mode |= 0o111
     info.uid = info.gid = 0
     info.uname = info.gname = ""
     info.mtime = 0

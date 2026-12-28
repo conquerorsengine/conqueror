@@ -344,6 +344,12 @@ namespace Conqueror::VkGL
             auto it = c.ShaderObjects.find(name);
             if (it == c.ShaderObjects.end())
                 continue;
+            if (it->second->Type != GL_VERTEX_SHADER && it->second->Type != GL_FRAGMENT_SHADER && it->second->Type != GL_COMPUTE_SHADER)
+            {
+                // (a geometry shader was compiled and then left out of the pipeline without a word)
+                p.Log = "Only vertex, fragment and compute shaders are supported by the Vulkan backend";
+                return false;
+            }
             std::string patched = PatchSource(it->second->Source, it->second->Type);
             // Metal (MoltenVK) has 16 samplers per stage: large sampler arrays become a separate texture array + a sampler per
             // GLEmu::kSamplerGroup elements

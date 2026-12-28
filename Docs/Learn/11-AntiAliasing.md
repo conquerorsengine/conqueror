@@ -45,7 +45,7 @@ New scenes use **FXAA** with **Temporal Stability** on, which accumulates FXAA's
 | 30 | RGSS | Rotated Grid Super Sampling | Supersampling | Shades every sample at 4x rotated-grid positions. |
 | 31 | TSSAA | Temporal Super Sampling Anti-Aliasing | Temporal | id Tech 8TX style: 8 jitter positions, standard variance clipping and edge-preserving accumulation. |
 | 32 | DEAA | Directionally Enhanced Anti-Aliasing | Post-Process | Finds the edge direction (Sobel) and smooths only along the edge with short and long taps. |
-| 33 | GBAA | Geometry Buffer Anti-Aliasing | Post-Process | Humus GBAA: the geometry pass writes the distance to the triangle edge; pixels blend with their neighbor by that coverage. |
+| 33 | GBAA | Geometry Buffer Anti-Aliasing | Post-Process | Humus GBAA: the geometry pass writes the distance to the triangle edge; pixels blend with their neighbor by that coverage. Works on every graphics API. |
 | 34 | SRAA | Subpixel Reconstruction Anti-Aliasing | Multisample | Multisampled depth and normals with single-sample shading; sub-samples are reconstructed by geometric similarity. |
 
 ### Anti-aliasing settings

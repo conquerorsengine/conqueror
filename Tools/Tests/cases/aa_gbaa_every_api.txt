@@ -1,0 +1,22 @@
+# template: basic3d
+# matrix: CQ_RENDERER=opengl vulkan
+# GBAA smooths the edges on every graphics API. It writes the distance to the edges of the triangles with a geometry shader, which only OpenGL has: the
+# engine's layers for Vulkan, Direct3D, Metal and WebGPU and OpenGL ES have no geometry stage, the method was in the list there and did nothing
+# (Temporal Stability smoothed the edges a little, so it is off here). Without the shader every vertex carries the three corners of its triangle
+wait 60
+create_primitive cube EdgeCube 0 1.2 0 static
+entity rotate EdgeCube 14 33 21
+entity scale EdgeCube 2 2 2
+focus Game
+resolution 5
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+wait 60
+game_region_change mark 0.05 0.2 0.95 0.95
+wait 30
+game_region_change expect 0.05 0.2 0.95 0.95 <0.002
+cvar r.AntiAliasing 33
+wait 60
+game_region_change expect 0.05 0.2 0.95 0.95 >0.01
+log_expect "link error" absent
+quit

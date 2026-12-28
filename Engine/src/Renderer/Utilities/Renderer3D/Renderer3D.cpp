@@ -1,5 +1,6 @@
 #include <functional>
 #include "Renderer/SceneDepth.h"
+#include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
 #include "Core/Utils/FrameMap.h"
 #include "Core/Time/TimeManager.h"
 #include "Renderer/LostFrames.h"
@@ -526,6 +527,17 @@ namespace Conqueror
         std::unordered_map<const void*, std::vector<GeometryDraw>> s_Geometry;
         std::vector<GeometryDraw>* s_GeometryCur = nullptr;
         std::shared_ptr<Shader> s_GBAAShader, s_SRAAShader;
+        // GBAA without a geometry stage (GBAAEdgesPlain.cqsh): the triangles of a mesh with all three corners in every vertex. Made when GBAA first draws
+        // the mesh, released when it no longer does
+        struct EdgeTriangles
+        {
+            std::shared_ptr<VertexArray> Array;
+            uint64_t Content = 0;
+            uint32_t Vertices = 0, LastPass = 0;
+        };
+        std::unordered_map<const Mesh*, EdgeTriangles> s_EdgeTriangles;
+        uint32_t s_EdgePass = 0, s_ScenesWithoutEdges = 0;
+        bool s_GBAAPlain = false;
         bool s_QueuedMoving = false;   // the motion flag of the item drawn from the queue
         // What the previous draw of the opaque queue left in the program (compared only, never read)
         const Material* s_QueuedMaterial = nullptr;
@@ -1032,6 +1044,33 @@ namespace Conqueror
             s_GeometryCur = nullptr;
             s_GBAAShader.reset();
             s_SRAAShader.reset();
+            s_EdgeTriangles.clear();
+        }
+
+        const EdgeTriangles& GetEdgeTriangles(const Mesh& mesh)
+        {
+            EdgeTriangles& e = s_EdgeTriangles[&mesh];
+            e.LastPass = s_EdgePass;
+            if (e.Array && e.Content == mesh.GetContentId())
+                return e;
+            const auto& vertices = mesh.GetVertices();
+            const auto& indices = mesh.GetIndices();
+            std::vector<glm::vec3> corners;
+            corners.reserve(indices.size() * 3);
+            for (size_t i = 0; i + 2 < indices.size(); i += 3)
+                for (int corner = 0; corner < 3; ++corner)
+                    for (int k = 0; k < 3; ++k)
+                        corners.push_back(vertices[indices[i + k]].Position);
+            e.Content = mesh.GetContentId();
+            e.Vertices = (uint32_t)(corners.size() / 3);
+            e.Array = VertexArray::Create();
+            if (!corners.empty())
+            {
+                auto buffer = VertexBuffer::Create(&corners[0].x, (uint32_t)(corners.size() * sizeof(glm::vec3)));
+                buffer->SetLayout({ { ShaderDataType::Float3, "a_Corner0" }, { ShaderDataType::Float3, "a_Corner1" }, { ShaderDataType::Float3, "a_Corner2" } });
+                e.Array->AddVertexBuffer(buffer);
+            }
+            return e;
         }
 
         // The pixels covered by a moving transparent mesh are written into the TAA reactive mask (LEQUAL against this view's
@@ -1149,9 +1188,23 @@ namespace Conqueror
         auto it = s_Geometry.find(view);
         if (it == s_Geometry.end() || it->second.empty())
             return false;
-        std::shared_ptr<Shader>& sh = pass == GeometryPass::GBAAEdges ? s_GBAAShader : s_SRAAShader;
-        if (!sh)
-            sh = Shader::Create(pass == GeometryPass::GBAAEdges ? "Engine/src/Shaders/3D/GBAAEdges.cqsh" : "Engine/src/Shaders/3D/SRAAGeometry.cqsh");
+        const bool edges = pass == GeometryPass::GBAAEdges;
+        std::shared_ptr<Shader>& sh = edges ? s_GBAAShader : s_SRAAShader;
+        if (!sh && !edges)
+            sh = Shader::Create("Engine/src/Shaders/3D/SRAAGeometry.cqsh");
+        if (!sh && edges)
+        {
+            // Only OpenGL has a geometry stage here: the layers for the other graphics APIs draw with a vertex and a fragment shader (OpenGL ES 3.2 has
+            // one too, but no "noperspective")
+            s_GBAAPlain = RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL || GLProfile::Current().ES;
+            if (!s_GBAAPlain)
+                sh = Shader::Create("Engine/src/Shaders/3D/GBAAEdges.cqsh");
+            if (!sh || !sh->IsValid())
+            {
+                s_GBAAPlain = true;
+                sh = Shader::Create("Engine/src/Shaders/3D/GBAAEdgesPlain.cqsh");
+            }
+        }
         if (!sh || !sh->IsValid())
             return false;
         GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), cullFace = glIsEnabled(GL_CULL_FACE), blend = glIsEnabled(GL_BLEND);
@@ -1181,6 +1234,11 @@ namespace Conqueror
         sh->Bind();
         sh->SetMat4("u_ViewProj", viewProj);
         sh->SetFloat2("u_ViewportSize", viewportSize);
+        if (edges)
+        {
+            ++s_EdgePass;
+            s_ScenesWithoutEdges = 0;
+        }
         bool drew = false;
         for (const auto& d : it->second)
         {
@@ -1194,9 +1252,20 @@ namespace Conqueror
                 glCullFace(d.Cull == 2 ? GL_FRONT : GL_BACK);
             }
             sh->SetMat4("u_Transform", d.Transform);
-            RenderCommand::DrawIndexed(d.Draw->GetVertexArray(), d.Draw->GetIndexCount());
+            if (edges && s_GBAAPlain)
+            {
+                const EdgeTriangles& triangles = GetEdgeTriangles(*d.Draw);
+                if (triangles.Vertices == 0)
+                    continue;
+                triangles.Array->Bind();
+                glDrawArrays(GL_TRIANGLES, 0, (GLsizei)triangles.Vertices);
+            }
+            else
+                RenderCommand::DrawIndexed(d.Draw->GetVertexArray(), d.Draw->GetIndexCount());
             drew = true;
         }
+        if (edges && s_EdgePass % 256 == 0)   // meshes that were not drawn for a while (a deleted one leaves its address behind)
+            std::erase_if(s_EdgeTriangles, [](const auto& e) { return s_EdgePass - e.second.LastPass > 256; });
         if (depthTest) glEnable(GL_DEPTH_TEST); else glDisable(GL_DEPTH_TEST);
         if (cullFace) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
         if (blend) glEnable(GL_BLEND); else glDisable(GL_BLEND);
@@ -1755,6 +1824,8 @@ namespace Conqueror
             s_GeometryCur = &s_Geometry[PostProcessStack::GetCurrentStack()];
             s_GeometryCur->clear();
         }
+        if (!s_EdgeTriangles.empty() && ++s_ScenesWithoutEdges > 600)   // GBAA is no longer the method
+            s_EdgeTriangles.clear();
         // Temporal AA: the subpixel jitter (an NDC offset) if drawing into this view's scene target
         glm::vec2 jitter;
         s->CameraMotion = PostProcessStack::GetCurrentCameraMotion(s->Camera.Projection * s->Camera.View);   // before the jitter

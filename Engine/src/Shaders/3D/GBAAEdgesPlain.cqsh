@@ -1,0 +1,64 @@
+#language GLSL
+// GBAA pass 1 (see GBAAEdges.cqsh) for graphics APIs without a geometry stage: the engine's layers for Vulkan, Direct3D, Metal and WebGPU, OpenGL ES. Every vertex
+// carries the three corners of its triangle (Renderer3D: EdgeTriangles) and works out the same distances. OpenGL ES has no "noperspective": the
+// distance is multiplied by w here and by 1/w (gl_FragCoord.w) in the fragment shader, which is linear on the screen too
+#type vertex
+#version 450 core
+layout(location = 0) in vec3 a_Corner0;
+layout(location = 1) in vec3 a_Corner1;
+layout(location = 2) in vec3 a_Corner2;
+uniform mat4 u_Transform;
+uniform mat4 u_ViewProj;
+uniform vec2 u_ViewportSize;
+layout(location = 0) out vec3 v_EdgeDist;          // signed distance to the three edges along the major axis (pixels) * w
+layout(location = 1) flat out vec3 v_EdgeMajorY;   // 1: the edge is near horizontal (vertical distance), 0: near vertical (horizontal distance)
+
+// The edge a -> b and the vertex c opposite to it: x = 1 near horizontal, y = the distance of c
+vec2 Edge(vec2 a, vec2 b, vec2 c)
+{
+    vec2 d = b - a;
+    if (abs(d.x) >= abs(d.y))
+        return vec2(1.0, a.y + (c.x - a.x) / (abs(d.x) > 1e-6 ? d.x : 1e-6) * d.y - c.y);
+    return vec2(0.0, a.x + (c.y - a.y) / (abs(d.y) > 1e-6 ? d.y : 1e-6) * d.x - c.x);
+}
+
+vec2 Pixel(vec4 clip)
+{
+    return (clip.xy / max(clip.w, 1e-6) * 0.5 + 0.5) * u_ViewportSize;
+}
+
+void main()
+{
+    vec4 c0 = u_ViewProj * u_Transform * vec4(a_Corner0, 1.0);
+    vec4 c1 = u_ViewProj * u_Transform * vec4(a_Corner1, 1.0);
+    vec4 c2 = u_ViewProj * u_Transform * vec4(a_Corner2, 1.0);
+    int corner = gl_VertexID % 3;
+    gl_Position = corner == 0 ? c0 : (corner == 1 ? c1 : c2);
+    if (min(c0.w, min(c1.w, c2.w)) > 0.0)
+    {
+        vec2 p0 = Pixel(c0), p1 = Pixel(c1), p2 = Pixel(c2);
+        vec2 e0 = Edge(p1, p2, p0), e1 = Edge(p2, p0, p1), e2 = Edge(p0, p1, p2);
+        // A corner lies on the two edges other than its opposite edge (distance 0)
+        v_EdgeDist = vec3(corner == 0 ? e0.y : 0.0, corner == 1 ? e1.y : 0.0, corner == 2 ? e2.y : 0.0) * gl_Position.w;
+        v_EdgeMajorY = vec3(e0.x, e1.x, e2.x);
+    }
+    else
+    {
+        v_EdgeDist = vec3(9.0) * gl_Position.w;
+        v_EdgeMajorY = vec3(0.0);
+    }
+}
+
+#type fragment
+#version 450 core
+layout(location = 0) in vec3 v_EdgeDist;
+layout(location = 1) flat in vec3 v_EdgeMajorY;
+layout(location = 0) out vec2 o_Offset;
+void main()
+{
+    vec3 dist = v_EdgeDist * gl_FragCoord.w;
+    vec3 ad = abs(dist);
+    vec2 nearest = ad.x < ad.y ? (ad.x < ad.z ? vec2(dist.x, v_EdgeMajorY.x) : vec2(dist.z, v_EdgeMajorY.z))
+                               : (ad.y < ad.z ? vec2(dist.y, v_EdgeMajorY.y) : vec2(dist.z, v_EdgeMajorY.z));
+    o_Offset = nearest.y > 0.5 ? vec2(9.0, nearest.x) : vec2(nearest.x, 9.0);
+}

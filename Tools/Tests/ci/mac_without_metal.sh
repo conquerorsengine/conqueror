@@ -10,7 +10,7 @@ echo "== software OpenGL: project, editor, Game view"
 export CQ_REGRESSION_BIN=$BIN CQ_PROCESS_TIMEOUT=1500
 rm -f "$BIN"/Conqueror*.log
 CQ_GL_SOFTWARE=1 CQ_RENDERER=opengl python3 "$ROOT/Tools/Tests/regression.py" --report "$OUT/software" linux_smoke || bad "the editor on Apple's software OpenGL"
-grep -aE "Graphics backend|Device" "$BIN/Conqueror.log" | tail -2 | tee "$OUT/device.txt"
+grep -aE "Graphics backend|Device|Renderer:" "$BIN/Conqueror.log" | tail -2 | tee "$OUT/device.txt"
 grep -qi "software" "$OUT/device.txt" || bad "it was not the software renderer"
 
 echo "== nothing works: OpenGL 4.6 does not exist on a Mac"

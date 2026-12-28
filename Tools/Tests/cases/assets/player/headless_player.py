@@ -27,6 +27,7 @@ def play(bin_dir, game, text, seconds):
     except subprocess.TimeoutExpired as e:
         output = "".join(x.decode(errors="replace") if isinstance(x, bytes) else x or "" for x in (e.stdout, e.stderr)) + "\nthe player did not end"
     result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
+    shutil.rmtree(work, ignore_errors=True)
     return result, output
 
 

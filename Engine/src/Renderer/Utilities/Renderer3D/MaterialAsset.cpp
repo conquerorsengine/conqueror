@@ -205,11 +205,18 @@ namespace Conqueror
                 e.Mat->Name = std::filesystem::path(k).stem().string();
         }
 
+        // Kept once it is found: before a game is open its folder is not known yet
+        static const std::string& PackagedMaterial(const char* file, std::string& path)
+        {
+            if (path.empty() || path.rfind("CQ:", 0) == 0)
+                path = std::filesystem::path(SceneSerializer::ResolveAssetPath(std::string("CQ:Resources/Packages/Core/Materials/") + file)).lexically_normal().string();
+            return path;
+        }
+
         const std::string& DefaultGridPath()
         {
-            static const std::string path =
-                std::filesystem::path(SceneSerializer::ResolveAssetPath("CQ:Resources/Packages/Core/Materials/Default Grid.cqmat")).lexically_normal().string();
-            return path;
+            static std::string path;
+            return PackagedMaterial("Default Grid.cqmat", path);
         }
 
         std::shared_ptr<Material> DefaultGrid()
@@ -219,9 +226,8 @@ namespace Conqueror
 
         const std::string& DefaultGridWorldPath()
         {
-            static const std::string path =
-                std::filesystem::path(SceneSerializer::ResolveAssetPath("CQ:Resources/Packages/Core/Materials/Default Grid World.cqmat")).lexically_normal().string();
-            return path;
+            static std::string path;
+            return PackagedMaterial("Default Grid World.cqmat", path);
         }
 
         std::shared_ptr<Material> DefaultGridWorld()

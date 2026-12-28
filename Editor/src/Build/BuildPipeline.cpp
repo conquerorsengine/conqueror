@@ -1038,11 +1038,13 @@ namespace Conqueror::Editor
         auto step = [&](float p, const std::string& s) {
             if (progress) progress(p, s);
             if (log) log("== " + s);
+            CQ_CORE_INFO("[Build] {}", s);   // also in Conqueror.log: a build that stops shows where
         };
         auto fail = [&](const std::string& error) {
             report.Success = false;
             report.Error = error;
             if (log) log("ERROR: " + error);
+            CQ_CORE_INFO("[Build] Failed: {}", error);
             report.Seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             return report;
         };
