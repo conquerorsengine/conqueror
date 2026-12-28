@@ -1,0 +1,40 @@
+name: Whole suite on the Mac
+on: { push: { branches: ["ci/probe42"] } }
+env: { CASES: "" }
+jobs:
+  build-mac:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          brew install ninja
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          tar -czf mac.tar.gz build/bin build/lib
+      - uses: actions/upload-artifact@v4
+        with: { name: suite-mac, path: mac.tar.gz, retention-days: 1, compression-level: 0 }
+
+  mac:
+    name: Mac ${{ matrix.part }} / 3
+    needs: build-mac
+    runs-on: macos-15
+    timeout-minutes: 350
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-mac }
+      - name: Suite
+        timeout-minutes: 330
+        run: |
+          tar -xzf mac.tar.gz && rm mac.tar.gz
+          python3 -m venv $RUNNER_TEMP/py && export PATH=$RUNNER_TEMP/py/bin:$PATH && pip install --quiet numpy pillow && brew install --quiet ffmpeg zstd > /dev/null
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=1200 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal
+          python3 -u Tools/Tests/regression.py --clean --minutes 290 --retry 1 --known Tools/Tests/ci/macos.txt --report report --shard ${{ matrix.part }}/3 $CASES
+      - name: Summary
+        if: always()
+        run: cat report/summary.md >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "report-mac-${{ matrix.part }}", path: report, retention-days: 14, if-no-files-found: ignore }
