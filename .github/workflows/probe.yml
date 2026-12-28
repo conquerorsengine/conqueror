@@ -1,0 +1,114 @@
+name: CI jobs windows-arm64 ios
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  windows-arm64:
+    name: Windows on ARM (MSVC ARM64)
+    runs-on: windows-11-arm
+    steps:
+    - uses: actions/checkout@v5
+    - name: Fetch the DirectX Shader Compiler (ARM64; Direct3D 12 hardware ray tracing)
+      shell: bash
+      run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+    - name: Configure
+      run: cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+    - name: Build
+      run: cmake --build build --config Release --parallel 2 -- '/clp:Summary' /v:minimal
+    - name: Windows writes a minidump of every crash
+      shell: pwsh
+      run: ./Tools/Tests/ci/windows_dumps.ps1
+    - name: Windows Defender finds nothing in our programs
+      shell: pwsh
+      run: ./Tools/Tests/ci/windows_virus_scan.ps1 $(if (Test-Path build/bin/Release) { "build/bin/Release" } else { "build/bin" })
+    - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
+      shell: bash
+      timeout-minutes: 30
+      run: 'BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+
+        bash Tools/Release/check_windows_start.sh $BIN
+
+        '
+    - name: The editor opens a 3D project, every shader links and the Game view draws (Direct3D 11, software device)
+      if: ${{ !cancelled() }}
+      shell: bash
+      timeout-minutes: 40
+      run: 'BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+
+        export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=900
+
+        python -u Tools/Tests/regression.py --retry 1 --report out/editor windows_smoke
+
+        '
+    - name: A project set to Vulkan, OpenGL or Direct3D 12 opens on a computer without a graphics driver (Direct3D 11 instead), a built game too
+      if: ${{ !cancelled() }}
+      shell: bash
+      timeout-minutes: 40
+      run: 'BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+
+        export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WITHOUT_DRIVER=1; status=0
+
+        for r in vulkan opengl d3d12; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_without_driver || status=1; done
+
+        python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer d3d12 --expect "Direct3D 11" --allow "[D3D12] Initialization failed" --out out/player-without-d3d12 || status=1
+
+        exit $status
+
+        '
+    - name: The newest software device of Microsoft beside the programs (Direct3D 12)
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; bash Tools/Tests/ci/fetch_warp.sh $BIN arm64
+    - name: The player draws smoke and water (Direct3D 11 and 12, software devices)
+      if: ${{ !cancelled() }}
+      shell: bash
+      timeout-minutes: 20
+      run: "BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release\nstatus=0\nfor r in d3d11 d3d12; do\n  python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --out out/player-$r || status=1\n  python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --hdr-off --out out/player-$r-hdr-off || status=1\ndone\nexit $status\n"
+    - name: The Viewport's grid, a crunched texture in a built game and LuaQ (Direct3D 11 and 12, software devices)
+      if: ${{ !cancelled() }}
+      shell: bash
+      timeout-minutes: 50
+      run: 'BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+
+        export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
+
+        python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api ar_floor_selftest mesh_polygon_holes crunch_build luaq_script || status=1
+
+        CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
+
+        exit $status
+
+        '
+    - name: The report of a crash names the reason and the callers, its minidump is not empty
+      if: ${{ !cancelled() }}
+      shell: bash
+      timeout-minutes: 15
+      run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; python Tools/Tests/ci/crash_report.py $BIN out/crash
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-arm64-pictures
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
+  ios:
+    name: iOS / iPadOS player (${{ matrix.sdk }}, Xcode)
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk:
+        - iphonesimulator
+        - iphoneos
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: brew install ninja
+    - name: Configure
+      run: 'cmake -S . -B build-ios -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }} -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCQ_RUNTIME_ONLY=ON
+
+        '
+    - name: Build
+      run: cmake --build build-ios --target ConquerorsRuntime --parallel
