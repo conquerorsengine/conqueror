@@ -1,0 +1,43 @@
+name: Probe Mac texture levels
+on:
+  push:
+    branches:
+    - ci/probe33
+permissions:
+  actions: read
+  contents: read
+jobs:
+  levels:
+    name: Levels ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+    - uses: actions/checkout@v5
+    - run: swiftc -O probe/lodprobe.swift -o lodprobe && ./lodprobe
+  run:
+    name: Mac steps with derivatives
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v5
+    - run: python3 -m pip install --break-system-packages numpy pillow
+    - name: The engine of probe30
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh run download 52235395189 -R $GITHUB_REPOSITORY -n macbin && tar xzf bin.tgz && python3 probe/usegrad.py build/bin/Engine/src/Shaders
+    - name: Steps
+      timeout-minutes: 30
+      run: |
+        export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=1500 CQ_AUTOMATION_SLOWER=3 CQ_RENDERER=metal
+        python3 -u Tools/Tests/regression.py --report out/a zz_tnis_steps aim_gaps_dark_tnis; S=$?; cp ~/.cache/cq-build/regression/st_*.png ~/.cache/cq-build/regression/aimgap_* out/; exit $S
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: probe33
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
