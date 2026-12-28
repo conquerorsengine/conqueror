@@ -1,0 +1,53 @@
+name: CI jobs netbsd linux-arm64-cross
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  netbsd:
+    name: NetBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v5
+    - name: Build inside NetBSD
+      uses: vmactions/netbsd-vm@v1
+      with:
+        mem: 12288
+        prepare: "# cdn.netbsd.org answers 503 at times: the first of the project's servers that has the packages\nfor m in https://cdn.netbsd.org/pub/pkgsrc https://archive.netbsd.org/pub/pkgsrc-archive https://ftp.jaist.ac.jp/pub/pkgsrc; do\n  P=\"$m/packages/NetBSD/x86_64/11.0/All\"; ftp -q 40 -o /dev/null \"$P/pkg_summary.gz\" && break\ndone\necho \"packages from $P\"\nexport PKG_PATH=\"$P\"; /usr/sbin/pkg_add pkgin || true\nmkdir -p /usr/pkg/etc/pkgin; echo \"$P\" > /usr/pkg/etc/pkgin/repositories.conf\npkgin -y update\npkgin -y install cmake ninja-build\n# The VM image has no X11 sets: native X11 (/usr/X11R7) comes from the release's xbase + xcomp sets\n# the X libraries: a whole file with the right checksum from the first mirror that has it\ncd /var/tmp\nfor set in xbase xcomp; do\n  for m in https://cdn.netbsd.org/pub/NetBSD https://ftp.uni-erlangen.de/netbsd https://mirror.planetunix.net/pub/NetBSD https://archive.netbsd.org/pub/NetBSD-archive https://ftp.jaist.ac.jp/pub/NetBSD; do\n    S=\"$m/NetBSD-$(uname -r)/$(uname -m)/binary/sets\"\n    ftp -q 40 -o SHA512 \"$S/SHA512\" && ftp -q 40 -o $set.tar.xz \"$S/$set.tar.xz\" && [ \"$(cksum -a SHA512 $set.tar.xz)\" = \"$(grep \"($set.tar.xz)\" SHA512)\" ] && echo \"$set from $m\" && break\n  done\n  tar -xJpf $set.tar.xz -C / && rm $set.tar.xz\ndone\ncd - > /dev/null\n"
+        run: 'cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
+
+          cmake --build build --target ConquerorsRuntime
+
+          '
+  linux-arm64-cross:
+    name: Linux ARM64 player (cross-compiled from x86_64 with clang, Tools/Linux)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: 'sudo apt-get update && sudo apt-get install -y ninja-build
+
+        # Debian sid / ports sysroots (loong64, hurd-amd64) ship GCC 16 headers that Ubuntu 24.04''s clang 18 cannot parse: clang 21
+
+        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+
+        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+
+        sudo apt-get update && sudo apt-get install -y clang-21 lld-21
+
+        sudo ln -sf /usr/bin/clang-21 /usr/local/bin/clang
+
+        sudo ln -sf /usr/bin/clang++-21 /usr/local/bin/clang++
+
+        sudo ln -sf /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+
+        '
+    - name: ARM64 sysroot (Debian arm64 packages)
+      run: Tools/Linux/make-arm64-sysroot.sh $HOME/arm64-sysroot
+    - name: Configure
+      run: 'cmake -S . -B build-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/arm64-cross.toolchain.cmake -DCQ_ARM64_SYSROOT=$HOME/arm64-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
+
+        '
+    - name: Build
+      run: cmake --build build-arm64 --target ConquerorsRuntime --parallel
