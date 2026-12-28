@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # matrix: PLAIN=0 1
 # Liste 1 item 14: while the camera stands still, TAA + NIS drew every pixel with a program that also looks for moving objects and their shadows (1.75 ms at 1080p on an RX 580 at a low clock).
 # Now the regions nothing moving reaches (TAAUStillRegions.cqsh) get a smaller one (TAAUStillPlain.cqsh, 0.95 ms). Both must give the same image: the sliding targets under the bridge with

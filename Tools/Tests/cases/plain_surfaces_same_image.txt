@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # matrix: PLAIN=0 1
 # Opaque surfaces run a shorter surface program (PBRPlain.cqsh, PBRPlainMaps.cqsh, PBRSkinnedPlain.cqsh) while the frame has nothing that only the whole one
 # draws (local lights, probes, traced GI, a lightmap); r.PlainSurfaces 0: every surface runs the whole program. The image must be the same: standing

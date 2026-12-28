@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # Liste 1 item 14: while the camera moves the 16x16 pixel regions without an edge or a moving object are drawn by a short form of native TAA
 # (TAAMovePlain.cqsh; TAAMoveCells / TAAMoveRegions.cqsh find them), the others by the whole one (TAAMove.cqsh: 4.5 ms at 1080p on an RX 580 when it drew the
 # whole image). r.TAAMoveRegions 2 runs both in the plain regions: darker where the colour, the state and the coverage agree, magenta where not. Strafing past

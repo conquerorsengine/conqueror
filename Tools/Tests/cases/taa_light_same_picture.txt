@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # matrix: QUIET=0 1
 # Liste 1 item 14: a frame in which a light's power changes (a muzzle flash: four frames of every shot) runs TAA's short programs too (TAAStillLight, TAAMoveLight, TAAFragment.glsl
 # CQ_TAA_LIGHT). It ran the full program over the whole image, 10 ms instead of 1.5-4 on an RX 580 at a low clock: a hitch at every shot. r.TAAQuiet 0: the full program everywhere. Shots

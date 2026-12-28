@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # Liste 2: water or a moving transparent object (the plane an augmented reality app shows growing on the floor) over otherwise plain regions is drawn by a short
 # form of native TAA (TAAMovePlainReactive.cqsh) while the camera moves; the whole program took 6.5 ms for most of a 1280 x 720 picture on an RX 580.
 # r.TAAMoveRegions 2 runs both there: darker where the colour, the state, the coverage and the shown image agree, magenta where not. Strafing and walking over

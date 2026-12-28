@@ -1,4 +1,6 @@
 # template: fps
+# A Mac: Metal's fast math rounds one formula differently in every program it stands in. Without it (Docs/Learn/10-Rendering.md) equal formulas give equal pictures
+# env: CQ_METAL_EXACT_MATH=1
 # Liste 1 item 14: a frame in which a light's power changes (a muzzle flash) while the camera moves: the plain 16x16 pixel regions run the short form of native TAA with the light
 # change in it (TAAMovePlainLight.cqsh), the others the whole one (TAAMoveLight.cqsh); the full program drew the whole image in four frames of every shot. r.TAAMoveRegions 2 runs both
 # in the plain regions: darker where the colour, the state and the coverage agree, magenta where not. Shots every few frames while strafing past the bridge, walking over the floor,

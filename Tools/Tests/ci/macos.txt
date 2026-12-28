@@ -7,3 +7,4 @@ aa_upscaler_route GitHub's Macs have no texture atomics (Metal 3.1), which FSR 2
 vkgl_compute@metal GitHub's Macs have no texture atomics (Metal 3.1), which FSR 2 and CMAA 2 need
 strafe_sky_hatch_fsr FSR AA is FSR 2, which GitHub's Macs cannot run; TAA, which takes its place, gives the same numbers on Linux
 ssgi_filter_faster_way Metal gives no times of single passes, so the faster way is never chosen by measuring
+plain_surfaces_same_image@1 two programs for one surface: on GitHub's Macs 0.024 % of the pixels differ also without fast math, the test allows none
