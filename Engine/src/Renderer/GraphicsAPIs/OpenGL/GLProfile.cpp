@@ -1193,6 +1193,35 @@ namespace Conqueror::GLProfile
             glad_glTextureBarrier = nullptr;
             glad_glTextureStorage2DMultisample = nullptr;
         }
+
+        // A profile lower than the driver (--gl=4.1 on a computer with 4.6) kept the driver's newer functions: a call without a look at the version worked
+        // in every test here and ended the editor on a Mac without Metal (glCopyImageSubData for the occlusion of the last frame; OpenGL 4.1 is the newest there)
+        void RemoveNewerFunctions(int effective)
+        {
+            if (effective < 42)
+            {
+                glad_glBindImageTexture = nullptr;
+                glad_glMemoryBarrier = nullptr;
+            }
+            if (effective < 43)
+            {
+                glad_glCopyImageSubData = nullptr;
+                glad_glDebugMessageInsert = nullptr;
+                glad_glDispatchCompute = nullptr;
+                glad_glDispatchComputeIndirect = nullptr;
+                glad_glGetProgramInterfaceiv = nullptr;
+                glad_glGetProgramResourceIndex = nullptr;
+                glad_glGetProgramResourceName = nullptr;
+                glad_glGetProgramResourceiv = nullptr;
+                glad_glInvalidateFramebuffer = nullptr;
+                glad_glObjectLabel = nullptr;
+            }
+            if (effective < 46)
+                glad_glMultiDrawElementsIndirectCount = nullptr;
+        }
+
+        // Only tells the driver that the contents are not needed any more
+        void APIENTRY S_InvalidateFramebufferNoop(GLenum, GLsizei, const GLenum*) {}
     }
 
     // ══════════════════════════════════════════ General
@@ -1900,6 +1929,8 @@ namespace Conqueror::GLProfile
             case Kind::GL33: effective = std::min(effective, 33); break;
             default: break;
         }
+        if (!s_Info.ES && effective < major * 10 + minor)
+            RemoveNewerFunctions(effective);
         // The effective version is the profile's version: on a 4.6 driver --gl=4.1 / 3.3 behave like a real 4.1 (macOS) / 3.3 card (no compute
         // shaders etc.)
         if (!s_Info.ES)
@@ -2003,6 +2034,10 @@ namespace Conqueror::GLProfile
             if (effective < 44 || s_Info.ES)
                 glad_glClearTexImage = &S_ClearTexImage;
         }
+        if (!glad_glCopyImageSubData)   // before OpenGL 4.3 (every Mac) / ES 3.2
+            glad_glCopyImageSubData = &S_CopyImageSubDataES;
+        if (!glad_glInvalidateFramebuffer)
+            glad_glInvalidateFramebuffer = &S_InvalidateFramebufferNoop;
         if (s_Info.ES)
         {
             o_DrawBuffers = glad_glDrawBuffers;
@@ -2012,8 +2047,6 @@ namespace Conqueror::GLProfile
             glad_glPolygonMode = &S_PolygonModeES;
             glad_glDrawBuffer = &S_DrawBufferES;
             glad_glGetTexImage = &S_GetTexImageES;
-            if (!glad_glCopyImageSubData)
-                glad_glCopyImageSubData = &S_CopyImageSubDataES;
             if (!glad_glColorMaski)
                 glad_glColorMaski = &S_ColorMaskiES;
             glad_glTexImage2DMultisample = &S_TexImage2DMultisampleES;
