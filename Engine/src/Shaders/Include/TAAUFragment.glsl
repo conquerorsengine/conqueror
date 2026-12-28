@@ -456,6 +456,13 @@ vec3 ClampButLines(vec3 h, vec3 lo, vec3 hi, float flicker)
     return inside + (h - inside) * smoothstep(0.008, 0.03, abs(h.x - inside.x));
 }
 
+// A pixel's state without the record of a gap (PassRawColor below): 40 + n above the weight's 64ths, where the flicker counter ends at 33. Read as flicker it changed the sky beside a wall in one
+// program and not in the other
+float WithoutGap(float state)
+{
+    float low = mod(state, 64.0);
+    return low > 36.0 ? state - low : state;
+}
 #if defined(CQ_TAAU_PLAIN) || (defined(CQ_TAAU_QUIET) && !defined(CQ_TAAU_NO_OBJECT))
 // Liste 1 items 2, 4, 11: ExactHist.cqsh already has the pixel's colour, from the raw samples of the last frames (RawColor): the history gets it as it is, with an accumulated weight
 // that marks it for the sharpener (kRawWeight, HistoryGrowth.glsl)
@@ -471,7 +478,9 @@ bool PassRawColor(ivec2 outPix)
         return false;
     if (u_CameraStill == 1 && raw.a < 20.0 && mod(texelFetch(u_History, outPix, 0).a, 8192.0) > 128.0 * (kRawWeight - 0.75))
         return false;
-    FragColor = vec4(raw.rgb, 128.0 * kRawWeight + (raw.a > 20.0 ? 8192.0 : 0.0));   // (8192: a moving object, as below)
+    // (8192: a moving object, as below; 40 + n: a gap is known here for n more frames, ExactHist.cqsh)
+    float gapFrames = raw.a > 20.0 || u_CameraStill == 1 ? 0.0 : floor((raw.a - 13.0) * 16.0 + 0.5);
+    FragColor = vec4(raw.rgb, 128.0 * kRawWeight + (raw.a > 20.0 ? 8192.0 : gapFrames > 0.0 ? 40.0 + gapFrames : 0.0));
     DisplayOut = FragColor;
     ShadowOut = 0.0;
     if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
@@ -556,7 +565,7 @@ void ResolveTAAU()
     if (u_HasFogDelta == 1)
         history = max(history + texelFetch(u_FogDelta, fogTex, 0).rgb, vec3(0.0));
     vec2 outSize = 1.0 / u_OutTexel;
-    float stateBefore = mod(max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0), 8192.0);
+    float stateBefore = WithoutGap(mod(max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0), 8192.0));
     float lowBefore = stateBefore - 64.0 * floor(stateBefore / 64.0 + 1e-3);
     float flickerBefore = floor(lowBefore * 0.5 + 1e-3);
     bool outsideBefore = lowBefore - 2.0 * flickerBefore > 0.5;
@@ -1300,7 +1309,7 @@ void ResolveTAAU()
     // showed behind the moving target board ("a double board" while jumping)
     vec2 h0 = clamp(floor(prevUV * outSize - 0.5), vec2(0.0), outSize - 1.0);
     bool movedBefore = u_HistoryCarry == 0 && any(greaterThanEqual(textureGather(u_History, (h0 + 1.0) * u_OutTexel, 3), vec4(8191.5)));
-    float stateBefore = mod(stateRaw, 8192.0);
+    float stateBefore = WithoutGap(mod(stateRaw, 8192.0));
     float accBefore = floor(stateBefore / 64.0 + 1e-3);
     float lowBefore = stateBefore - 64.0 * accBefore;
     float flickerBefore = floor(lowBefore * 0.5 + 1e-3);
