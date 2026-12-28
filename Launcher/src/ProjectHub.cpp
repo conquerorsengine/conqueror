@@ -541,7 +541,7 @@ namespace Conqueror::Editor
             {
                 const float rx = io.MousePos.x - viewport->Pos.x, ry = io.MousePos.y - viewport->Pos.y;
                 const bool windowMoved = m_PointerHasStart && (viewport->Pos.x != m_PointerViewX || viewport->Pos.y != m_PointerViewY);
-                if (!m_PointerHasStart || windowMoved || ImGui::GetTime() < kPointerSettle)
+                if (!m_PointerHasStart || windowMoved || ImGui::GetTime() < kPointerSettle || ImGui::GetFrameCount() < kPointerSettleFrames)
                 {
                     m_PointerStartX = rx;
                     m_PointerStartY = ry;

@@ -1,0 +1,18 @@
+# hub
+# hub_resting_pointer on a slow computer: the first frames alone take longer than the half second in which the pointer may still settle, so
+# the pointer the system reports a little later counted as moved and the card under it came marked, with its tooltip open (GitHub's Intel
+# Mac, 28 December 2026). "stall" holds the main loop like such a slow start
+move 900 640
+wait 5
+stall 700
+move 380 230
+hub create empty P304S {work}/_hubcfg_Reg_hub_resting_pointer_slow
+wait 90
+hub expect_hover -1
+hub expect_tip 0
+move 400 250
+wait 5
+hub expect_hover 0
+wait 50
+hub expect_tip 1
+quit

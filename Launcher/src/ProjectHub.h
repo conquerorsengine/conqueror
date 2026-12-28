@@ -143,6 +143,7 @@ namespace Conqueror::Editor
         float m_PointerStartX = 0.0f, m_PointerStartY = 0.0f;   // relative to the window
         float m_PointerViewX = 0.0f, m_PointerViewY = 0.0f;     // window position at that time
         static constexpr double kPointerSettle = 0.5;
+        static constexpr int kPointerSettleFrames = 15;   // on a slow computer the first few frames alone take longer than that
         static constexpr float kPointerMoveMin = 6.0f;
         int m_HoverCard = -1, m_HoverCardNow = -1;  // automation: project card / row drawn under the cursor in the last frame
         bool m_TipShown = false, m_TipNow = false;  // automation: whether the card tooltip was open in the last frame
