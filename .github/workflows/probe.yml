@@ -1,0 +1,60 @@
+name: Editor packages of 0.60.0 with the two repaired shaders
+on: { push: { branches: ["ci/probe*"] } }
+permissions: { contents: read, actions: read }
+env: { CHANNEL: official, C: "dcf4707e67b4141b298b271495d4dcc218d9d41a", RUN: "52323486837", GH_TOKEN: "${{ github.token }}" }
+jobs:
+  linux:
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy: { fail-fast: false, matrix: { include: [ { arch: x86_64, host: linux-x86_64, art: dist-linux, runner: ubuntu-24.04 }, { arch: aarch64, host: linux-arm64, art: dist-linux-arm64, runner: ubuntu-24.04-arm } ] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: old, name: "${{ matrix.art }}", run-id: "52323486837", github-token: "${{ github.token }}" }
+      - name: Swap
+        run: |
+          python3 probe/swap.py . $C dist old/conquerorsengine-0.60.0-${{ matrix.host }}.tar.gz
+          mkdir stage && tar -xzf dist/conquerorsengine-0.60.0-${{ matrix.host }}.tar.gz -C stage
+      - name: AppImage
+        run: bash Tools/Release/make_appimage.sh stage 0.60.0 ${{ matrix.arch }} dist
+      - name: .deb and .rpm
+        run: |
+          sudo apt-get update; sudo apt-get install -y rpm
+          bash Tools/Release/make_linux_packages.sh stage 0.60.0 ${{ matrix.arch }} dist
+          for i in 1 2 3; do bash Tools/Release/check_linux_packages.sh dist/conquerorsengine-0.60.0-linux-${{ matrix.arch }} && exit 0; sleep 30; done; exit 1
+      - run: ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: "fixed-linux-${{ matrix.arch }}", path: dist, retention-days: 3, compression-level: 0 }
+  mac:
+    name: Mac (${{ matrix.arch }} on ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy: { fail-fast: false, matrix: { include: [ { arch: arm64, runner: macos-26, run: "52323486837", art: dist-macos-arm64 }, { arch: arm64, runner: macos-15, run: "52323486837", art: dist-macos-arm64 }, { arch: arm64, runner: macos-14, run: "52323486837", art: dist-macos-arm64 }, { arch: x86_64, runner: macos-26-intel, run: "52323491874", art: dist-macos-x86_64-macos-26-intel }, { arch: x86_64, runner: macos-15-intel, run: "52323491874", art: dist-macos-x86_64-macos-26-intel } ] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: old, name: "${{ matrix.art }}", run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+      - name: Swap
+        run: |
+          python3 probe/swap.py . $C dist old/conquerorsengine-0.60.0-macos-${{ matrix.arch }}.tar.gz
+          mkdir stage && tar -xzf dist/conquerorsengine-0.60.0-macos-${{ matrix.arch }}.tar.gz -C stage
+          bash Tools/Release/make_mac_app.sh stage 0.60.0 ${{ matrix.arch }} dist
+      - name: The app from the disk image starts without anything else installed
+        run: bash Tools/Release/check_mac_app.sh dist/*.dmg
+      - run: ls -la dist
+      - uses: actions/upload-artifact@v4
+        with: { name: "fixed-macos-${{ matrix.arch }}-${{ matrix.runner }}", path: dist, retention-days: 3, compression-level: 0 }
+  others:
+    name: BSD and Hurd
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { path: old, pattern: "raw-bsd-*", merge-multiple: true, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: old, name: dist-hurd, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - name: Swap
+        run: |
+          ls -la old
+          for f in old/conquerorsengine-*.tar.gz; do python3 probe/swap.py . $C dist $f & p="$p $!"; done; for i in $p; do wait $i; done; ls -la dist; [ $(ls dist/*.zip | wc -l) = 4 ]
+      - uses: actions/upload-artifact@v4
+        with: { name: "fixed-others", path: dist, retention-days: 3, compression-level: 0 }
