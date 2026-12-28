@@ -1,0 +1,74 @@
+name: Probe the player running on the BSDs
+on: { push: { branches: ["ci/probe17"] } }
+jobs:
+  freebsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir p out && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsruntime-0.59.17-freebsd-x86_64.tar.gz | tar xzf - -C p && find p | head -20
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          mem: 12288
+          prepare: |
+            pkg install -y python3 libX11 libXrandr libXinerama libXcursor libXi libXext libxkbcommon wayland xorg-vfbserver mesa-dri mesa-libs || true
+            pkg search -q vfb; pkg search -q mesa
+          run: |
+            set +e
+            R=$(find $PWD/p -name conquerorsruntime -type f | head -1); chmod +x $R; L=$(dirname $(find $PWD/p -name "libEngine.so*" | head -1)); export LD_LIBRARY_PATH=$L
+            ldd $R | grep -i "not found"; which Xvfb; uname -a; ls /usr/local/lib/dri | head
+            Xvfb :9 -screen 0 1280x720x24 > out/xvfb.txt 2>&1 & sleep 4; export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1
+            timeout 1500 python3 Tools/Tests/player_run.py --runtime $R --out out --seconds 1200; echo "exit $?"; timeout 1500 python3 Tools/Tests/player_run.py --runtime $R --hdr-off --out out/off --seconds 1200; tail -5 out/xvfb.txt
+            exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: freebsd, path: out, retention-days: 7, if-no-files-found: ignore }
+  openbsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir p out && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsruntime-0.59.17-openbsd-x86_64.tar.gz | tar xzf - -C p && find p | head -20
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            pkg_add -I python3
+            ls /usr/X11R6/bin | tr '\n' ' '; ls /usr/X11R6/lib/modules/dri 2>/dev/null | head
+          run: |
+            set +e
+            R=$(find $PWD/p -name conquerorsruntime -type f | head -1); chmod +x $R; L=$(dirname $(find $PWD/p -name "libEngine.so*" | head -1)); export LD_LIBRARY_PATH=$L:/usr/X11R6/lib:/usr/local/lib
+            ldd $R | tail -40; which Xvfb; uname -a; ulimit -a; mount | head
+            /usr/X11R6/bin/Xvfb :9 -screen 0 1280x720x24 > out/xvfb.txt 2>&1 & sleep 4; export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1
+            timeout 1500 python3 Tools/Tests/player_run.py --runtime $R --out out --seconds 1200; echo "exit $?"; timeout 1500 python3 Tools/Tests/player_run.py --runtime $R --hdr-off --out out/off --seconds 1200; tail -5 out/xvfb.txt
+            exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: openbsd, path: out, retention-days: 7, if-no-files-found: ignore }
+  netbsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir p out && curl -fsSL https://github.com/${{ github.repository }}/releases/download/v0.59.17/conquerorsruntime-0.59.17-netbsd-x86_64.tar.gz | tar xzf - -C p && find p | head -20
+      - uses: vmactions/netbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            /usr/sbin/pkg_add pkgin || true
+            pkgin -y install python313 || pkgin -y install python312
+            for set in xbase xcomp xserver xfont; do
+              ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /
+            done
+            ls /usr/X11R7/bin | grep -i "xvfb\|Xorg\|glx"; ls /usr/X11R7/lib/modules/dri 2>/dev/null | head
+          run: |
+            set +e
+            R=$(find $PWD/p -name conquerorsruntime -type f | head -1); chmod +x $R; L=$(dirname $(find $PWD/p -name "libEngine.so*" | head -1)); export LD_LIBRARY_PATH=$L:/usr/X11R7/lib:/usr/pkg/lib
+            ldd $R | grep -i "not found"; uname -a; P=$(ls /usr/pkg/bin/python3.1? | tail -1)
+            /usr/X11R7/bin/Xvfb :9 -screen 0 1280x720x24 > out/xvfb.txt 2>&1 & sleep 4; export DISPLAY=:9 LIBGL_ALWAYS_SOFTWARE=1
+            timeout 1500 $P Tools/Tests/player_run.py --runtime $R --out out --seconds 1200; echo "exit $?"; tail -5 out/xvfb.txt
+            exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: netbsd, path: out, retention-days: 7, if-no-files-found: ignore }
