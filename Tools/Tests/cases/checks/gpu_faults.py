@@ -5,12 +5,17 @@ import os, re, subprocess, sys
 
 since = int(os.path.getmtime(sys.argv[1]))
 try:
-    log = subprocess.run(["journalctl", "-k", "--no-pager", "-o", "cat", "--since", f"@{since}"], capture_output=True, text=True, timeout=30).stdout
+    log = subprocess.run(["journalctl", "-k", "--no-pager", "-o", "short-unix", "--since", f"@{since}"], capture_output=True, text=True, timeout=30).stdout
 except (OSError, subprocess.TimeoutExpired):
     print("the kernel's log cannot be read: ok")
     sys.exit(0)
 owner, count = "", 0
 for line in log.splitlines():
+    # journalctl gives everything behind the first entry that is late enough: with a clock that was ahead while the computer started (three hours, the hardware clock in local time) that is the
+    # whole log of the day. So every line's own time counts
+    stamp = re.match(r"(\d+)\.\d+ ", line)
+    if stamp and int(stamp.group(1)) < since:
+        continue
     m = re.search(r"Process (\S+) pid", line)
     if m:
         owner = m.group(1)
