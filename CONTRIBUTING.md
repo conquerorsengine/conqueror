@@ -4,7 +4,7 @@ Thank you for your interest in contributing to Conqueror's Engine! This document
 
 ## Code of Conduct
 
-This project adheres to the Contributor Covenant Code of Conduct. By participating, you are expected to uphold this code. Please report unacceptable behavior to fazli@vertexishere.com.
+This project adheres to the Contributor Covenant Code of Conduct. By participating, you are expected to uphold this code. Please report unacceptable behavior to mail@conquerorsengine.com.
 
 ## How to Contribute
 
@@ -59,6 +59,6 @@ cmake --build build -j$(nproc)
 
 ## License
 
-By contributing to Conqueror's Engine, you agree that your contributions will be licensed under the Mozilla Public License 2.0 with the additional clause that modifications to the game engine require source code disclosure.
+By contributing to Conqueror's Engine, you agree that your contributions will be licensed under the Mozilla Public License 2.0.
 
 Third-party libraries in the `External/` directory retain their original licenses.
