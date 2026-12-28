@@ -1,0 +1,48 @@
+name: Probe Mac bias by axes
+on:
+  push:
+    branches:
+    - ci/probe35
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v5
+    - run: brew install ninja
+    - name: Build
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel && tar czf bin.tgz build/bin
+    - uses: actions/upload-artifact@v4
+      with: { name: macbin, path: bin.tgz, retention-days: 3, compression-level: 0 }
+  run:
+    needs: build
+    name: Mac ${{ matrix.n }}
+    runs-on: macos-15
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { n: pictures, cases: "aim_gaps_dark_tnis taau_car_starts taau_sharpener_walk taau_standing_weights taau_walk_beside_water taa_post_wall_top taau_walk_text_change menu_strip_light_tnis zz_tnis_steps" }
+        - { n: others, cases: "taa_light_short_form viewport_fog_settle player_pointer shaders_compile_all metal_smoke vkgl_compute hub_resting_pointer hub_resting_pointer_slow" }
+    steps:
+    - uses: actions/checkout@v5
+    - run: python3 -m pip install --break-system-packages numpy pillow
+    - uses: actions/download-artifact@v4
+      with: { name: macbin }
+    - run: tar xzf bin.tgz
+    - name: Speed with and without
+      if: ${{ matrix.n == 'pictures' }}
+      timeout-minutes: 25
+      run: |
+        export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_RENDERER=metal CQ_METAL_TIMES=1
+        for k in 1 0 1 0; do echo "== CQ_BIAS_BY_AXES=$k"; CQ_BIAS_BY_AXES=$k python3 -u Tools/Tests/regression.py zz_mtl_speed; python3 probe/speed.py build/bin/Conqueror.log; done
+    - name: Cases
+      if: ${{ !cancelled() }}
+      timeout-minutes: 50
+      run: |
+        export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal CQ_RENDERER=metal
+        python3 -u Tools/Tests/regression.py --report out/a ${{ matrix.cases }}; S=$?; cp ~/.cache/cq-build/regression/st_*.png out/ 2>/dev/null; grep -h "limits a texture" build/bin/*.log | head -2; exit $S
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with: { name: "probe35-${{ matrix.n }}", path: out, retention-days: 7, if-no-files-found: ignore }

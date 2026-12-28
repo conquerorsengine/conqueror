@@ -273,7 +273,12 @@ namespace Conqueror::WgpuGL
         {
             WGPUAdapterInfo info{};
             if (W().AdapterGetInfo(s_Core.Adapter, &info) == WGPUStatus_Success)
+            {
                 s_Core.Name = WGPU::ToString(info.device) + " (" + WGPU::ToString(info.description) + ")";
+                // A browser names only the maker and the family of the card ("apple", "metal-3")
+                if (s_Core.Name == " ()")
+                    s_Core.Name = WGPU::ToString(info.vendor) + " " + WGPU::ToString(info.architecture);
+            }
             W().AdapterInfoFreeMembers(info);
         }
         // Optional features: 32-bit float filtering, RG11B10 render target, BC compression

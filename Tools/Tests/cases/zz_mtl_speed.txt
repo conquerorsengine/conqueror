@@ -1,0 +1,18 @@
+# template: fps
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+wait_until 5000 view_size Game 1099 595
+play
+wait 30
+entity move Player 0 0.9 9
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 3
+wait 400
+cvar r.Upscaler 0
+wait 300
+stop
+wait 5
+quit
