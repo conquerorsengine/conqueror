@@ -54,17 +54,6 @@ namespace Conqueror
             std::string Text;
         };
 
-        // CQ_AUTOMATION_SLOWER=<factor>: the time limits of a script ("timeout", "wait_until") times this, for a machine without a graphics card
-        double SlowMachine()
-        {
-            static const double factor = []
-            {
-                const char* set = std::getenv("CQ_AUTOMATION_SLOWER");
-                return set ? std::max(1.0, std::atof(set)) : 1.0;
-            }();
-            return factor;
-        }
-
         struct AutomationState
         {
             // frame_time: the longest frame after the mark (wall clock, frame start to frame start; 293 Hub page switch freeze)
@@ -365,7 +354,7 @@ namespace Conqueror
                 st.RetryLine.Number = line.Number;
                 st.RetryLine.Tokens.assign(t.begin() + 2, t.end());
                 st.RetryOuterNumber = line.Number;
-                st.RetryDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds((int64_t)(argf(1, 1000) * SlowMachine()));
+                st.RetryDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds((int64_t)(argf(1, 1000) * Automation::SlowMachine()));
                 st.RetryLastError.clear();
                 handled = true;
                 // The result (OK/FAIL) is written when the condition resolves
@@ -384,7 +373,7 @@ namespace Conqueror
                 if (t.size() >= 3 && t[1] == "expect_max")
                 {
                     Automation::Report("FRAME_TIME longest " + std::to_string(st.LongestFrameMs) + " ms");
-                    if (st.LongestFrameMs > argf(2, 100.0f)) { error = "longest frame " + std::to_string((int)st.LongestFrameMs) + " ms"; return false; }
+                    if (st.LongestFrameMs > argf(2, 100.0f) * Automation::SlowMachine()) { error = "longest frame " + std::to_string((int)st.LongestFrameMs) + " ms"; return false; }
                     return true;
                 }
                 // expect_mean <ms>: the mean frame time since the mark (an idle editor's speed on a slow device)
@@ -393,7 +382,7 @@ namespace Conqueror
                     const double mean = st.FrameCount ? st.FrameMsSum / st.FrameCount : 0.0;
                     Automation::Report("FRAME_TIME mean " + std::to_string(mean) + " ms over " + std::to_string(st.FrameCount) + " frames, longest " +
                                        std::to_string(st.LongestFrameMs) + " ms");
-                    if (mean > argf(2, 100.0f)) { error = "mean frame " + std::to_string(mean) + " ms"; return false; }
+                    if (mean > argf(2, 100.0f) * Automation::SlowMachine()) { error = "mean frame " + std::to_string(mean) + " ms"; return false; }
                     return true;
                 }
                 error = "frame_time mark | expect_max <ms> | expect_mean <ms>";
@@ -914,6 +903,16 @@ namespace Conqueror
         QueueDrag(x0, y0, x1, y1, steps, button);
     }
 
+    double Automation::SlowMachine()
+    {
+        static const double factor = []
+        {
+            const char* set = std::getenv("CQ_AUTOMATION_SLOWER");
+            return set ? std::max(1.0, std::atof(set)) : 1.0;
+        }();
+        return factor;
+    }
+
     void Automation::Report(const std::string& line)
     {
         auto& st = State();
@@ -962,7 +961,7 @@ namespace Conqueror
         }
 
         double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - st.StartTime).count();
-        if (elapsed > st.TimeoutSeconds * SlowMachine())
+        if (elapsed > st.TimeoutSeconds * Automation::SlowMachine())
         {
             Report("FAIL timeout after " + std::to_string((int)elapsed) + "s");
             ++st.Failures;

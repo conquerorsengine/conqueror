@@ -113,7 +113,7 @@ Environment variables for a machine that is not a normal desktop computer:
 
 | Variable | What it does |
 |----------|--------------|
-| `CQ_AUTOMATION_SLOWER=4` | Multiplies the time limits of every script (`timeout`, `wait_until`) by 4, for a machine without a graphics card |
+| `CQ_AUTOMATION_SLOWER=4` | Multiplies the time limits of every script (`timeout`, `wait_until`, `frame_time expect_max` and `expect_mean`) by 4, for a machine without a graphics card |
 | `CQ_TEST_ROUNDING=1` | For a machine whose processor draws: the tests that compare two shader programs allow single pixels that were rounded differently |
 | `CQ_WINDOW_SIZE=1920x1043` | The main window has this size instead of filling the screen, so that a test looks at the same place on every system |
 | `CQ_PROCESS_TIMEOUT=600` | A program that runs longer than this many seconds is ended. Its child processes and the call stack of every thread are printed first (`gdb` on Linux, `cdb` on Windows, `sample` on the Mac) |

@@ -7062,7 +7062,7 @@ namespace Conqueror::Editor
                           (unsigned long long)st.Pumps, st.MaxGap * 1000.0);
             Automation::Report(line);
             if (st.Dialogs == 0) { err = "no native dialog was opened"; return false; }
-            if (st.MaxGap * 1000.0 > std::stod(a[2])) { err = std::string("window events not processed often enough: ") + line; return false; }
+            if (st.MaxGap * 1000.0 > std::stod(a[2]) * Automation::SlowMachine()) { err = std::string("window events not processed often enough: ") + line; return false; }
             if (st.Seconds * 1000.0 < std::stod(a[3])) { err = std::string("dialog closed too early: ") + line; return false; }
             return true;
         });

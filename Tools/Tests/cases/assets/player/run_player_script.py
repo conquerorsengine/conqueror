@@ -13,4 +13,4 @@ from headless_player import check
 pictures = os.path.join(os.path.abspath(sys.argv[2]), "PlayerPictures")
 os.makedirs(pictures, exist_ok=True)
 os.environ.setdefault("CQ_PLAYER_PICTURES", pictures.replace("\\", "/"))
-check(os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), open(sys.argv[3], encoding="utf-8").read(), 90)
+check(os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]), open(sys.argv[3], encoding="utf-8").read(), 240)

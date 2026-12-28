@@ -3,6 +3,8 @@
 # history; it used to look at the wall clock and restart the history, the image flashed and faded back in ~2 seconds
 wait 40
 focus Game
+# (the clouds move on during the frames after the stall, seconds each without a graphics card)
+render_setting Post.CloudWindSpeed 0
 wait 240
 game_region_change mark 0.05 0.05 0.95 0.95
 stall 3000

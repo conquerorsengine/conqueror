@@ -572,6 +572,9 @@ def run_case_inner(case, env=None):
         if os.path.exists(second + ".result.txt"):
             os.remove(second + ".result.txt")
         env = dict(env or os.environ, CQ_RELAUNCH_AUTOMATION=second)
+    # A recording makes a new folder every time: the ones of an earlier try would be measured together with this one's
+    for out in set(re.findall(r"^record_start .*\bout=" + re.escape(slashes(WORK)) + "/([A-Za-z0-9_-]+)", text, re.M)):
+        shutil.rmtree(os.path.join(WORK, out), ignore_errors=True)
     script = os.path.join(WORK, f"_{name}.txt")
     with open(script, "w", encoding="utf-8") as f:
         f.write(text)

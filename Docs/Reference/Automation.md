@@ -84,7 +84,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `focus` | Usage: `focus <window name>` |
 | `frame` | frame: ends this frame's commands, the next one runs in the next frame. "wait 1" skips a whole frame after the one it runs in, so a camera moved by one command per "wait 1" moved every other frame (a still frame in between); a deterministic walk moving the player every frame needs this |
 | `frame_selected` |  |
-| `frame_time` |  |
+| `frame_time` | frame_time mark \| expect_max <ms> \| expect_mean <ms>: the longest or the mean time of a frame since the mark. `CQ_AUTOMATION_SLOWER` multiplies the limit |
 | `game_aspect` | game_aspect expect <ratio \| WxH> [tol]: the aspect ratio of the resolution the game is drawn at and of the image shown on screen in the Game view (244); if "1920x1080" is given the resolution is expected exactly too |
 | `game_flicker` |  |
 | `game_pixel_world` | game_pixel_world <x> <y> [z] [<r\|g\|b\|a> <v \| >v \| <v> ...]: the colour (0..255) of a world point in the Game view from the primary camera Usage: `game_pixel_world x y [channel cond]...` |

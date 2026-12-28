@@ -62,6 +62,8 @@ namespace Conqueror
         static void QueueMouseClick(float x, float y, int button = 0);
         static void QueueMouseDrag(float x0, float y0, float x1, float y1, int steps = 12, int button = 0);
         static void Report(const std::string& line);
+        // CQ_AUTOMATION_SLOWER=<factor> (at least 1): the time limits of a script ("timeout", "wait_until", "frame_time expect_...") times this, for a machine without a graphics card
+        static double SlowMachine();
 
         // A check that runs over the next N frames on the image shown on screen (the window's back buffer, before the swap). false +
         // error: FAIL; OK when N frames pass. (Everything ImGui draws over the panel image counts: a dark area, a stretched frame
