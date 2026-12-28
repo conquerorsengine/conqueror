@@ -1,0 +1,23 @@
+name: CI jobs freebsd
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  freebsd:
+    name: FreeBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+    - uses: actions/checkout@v5
+    - name: Build inside FreeBSD
+      uses: vmactions/freebsd-vm@v1
+      with:
+        usesh: true
+        mem: 12288
+        prepare: "pkg install -y cmake ninja pkgconf python3 xorgproto libX11 libXrandr libXinerama libXcursor libXi libXext \\\n  libxkbcommon wayland wayland-protocols evdev-proto\n"
+        run: 'cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
+
+          cmake --build build --target ConquerorsRuntime
+
+          '
