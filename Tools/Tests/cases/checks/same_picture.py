@@ -30,7 +30,7 @@ for word in words:
         continue
     if word.startswith("rounding="):
         api, limits = word[9:].split(":")
-        if os.environ.get("CQ_RENDERER") == api:
+        if (os.environ.get("CQ_RENDERER") or ("metal" if sys.platform == "darwin" else "opengl")) == api:   # a Mac draws with Metal unless told otherwise
             rounding = [float(v) for v in limits.split(",")]
         continue
     same = "!=" not in word
