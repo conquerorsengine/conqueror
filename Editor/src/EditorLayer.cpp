@@ -3320,12 +3320,25 @@ namespace Conqueror::Editor
                 float y = std::round(caretPos.y + 54.0f * 0.5f - (glyph->Y0 + glyph->Y1) * 0.5f);
                 ImGui::GetWindowDrawList()->AddText(ImVec2(x, y), ImGui::GetColorU32(ImGuiCol_Text), ICON_FA_CARET_DOWN);
             }
-        if (ImGui::BeginPopup("##RecorderSettings"))
+            // The menu has a width of its own (a popup is only as wide as its content, and property rows take the width they are given: the menu
+            // was as narrow as its title, with cut labels and fields a few pixels wide). Both columns are measured from the longest texts, so they
+            // fit with every font size
+            const float recLabelWidth = ImGui::CalcTextSize("Max Duration (s)").x + ImGui::GetFontSize() * 1.5f;
+            const float recFieldWidth = ImGui::CalcTextSize("3840 x 2160 (4K)").x + ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFontSize() * 4.0f;
+            const ImVec2 recPadding(14.0f, 12.0f);
+            ImGui::SetNextWindowSizeConstraints(ImVec2(recLabelWidth + recFieldWidth + recPadding.x * 2.0f, 0.0f),
+                                                ImVec2(recLabelWidth + recFieldWidth + recPadding.x * 2.0f, FLT_MAX));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, recPadding);
+            const bool recorderMenu = ImGui::BeginPopup("##RecorderSettings");
+            ImGui::PopStyleVar();
+            if (recorderMenu)
             {
                 auto& rs = Recorder::Settings();
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 7.0f));
                 ImGui::TextUnformatted(ICON_FA_VIDEO "  Recorder");
                 ImGui::Separator();
-                UI::SetLabelRatio(0.45f);
+                ImGui::Spacing();
+                UI::SetLabelRatio(recLabelWidth / (recLabelWidth + recFieldWidth));
                 ImGui::BeginDisabled(recording);
                 const char* formats[] = { "MP4 (MPEG-4)", "WebM (VP9)", "GIF", "PNG Sequence" };
                 UI::ComboEnum("Format", rs.Format, formats, 4);
@@ -3374,7 +3387,18 @@ namespace Conqueror::Editor
                     ImGui::Text("Recording: %.1fs, %u frames", Recorder::GetElapsedSeconds(), Recorder::GetFrameCount());
                 if (!Recorder::GetLastOutput().empty())
                 {
-                    ImGui::TextDisabled("Last: %s", Recorder::GetLastOutput().c_str());
+                    // Only the file name, shortened when it does not fit; the full path is in the tooltip
+                    const std::string lastName = "Last: " + std::filesystem::path(Recorder::GetLastOutput()).filename().string();
+                    const ImVec2 lastPos = ImGui::GetCursorScreenPos();
+                    const float lastRight = lastPos.x + ImGui::GetContentRegionAvail().x;
+                    const ImVec2 lastSize = ImGui::CalcTextSize(lastName.c_str());
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                    ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), lastPos, ImVec2(lastRight, lastPos.y + lastSize.y), lastRight,
+                                              lastName.c_str(), lastName.c_str() + lastName.size(), &lastSize);
+                    ImGui::PopStyleColor();
+                    ImGui::Dummy(ImVec2(lastRight - lastPos.x, lastSize.y));
+                    if (ImGui::IsItemHovered())
+                        ImGui::SetTooltip("%s", Recorder::GetLastOutput().c_str());
                     if (ImGui::Button(ICON_FA_FOLDER_OPEN " Show in Folder"))
                     {
                         std::filesystem::path out(Recorder::GetLastOutput());
@@ -3389,7 +3413,12 @@ namespace Conqueror::Editor
                     }
                 }
                 if (!Recorder::GetLastError().empty())
-                    ImGui::TextColored(UI::Colors::Warning, "%s", Recorder::GetLastError().c_str());
+                {
+                    ImGui::PushStyleColor(ImGuiCol_Text, UI::Colors::Warning);
+                    ImGui::TextWrapped("%s", Recorder::GetLastError().c_str());
+                    ImGui::PopStyleColor();
+                }
+                ImGui::PopStyleVar();
                 ImGui::EndPopup();
             }
         }
