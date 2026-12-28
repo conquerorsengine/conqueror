@@ -1,0 +1,30 @@
+name: Mac player module of 0.59.18
+on: { push: { branches: ["ci/probe56"] } }
+permissions: { contents: read, actions: read }
+env: { CHANNEL: official }
+jobs:
+  mac-module:
+    name: Mac player module (Apple Silicon + Intel)
+    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-26, macos-26-intel] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 0be0756ebb914275c9c0fb3a114943c2d849719c }
+      - uses: actions/download-artifact@v4
+        with: { path: raw, pattern: raw-macos-*, merge-multiple: true, run-id: "52303925357", github-token: "${{ github.token }}" }
+      - name: Package
+        run: |
+          cp -R raw/arm64 mac
+          find mac -type f | while IFS= read -r f; do
+            # (signed again: Apple's linker signs only the arm64 half by itself)
+            if file -b "$f" | grep -q '^Mach-O'; then lipo -create "$f" "raw/x86_64/${f#mac/}" -output both; mv both "$f"; codesign --force --sign - "$f"; fi
+          done
+          chmod +x mac/bin/conquerorsruntime
+          for f in mac/bin/conquerorsruntime mac/lib/libpython3.*.dylib; do
+            lipo "$f" -verify_arch arm64 x86_64
+            codesign --verify --all-architectures --verbose "$f"
+          done
+          python3 Tools/Release/package.py module macos --host any --out dist --add mac=player/macos
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-macos-module-${{ matrix.os }}", path: dist, retention-days: 3 }
+
