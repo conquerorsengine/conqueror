@@ -4,6 +4,7 @@
 // picture to the program that knows every event, without the raw samples of the last frames
 #type vertex
 #version 450 core
+#define CQ_REGION_MAP_RED 1
 #include "Include/TAARegionVertex.glsl"
 
 #type fragment
