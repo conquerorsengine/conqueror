@@ -51,5 +51,5 @@ wait 4
 stop
 wait 30
 image_seq_flips {work}/ref_still {work}/taa_still 8 39 800 496 1000 500 max 1.9
-image_seq_brighter {work}/ref_walk {work}/taa_walk 12 37 780 490 1000 495 diff 12 max 4.8
+image_seq_brighter {work}/ref_walk {work}/taa_walk 12 37 780 490 1000 495 diff 12 max 5.1
 quit

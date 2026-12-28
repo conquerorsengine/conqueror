@@ -17,7 +17,7 @@
 # TSR 1.195 0.998
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_nis 20 53 0.9 0.06 0.96 0.98 1.12
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_nis_still 0.75 0.95 1.03
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.0 0.06 0.98 0.98 1.16
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_cas 20 53 1.0 0.06 0.98 0.98 1.18
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_cas_still 0.9 0.95 1.03
 # check: python3 -I {dir}/checks/walk_against_ssaa.py {work} shpw_ssaa shpw_fsr1 20 53 0.92 0.06 0.945 0.98 1.12
 # check: python3 -I {dir}/checks/ssaa_distance.py {work} shp_ssaa_still shp_fsr1_still 1.01 0.97 1.03

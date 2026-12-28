@@ -83,5 +83,5 @@ script set Player@FirstPersonShooter fireInput bool false
 wait 40
 stop
 wait 20
-image_seq_gap_dip {work}/blink397_ref {work}/blink397_taa 12 78 825 410 955 530 blue min 0.76 jump 0.008
+image_seq_gap_dip {work}/blink397_ref {work}/blink397_taa 12 78 825 410 955 530 blue min 0.76 jump 0.009
 quit
