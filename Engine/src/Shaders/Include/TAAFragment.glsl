@@ -1521,13 +1521,8 @@ void ResolveTAA()
         }
         // Bits: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2. Both sides of an axis
         bool enclosed = ((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0);
-        // What is seen through the gap slides against the cubes. Closing in, the shorter history follows it (HistoryKept below); moving away the gap kept what it had shown up to 25 frames
-        // before: flying back and forth in the Viewport the light floor in the gaps came and went (10 - 15 levels too dark in every flight back). There the same rule holds in both directions
         CQ_BRANCH if (enclosed)
-        {
             parallaxPx = 0.0;
-            magnify = zoomRate;
-        }
     }
     // Liste 6 items 3 and 6: the history of an edge pixel comes along with its nearer surface, and its background share comes from where that
     // surface was before: running up the ramp the sides of the target's post carried the sky down over the wall behind it, and the corner of a
@@ -2295,10 +2290,7 @@ void ResolvePlain()
             near |= ad < 1.0 && abs(ViewW(ad) - closestW) < 0.02 * closestW + 0.02 ? 1 << k : 0;
         }
         if (((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0))
-        {
             parallaxPx = 0.0;
-            magnify = zoomRate;   // (the gap's inside follows when the camera moves away too)
-        }
     }
     bool revealedPD = false;
     bool edgeDisoccluded = !disoccluded && prevClip.w > 0.0 && fpMaxW < prevClip.w * 0.85 - 0.05 && (!sky || fpMaxW < 1e9 * 0.85 - 0.05);   // (the sky: only after a turn of tens of degrees in a frame)
