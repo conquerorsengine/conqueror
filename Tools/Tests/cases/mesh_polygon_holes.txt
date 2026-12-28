@@ -10,22 +10,22 @@ play
 wait 40
 run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
 wait 30
-record_start png fixed fps=30 noaudio size=600x600 out={work}/a
+record_start png fixed fps=30 noaudio size=1280x720 out={work}/a
 wait 4
 record_stop
 run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
 wait 10
-record_start png fixed fps=30 noaudio size=600x600 out={work}/b
+record_start png fixed fps=30 noaudio size=1280x720 out={work}/b
 wait 4
 record_stop
 run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
 wait 10
-record_start png fixed fps=30 noaudio size=600x600 out={work}/c
+record_start png fixed fps=30 noaudio size=1280x720 out={work}/c
 wait 4
 record_stop
 run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
 wait 10
-record_start png fixed fps=30 noaudio size=600x600 out={work}/d
+record_start png fixed fps=30 noaudio size=1280x720 out={work}/d
 wait 4
 record_stop
 script_errors expect 0

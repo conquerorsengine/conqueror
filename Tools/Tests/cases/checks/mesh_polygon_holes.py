@@ -9,7 +9,11 @@ red = {}
 for name in "abcd":
     picture = Image.open(sorted(Path(sys.argv[1], name).glob("*/frame_*.png"))[-1]).convert("RGB")
     pixels = picture.load()
-    red[name] = {(x, y) for y in range(picture.height) for x in range(picture.width) if pixels[x, y][0] > 60 and pixels[x, y][0] > 2 * max(pixels[x, y][1:])}
+    if name == "a":
+        # How much redder the surface is than what lies behind it: a pixel at an edge belongs to the surface when it is covered by more than a half
+        redder = sorted(pixels[x, y][0] - pixels[x, y][1] for y in range(picture.height) for x in range(picture.width))
+        half = (redder[-len(redder) // 20] + redder[len(redder) // 2]) / 2
+    red[name] = {(x, y) for y in range(picture.height) for x in range(picture.width) if pixels[x, y][0] - pixels[x, y][1] > half}
 size = len(red["a"])
 if size < 20000:
     sys.exit(f"FAIL the square is not drawn: {size} red pixels")
