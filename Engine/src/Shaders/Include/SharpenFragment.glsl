@@ -158,6 +158,35 @@ float Strength(float amount)
     return amount > 0.0 ? mix(0.125, 0.2, min(amount, 1.0)) : 0.0;
 }
 
+#ifndef CQ_SHARPEN_PLAIN
+bool OneSurface(vec2 r)
+{
+    return r.x > 1e29 || r.y <= r.x * 1.02 + 0.02;
+}
+
+// SSAA's weights reach over a pixel's border (Lanczos-2, Downsample.cqsh): where a silhouette runs between two pixels, each has 7.5 % of the other one's light. The raw samples are taken from the
+// pixel's own surface only (RawFrames.glsl), so it is added here. A pixel with two surfaces has its share of both already (left out: a thin post turned pale, 36 levels bright became 66). Once
+// the camera stands TAAU's own samples reach over the border too, but for the sky, which it keeps off (still: the sky's pixels only; elsewhere the gaps between the aimed cubes got paler)
+vec3 BesideSurface(vec3 own, ivec2 pix, ivec2 size, bool moves)
+{
+    vec2 r = texelFetch(u_SkyRange, pix, 0).rg;
+    if (!OneSurface(r))
+        return own;
+    vec3 more = vec3(0.0);
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 o = k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5);
+        vec2 q = texelFetch(u_SkyRange, clamp(pix + o, ivec2(0), size - 1), 0).rg;
+        if (OneSurface(q) && (moves ? r.x > q.y * 1.03 + 0.03 || q.x > r.y * 1.03 + 0.03 : r.x > 1e29))
+        {
+            vec3 c = At(u_Unsharpened, o);
+            more += c * c - own * own;
+        }
+    }
+    return sqrt(max(own * own + 0.075 * more, vec3(0.0)));
+}
+#endif
+
 void main()
 {
     g_Last = textureSize(u_ScreenTexture, 0) - 1;
@@ -245,6 +274,8 @@ void main()
         {
             vec3 u = (em.g > 0.0 && u_EdgeAmount > 0.0) ? SharpenAcross(u_Unsharpened, u_EdgeAmount * em.g) : own.rgb;
             float l = dot(plain, vec3(0.2126, 0.7152, 0.0722));
+            if (u_SkyMode == 1 && em.g < 1.0)
+                u = mix(u, BesideSurface(own.rgb, skyPix, skySize, weight < 8.0), 1.0 - em.g);
             if (!skyNear)
                 u *= 1.0 - GapDeepening(u_Unsharpened, l) / max(l, 0.02);
             c = mix(c, u, em.r);

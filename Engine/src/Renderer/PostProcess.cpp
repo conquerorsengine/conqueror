@@ -2275,13 +2275,15 @@ namespace Conqueror
     // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: the surface keeps its size on the screen (walking sideways), y: it grows by 4 % a frame or more (running up a ramp),
     // there the older samples were taken from farther away and are coarser than this frame's. z: as x, of a change that makes the pixel lighter; w: how much of the change of weak detail goes
     // on a surface that keeps its size. CAS sharpens weak detail and light pixels more than thin dark lines: with one share for all of them the lines were too pale or the picture too sharp
+    // Since the raw samples are weighted as SSAA weights its own (Lanczos-2) they need still less: two fifths of the former shares, on a growing surface a tenth. There most of the change
+    // had made up for the weights: running up a ramp 332 pixels a frame were far from SSAA with two fifths of it, 320 now (372 before the new weights)
     static glm::vec4 RawShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 0.17f, 0.85f, 0.17f, 0.0f };
-            case UpscalerMode::CAS: return { 0.35f, 0.8f, 0.0f, 1.0f };
-            default:                return { 0.05f, 0.8f, 0.05f, 0.0f };
+            case UpscalerMode::NIS: return { 0.07f, 0.085f, 0.07f, 0.0f };
+            case UpscalerMode::CAS: return { 0.28f, 0.08f, 0.0f, 1.0f };
+            default:                return { 0.02f, 0.08f, 0.02f, 0.0f };
         }
     }
 
