@@ -1,0 +1,46 @@
+name: Probe Direct3D 12 on Windows on ARM
+on: { push: { branches: ["ci/probe9"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  windows:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: The editor with Direct3D 12 inside the debugger
+        shell: bash
+        run: |
+          mkdir m && curl -fsSL -o m.zip $REL/conquerorsengine-0.59.17-windows-arm64.zip && (cd m && 7z x -y ../m.zip > /dev/null)
+          B=$(dirname "$(find $PWD/m -iname "conquerorsengine.exe" | head -1)")
+          export CQ_REGRESSION_BIN="$(cygpath -m "$B")" CQ_PROCESS_TIMEOUT=120 CQ_AUTOMATION_SLOWER=2 PYTHONUTF8=1
+          CQ_TEST_RENDERERS="d3d12" python -u Tools/Tests/regression.py viewport_grid_every_api || true
+          W=$(cygpath -u "$USERPROFILE")/.cache/cq-build/regression; ls $W
+          CDB="/c/Program Files (x86)/Windows Kits/10/Debuggers/arm64/cdb.exe"
+          mkdir -p out; cd "$B"
+          export CQ_RENDERER=d3d12 CQ_AUTOMATION="$(cygpath -m $W)/_Reg_viewport_grid_every_api_d3d12.txt"
+          # first chance: stop at the first access violation, print the instruction, the registers, the stack, the modules
+          cat > dbg.txt <<'D'
+          sxe av
+          sxd eh
+          sxi ld
+          g
+          .echo === FIRST STOP
+          .lastevent
+          .exr -1
+          r
+          u @pc-20 @pc+10
+          kn 60
+          !address @pc
+          lm
+          .echo === ALL THREADS
+          ~*kn 25
+          .dump /m d3d12.dmp
+          q
+          D
+          sed -i 's/^ *//' dbg.txt
+          timeout 300 "$CDB" -o -y "srv*C:\\sym*https://msdl.microsoft.com/download/symbols" -cf dbg.txt ./conquerorsengine.exe "$(cygpath -m $W)/Reg_viewport_grid_every_api_d3d12" > "$GITHUB_WORKSPACE/out/cdb.txt" 2>&1 || true
+          cp -f d3d12.dmp "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          grep -v "^ModLoad" "$GITHUB_WORKSPACE/out/cdb.txt" | tail -400
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe9, path: out, retention-days: 7, if-no-files-found: ignore }
