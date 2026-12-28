@@ -235,7 +235,7 @@ vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV, out float prevW, out 
         prevW = pc.w;
         return vec4(0.0, 0.0, 0.0, 1.0);
     }
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));
@@ -283,7 +283,7 @@ bool PlainPixel(vec2 r, vec2 uv, float prevW)
     // Near the picture's border the whole program may find no history at all
     if (any(lessThan(uv * size, vec2(8.0))) || any(greaterThan(uv * size, size - 8.0)))
         return false;
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize - 0.5 + 0.5));
     ivec2 center = clamp(base, ivec2(0), ivec2(inSize) - 1);
     if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, center / 4, 0).r > 0.1)

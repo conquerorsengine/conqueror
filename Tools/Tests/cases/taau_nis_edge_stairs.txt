@@ -14,6 +14,11 @@
 # output pixels in every column, so the leak changed every second pixel along the edge. With the camera still the edge pixel also
 # accumulates from the surface groups with the exact depth's coverage (4x4 unjittered samples per output pixel): wall top 0.123 -> 0.029
 # (SSAA 0.093, native TAA 0.130), ramp 0.117 -> 0.116 (SSAA 0.115), detail the same (1.849)
+# Liste 1 items 2, 4, 7: a standing picture's samples count with SSAA's weights (TemporalKernel.h), its edges are as sharp as SSAA's. The ramp's edge lies between two textures and is no
+# straight line by this measure: with 16 samples a pixel it deviates by 0.142, SSAA 0.131, this picture 0.134; the 0.116 of before was a softer edge, 0.096 pixels off the picture with 16
+# samples (now 0.054) and 2.65 levels (1.8). So the ramp is compared with that picture instead of a straight line (it was < 0.13); at the wall top 4.7 -> 1.3 levels, and its limit stays
+# check: python3 -I {dir}/checks/edge_against_ssaa.py {work} edge_stairs_true.png edge_stairs_plain.png 0.5385,0.2004,0.5833,0.2531 0.07 2.2
+# check: python3 -I {dir}/checks/edge_against_ssaa.py {work} edge_stairs_true.png edge_stairs_plain.png 0.2786,0.4219,0.7219,0.4708 0.06 2.0
 # (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 wait_until 60000 layout_settled
 wait 10
@@ -32,7 +37,13 @@ screenshot {work}/edge_stairs_nis.png
 image_diff {work}/edge_stairs_ssaa.png {work}/edge_stairs_nis.png 0.2924 0.4353 0.7080 0.4832 max% 0.01 diff 16
 view_option grid off
 wait 150
-viewport_region 0.5513 0.874 0.6286 0.966 lum edgeres <0.13
+screenshot {work}/edge_stairs_plain.png
 viewport_region 0.0967 0.462 0.870 0.546 lum edgeres <0.06
 viewport_region 0.29 0.563 0.967 0.748 lum detail >1.8
+render_setting Post.SSAAScale 4
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 100
+screenshot {work}/edge_stairs_true.png
 quit
