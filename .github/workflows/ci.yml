@@ -322,6 +322,9 @@ jobs:
       - name: Windows writes a minidump of every crash
         shell: pwsh
         run: ./Tools/Tests/ci/windows_dumps.ps1
+      - name: Windows Defender finds nothing in our programs
+        shell: pwsh
+        run: ./Tools/Tests/ci/windows_virus_scan.ps1 $(if (Test-Path build/bin/Release) { "build/bin/Release" } else { "build/bin" })
       - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
         shell: bash
         run: |
@@ -490,6 +493,9 @@ jobs:
       - name: Windows writes a minidump of every crash
         shell: pwsh
         run: ./Tools/Tests/ci/windows_dumps.ps1
+      - name: Windows Defender finds nothing in our programs
+        shell: pwsh
+        run: ./Tools/Tests/ci/windows_virus_scan.ps1 $(if (Test-Path build/bin/Release) { "build/bin/Release" } else { "build/bin" })
       - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
         shell: bash
         timeout-minutes: 30
