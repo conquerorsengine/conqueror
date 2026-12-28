@@ -127,6 +127,16 @@ namespace Conqueror::MtlGL
                 std::ofstream(std::string(s_Dump) + "/prog" + std::to_string(programId) + (vertex ? ".vs.metal" : stage == 2 ? ".cs.metal" : ".fs.metal")) << msl;
             NSError* err = nil;
             MTLCompileOptions* opts = [MTLCompileOptions new];
+            // CQ_METAL_EXACT_MATH=1 (diagnostics): the compiler keeps the order of the sums instead of its "fast math", which rounds one and the
+            // same formula differently in two programs
+            static const bool s_ExactMath = [] { const char* e = std::getenv("CQ_METAL_EXACT_MATH"); return e && *e == '1'; }();
+            if (s_ExactMath)
+            {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+                opts.fastMathEnabled = NO;   // macOS 15's mathMode needs a newer SDK; this sets it to safe there
+#pragma clang diagnostic pop
+            }
             if (stage == 2 && rp.AccelStructRegister >= 0)
                 if (@available(macOS 12.0, iOS 15.0, tvOS 15.0, *))
                     opts.languageVersion = MTLLanguageVersion2_4;

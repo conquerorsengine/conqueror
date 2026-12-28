@@ -1,9 +1,10 @@
 using nativebridge;
 // Interactive plays the first clip (Calm), Playlist is on the first track, the Synchronized layer's volume changes (a
-// missing layer is false)
+// missing layer is false). The first track lasts 0.5 s and the sound goes on while a slow computer draws its first frames: there it can
+// already be the second one (GitHub's Mac)
 var clip = MusicGetCurrentClip("Holder");
 var track = MusicGetCurrentClip("Tracks");
 var l1 = MusicSetLayerVolume("Layers", 1, -12);
 var l5 = MusicSetLayerVolume("Layers", 5, 0);
 LogInfo("REGRESSION music start clip=" + clip + " track=" + track + " l1=" + l1 + " l5=" + l5);
-if (clip == "Calm" && track == "0" && l1 && !l5) { CreateEntity("M_Start"); }
+if (clip == "Calm" && (track == "0" || track == "1") && l1 && !l5) { CreateEntity("M_Start"); }

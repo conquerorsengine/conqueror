@@ -5,6 +5,10 @@
 #include "Core/Utils/FileSystem.h"
 #include "Core/Utils/Platform.h"
 #include "Renderer/GraphicsAPIs/OpenGL/GLProfile.h"
+#include "Renderer/RHI/RendererAPI.h"
+#if defined(__EMSCRIPTEN__)
+    #include <emscripten/html5.h>
+#endif
 
 #include <glslang/Public/ShaderLang.h>
 #include <glslang/Public/ResourceLimits.h>
@@ -256,6 +260,31 @@ namespace Conqueror
             return s_ExplicitLod == 1;
         }
 
+        // The graphics cards made by Apple limit a negative texture bias (Include/BiasedTexture.glsl, CQ_BIAS_BY_AXES). The card's own name decides, on every API: Metal's
+        // vendor is Apple with an AMD or Intel card too, a browser tells the card only when asked for it. CQ_BIAS_BY_AXES=0 / 1 sets it (tests)
+        int s_BiasByAxes = -1;
+        bool BiasByAxes()
+        {
+            if (s_BiasByAxes < 0)
+            {
+                if (const char* set = std::getenv("CQ_BIAS_BY_AXES"); set && (set[0] == '0' || set[0] == '1'))
+                    return (s_BiasByAxes = set[0] - '0') == 1;
+                const char* renderer = glad_glGetString ? reinterpret_cast<const char*>(glGetString(GL_RENDERER)) : nullptr;
+                if (!renderer)
+                    return false;
+                std::string name = renderer;
+#if defined(__EMSCRIPTEN__)
+                if (RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL && emscripten_webgl_enable_extension(emscripten_webgl_get_current_context(), "WEBGL_debug_renderer_info"))
+                    if (const char* unmasked = reinterpret_cast<const char*>(glGetString(0x9246)))   // UNMASKED_RENDERER_WEBGL
+                        name = unmasked;
+#endif
+                s_BiasByAxes = (name.find("Apple") != std::string::npos || name.find("apple") != std::string::npos) && name.find("Software") == std::string::npos ? 1 : 0;
+                if (s_BiasByAxes)
+                    CQ_CORE_INFO("Shaders: {0} limits a texture's bias, it goes into the derivatives", name);
+            }
+            return s_BiasByAxes == 1;
+        }
+
         bool TextureBudget16()
         {
             if (s_TextureBudget16 < 0)
@@ -334,7 +363,8 @@ namespace Conqueror
                 shader->setGlobalUniformSet(0);
                 shader->setGlobalUniformBinding(15);
                 static std::string s_RelaxedPreamble;
-                s_RelaxedPreamble = (s_TextureBudget16 == 1 ? std::string("#define CQ_TEXTURE_BUDGET_16 1\n") : std::string()) + Slots2DDefine();
+                s_RelaxedPreamble = (s_TextureBudget16 == 1 ? std::string("#define CQ_TEXTURE_BUDGET_16 1\n") : std::string()) + Slots2DDefine() +
+                                    (BiasByAxes() ? "#define CQ_BIAS_BY_AXES 1\n" : "");
                 if (!s_RelaxedPreamble.empty())
                     shader->setPreamble(s_RelaxedPreamble.c_str());
             }
@@ -358,6 +388,8 @@ namespace Conqueror
                 // The translation layers over Direct3D: explicit LOD in the TAA loops (ExplicitLod)
                 if (ExplicitLod())
                     s_Preamble += "#define CQ_EXPLICIT_LOD 1\n";
+                if (BiasByAxes())
+                    s_Preamble += "#define CQ_BIAS_BY_AXES 1\n";
                 s_Preamble += Slots2DDefine();
                 if (!s_Preamble.empty())
                     shader->setPreamble(s_Preamble.c_str());
@@ -612,7 +644,7 @@ namespace Conqueror
                            (profile.UniformBindingLayouts ? "b" : "") + (TextureBudget16() ? "t16" : "") + (Slots2D() < 31 ? "s" + std::to_string(Slots2D()) : std::string()) +
                            // and the explicit-LOD prefix: an output compiled on OpenGL / Vulkan (no prefix) was reused on Direct3D 11, FXC could not
                            // unroll the TAA's loops (error X3511) and the TAA program did not link (the Windows editor under Wine after a Vulkan run)
-                           (ExplicitLod() ? "xl" : "") + "-v" +
+                           (ExplicitLod() ? "xl" : "") + (BiasByAxes() ? "ba" : "") + "-v" +
                            std::to_string(kCacheVersion));
         for (const auto& [stage, src] : sources)
             h = Fnv1a(std::string(StageName(stage)) + "\n" + src, h);

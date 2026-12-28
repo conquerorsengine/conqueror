@@ -1,0 +1,49 @@
+name: Probe Mac exact math
+on:
+  push:
+    branches:
+    - ci/probe36
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v5
+    - run: brew install ninja
+    - name: Build
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel && tar czf bin.tgz build/bin
+    - uses: actions/upload-artifact@v4
+      with: { name: macbin, path: bin.tgz, retention-days: 3, compression-level: 0 }
+  run:
+    needs: build
+    name: Mac ${{ matrix.n }}
+    runs-on: macos-15
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - { n: exact, math: 1, cases: "taau_reactive_same_picture taa_light_same_picture taa_particles_same_picture plain_surfaces_same_image taa_light_short_form taa_move_short_form taa_reactive_short_form taau_plain_same_picture taau_still_same_picture plain_surfaces_lights_same_image viewport_fog_settle" }
+        - { n: rest, math: 0, cases: "collide_move music_interactive strafe_sky_hatch_fsr taa_edge_background_share taau_turn_lines taau_walk_forward taau_walk_lines viewport_turn_settle_sharpness taau_nis_edge_stairs" }
+        - { n: same, math: 0, cases: "taau_reactive_same_picture taa_light_same_picture taa_particles_same_picture plain_surfaces_same_image taa_move_short_form taa_reactive_short_form taau_plain_same_picture taau_still_same_picture plain_surfaces_lights_same_image" }
+    steps:
+    - uses: actions/checkout@v5
+    - run: python3 -m pip install --break-system-packages numpy pillow
+    - uses: actions/download-artifact@v4
+      with: { name: macbin }
+    - run: tar xzf bin.tgz
+    - name: Speed with and without
+      if: ${{ matrix.n == 'exact' }}
+      timeout-minutes: 25
+      run: |
+        export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_RENDERER=metal CQ_METAL_TIMES=1
+        for k in 0 1 0 1; do echo "== CQ_METAL_EXACT_MATH=$k"; CQ_METAL_EXACT_MATH=$k python3 -u Tools/Tests/regression.py zz_mtl_speed; python3 probe/speed.py build/bin/Conqueror.log; done
+    - name: Cases
+      if: ${{ !cancelled() }}
+      timeout-minutes: 50
+      run: |
+        export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_METAL_EXACT_MATH=${{ matrix.math }} CQ_TEST_RENDERERS=metal CQ_RENDERER=metal
+        python3 -u Tools/Tests/regression.py --report out/a ${{ matrix.cases }}; S=$?; cp ~/.cache/cq-build/regression/st_*.png out/ 2>/dev/null; grep -h "limits a texture" build/bin/*.log | head -2; exit $S
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with: { name: "probe36-${{ matrix.n }}", path: out, retention-days: 7, if-no-files-found: ignore }
