@@ -393,9 +393,11 @@ void StoreReprojectedHistory(FfxInt32x2 iPxHistory, FfxFloat32x4 fHistory)
 #endif
 
 #if defined(FSR2_BIND_UAV_INTERNAL_UPSCALED)
+// Conqueror's Engine: the history's colour is rounded to the nearest half float, not down (the path starts at this folder)
+#include "../../HalfFloat.glsl"
 void StoreInternalColorAndWeight(FfxInt32x2 iPxPos, FfxFloat32x4 fColorAndWeight)
 {
-	imageStore(rw_internal_upscaled_color, FfxInt32x2(iPxPos), fColorAndWeight);
+	imageStore(rw_internal_upscaled_color, FfxInt32x2(iPxPos), FfxFloat32x4(NearestHalf(max(fColorAndWeight.rgb, FfxFloat32x3(0.0, 0.0, 0.0))), fColorAndWeight.a));
 }
 #endif
 

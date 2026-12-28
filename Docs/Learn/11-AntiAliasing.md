@@ -96,6 +96,9 @@ New scenes use **FXAA** with **Temporal Stability** on, which accumulates FXAA's
 > While the camera moves, TAA with FSR 1, CAS or NIS builds the picture from the samples of the last eight frames, so lines, textures
 > and edges stay sharp. This takes 60 MB of graphics memory for a 1920x1080 picture at Quality, and 30 MB more while objects move
 > by themselves; `r.TAAURawFrames 0` turns it off to compare.
+>
+> While the camera stands, every pixel collects the samples of the whole jitter cycle and weights them like SSAA. The picture settles
+> within half a second. Objects that move by themselves are built from the last eight frames here too.
 
 ## Choosing
 

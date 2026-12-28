@@ -1,6 +1,5 @@
 #include "Include/SceneDepth.glsl"
-// The shared declarations and functions of ExactFill.cqsh (while the camera moves) and ExactFillStill.cqsh
-// (while still)
+// The declarations and functions of ExactFill.cqsh
 #ifndef CQ_EXACT_FILL_COMMON
 #define CQ_EXACT_FILL_COMMON
 in vec2 v_UV;
@@ -13,8 +12,6 @@ uniform sampler2D u_ExactPrevRange;  // the previous frame's
 uniform int u_HasExactPrev = 0;
 uniform sampler2D u_FarHistPrev;     // 352: the previous frame's far-surface colour history
 uniform int u_HasFarHistPrev = 0;
-uniform sampler2D u_ExactWide;       // the nearest / farthest of u_ExactRange over 5x5 output pixels (u_Still)
-uniform sampler2D u_ExactShare;      // the share of the samples falling on the nearest surface (u_Still)
 uniform mat4 u_InvViewProj;          // the jittered inverse view-projection (internal depth)
 uniform mat4 u_InvViewProjNow;       // the unjittered inverse view-projection
 uniform mat4 u_PrevViewProj;         // the previous frame's unjittered view-projection
@@ -145,7 +142,7 @@ vec4 FarSurfaceColor(vec2 r, out vec4 farHist)
     farHist = vec4(0.0);
     float dN = r.x, dF = r.y;
     bool fSky = dF > 1e29;
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));

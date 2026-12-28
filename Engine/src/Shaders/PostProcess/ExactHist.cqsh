@@ -235,7 +235,7 @@ vec4 HistoryForTAAU(vec2 r, bool mixed, out vec2 sampleUV, out float prevW, out 
         prevW = pc.w;
         return vec4(0.0, 0.0, 0.0, 1.0);
     }
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 inMax = ivec2(inSize) - 1;
     vec2 inPos = (v_UV + u_JitterUV) * inSize - 0.5;
     ivec2 base = ivec2(floor(inPos + 0.5));
@@ -283,7 +283,7 @@ bool PlainPixel(vec2 r, vec2 uv, float prevW)
     // Near the picture's border the whole program may find no history at all
     if (any(lessThan(uv * size, vec2(8.0))) || any(greaterThan(uv * size, size - 8.0)))
         return false;
-    vec2 inSize = 1.0 / u_InTexel;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
     ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize - 0.5 + 0.5));
     ivec2 center = clamp(base, ivec2(0), ivec2(inSize) - 1);
     if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, center / 4, 0).r > 0.1)
@@ -319,12 +319,12 @@ bool PlainPixel(vec2 r, vec2 uv, float prevW)
             confirmed = confirmed || (prevW > prevNear[k] * 0.97 - 0.0199 && prevW < (prevFar[k] > 1e29 ? 1e30 : prevFar[k] * 1.03 + 0.0199));
     if (!confirmed)
         return false;
-    // The history is neither young nor a moving object's (the state in its alpha: 4096 a moving object, from 64 on the accumulated weight x 2)
+    // The history is neither young nor a moving object's (the state in its alpha: 8192 a moving object, from 64 on the accumulated weight x 2)
     vec4 state = textureGather(u_History, corner, 3);
-    if (Largest(state) >= 4095.0)
+    if (Largest(state) >= 8191.0)
         return false;
     ivec2 at = ivec2(uv * size);
-    return floor(mod(max(texelFetch(u_History, at, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5 >= 3.99;
+    return floor(mod(max(texelFetch(u_History, at, 0).a, 0.0), 8192.0) / 64.0 + 1e-3) * 0.5 >= 3.99;
 }
 
 // The vignette belongs to the place on the screen, not to the surface: the history gets this pixel's instead of its old place's. Walking or turning, the history (25-50 frames) carried
