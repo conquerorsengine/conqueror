@@ -18,6 +18,7 @@ void main()
 
 #type fragment
 #version 450 core
+#include "Include/ControlFlow.glsl"
 #include "Include/SceneDepth.glsl"
 layout(location = 0) out vec4 Mask;
 in vec2 v_UV;
@@ -28,6 +29,10 @@ uniform vec2 u_InTexel;
 uniform vec4 u_ShadowBoxes[64];   // world boxes of the moving shadow casters: [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
 uniform vec3 u_TowardSun;
+// Seen from the sun every box is a small rectangle; outside of it no point lies in its shadow. Asked first, most pixels are through with a box after two differences
+uniform vec4 u_BoxSeen[64];         // the rectangles' centres and half sizes along u_SunRight / u_SunUp (metres, a little too large): [2i] (indexed by i the loop was written out 32 times)
+uniform vec3 u_SunRight;
+uniform vec3 u_SunUp;
 uniform sampler2D u_Reactive;     // the reactive mask (internal resolution)
 uniform int u_HasReactive = 0;
 uniform sampler2D u_GNormal;      // the scene normals (w >= 3.5: an opaque object moving this frame)
@@ -46,8 +51,11 @@ float InMovingShadow(vec3 p)
     vec3 dir = u_TowardSun;
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
     vec3 inv = 1.0 / dir;
+    vec2 seen = vec2(dot(p, u_SunRight), dot(p, u_SunUp));
     for (int i = 0; i < u_ShadowBoxCount; ++i)
     {
+        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i].xy), u_BoxSeen[2 * i].zw)))
+            continue;
         vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
         vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
         vec3 tn = min(t1, t2), tf = max(t1, t2);

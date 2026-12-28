@@ -47,6 +47,7 @@
 #include "Renderer/TextureSlots.h"
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <map>
 #include <cmath>
@@ -4400,6 +4401,21 @@ namespace Conqueror
                     maskShader->SetInt("u_ShadowBoxCount", (int)(s_TAAUShadowBoxes.size() / 2));
                     maskShader->SetFloat3("u_TowardSun", towardSun);
                     maskShader->SetFloat4Array("u_ShadowBoxes", s_TAAUShadowBoxes.data(), (uint32_t)s_TAAUShadowBoxes.size());
+                    {
+                        // What the sun sees of every box (u_BoxSeen)
+                        const glm::vec3 sun = glm::dot(towardSun, towardSun) > 1e-8f ? glm::normalize(towardSun) : glm::vec3(0.0f, 1.0f, 0.0f);
+                        const glm::vec3 right = glm::normalize(glm::cross(std::abs(sun.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f), sun)), up = glm::cross(sun, right);
+                        std::array<glm::vec4, 64> seen{};
+                        for (size_t i = 0; i < std::min<size_t>(s_TAAUShadowBoxes.size() / 2, 32); ++i)
+                        {
+                            const glm::vec3 lo(s_TAAUShadowBoxes[2 * i]), hi(s_TAAUShadowBoxes[2 * i + 1]), center = (lo + hi) * 0.5f, half = glm::abs(hi - lo) * 0.5f;
+                            const float spare = 0.02f + 1e-4f * (glm::length(center) + glm::length(half));   // (single precision, far from the origin)
+                            seen[2 * i] = glm::vec4(glm::dot(center, right), glm::dot(center, up), glm::dot(half, glm::abs(right)) + spare, glm::dot(half, glm::abs(up)) + spare);
+                        }
+                        maskShader->SetFloat3("u_SunRight", right);
+                        maskShader->SetFloat3("u_SunUp", up);
+                        maskShader->SetFloat4Array("u_BoxSeen", seen.data(), (uint32_t)seen.size());
+                    }
                     // A metre at one metre distance, in output pixels: how many of the last frames show the shadow at this place (the mask's r, RawFrame.cqsh)
                     maskShader->SetFloat("u_ShadowPixels", 0.5f * (float)outH * std::abs(m_FinalProjection[1][1]));
                     BindTexture(0, GetSceneDepthTexture());

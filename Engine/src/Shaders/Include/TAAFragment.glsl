@@ -51,6 +51,7 @@ uniform sampler2D u_Current;
 uniform sampler2D u_History;
 uniform sampler2D u_Depth;
 uniform mat4 u_InvViewProj;       // jittered (drawn this frame)
+uniform vec2 u_ViewWTerms;        // of it: [2][3] + [3][3], 2 [2][3] (ViewW)
 uniform mat4 u_PrevViewProj;      // the previous frame's unjittered matrix
 uniform vec2 u_Texel;
 // The 3x3 filter weights exp(-2.29 d^2) / exp(-4.5 d^2) depend only on this frame's jitter: computed once on the CPU (18 exp per pixel before)
@@ -397,7 +398,9 @@ float AxisDepth(int k)
 // The view distance of a depth buffer value (clip space w), put together from the far plane on. It depends on the depth alone: what the place on screen adds
 // to the product with the inverted matrix is that matrix's rounding, and the product subtracts two almost equal numbers. In two programs that should give the
 // same, a far surface was up to a thousandth nearer or farther
-float ViewW(float depth) { return 1.0 / max(abs((u_InvViewProj[2][3] + u_InvViewProj[3][3]) - 2.0 * u_InvViewProj[2][3] * (1.0 - depth)), 1e-8); }
+// The two terms come from the CPU: made of the matrix here, they stay in registers through the whole program, TAAMove.cqsh needs 256 instead of 128 and one
+// group of pixels runs at a time instead of two (RX 580: 0.53 ms instead of 0.37)
+float ViewW(float depth) { return 1.0 / max(abs(u_ViewWTerms.x - u_ViewWTerms.y * (1.0 - depth)), 1e-8); }
 
 // The depth's change per step on the surface of the sample at uv (depth d), 0 when it is not a plane there (the depth buffer is linear in
 // screen space on a plane). Both neighbours with the same change are that plane; otherwise the neighbour towards the pixel (side), then the
