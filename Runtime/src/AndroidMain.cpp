@@ -19,6 +19,14 @@
 
 int CQ_RuntimeMain(int argc, char** argv);
 
+// The start of the activity, on the app's UI thread: the glue code starts the game's thread (android_main), then the activity's events become ours
+extern "C" void GlueOnCreate(ANativeActivity* activity, void* savedState, size_t savedStateSize);
+extern "C" __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity* activity, void* savedState, size_t savedStateSize)
+{
+    GlueOnCreate(activity, savedState, savedStateSize);
+    Conqueror::Android::TakeActivity(activity);
+}
+
 namespace
 {
     // Conqueror Player (264): a .cqspace arriving through "Open" (file manager, downloads, sharing) is copied from the ContentResolver into
