@@ -231,6 +231,25 @@ namespace Conqueror::DX12
             error = "D3D12CreateDevice failed (feature level 11_0 required)";
             return false;
         }
+        #if defined(_M_ARM64) || defined(__aarch64__)
+        // Windows on ARM without a graphics driver (a virtual machine): the software device that comes with Windows writes wrong machine code for
+        // the pixel shaders with Direct3D 12 (d3d10warp!PixelJITProcessor::ExecuteJIT: "str s0,[x28]" with x28 = the offset alone, the stack
+        // pointer is missing) and ends the program after some seconds; with Direct3D 11 it is right, the engine takes that then. A newer
+        // d3d10warp.dll beside the program (Microsoft.Direct3D.WARP 1.0.23 is right) is used
+        if (m_DeviceName.empty())
+        {
+            wchar_t file[MAX_PATH] = {}, system[MAX_PATH] = {};
+            const HMODULE warp = GetModuleHandleW(L"d3d10warp.dll");
+            const UINT length = GetSystemDirectoryW(system, MAX_PATH);
+            if (warp && length && length < MAX_PATH && GetModuleFileNameW(warp, file, MAX_PATH) && _wcsnicmp(file, system, length) == 0)
+            {
+                error = "only the software device of Windows is there, on ARM it fails with Direct3D 12";
+                m_Device->Release();
+                m_Device = nullptr;
+                return false;
+            }
+        }
+        #endif
 
         D3D12_COMMAND_QUEUE_DESC qd{};
         qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;

@@ -1,0 +1,12 @@
+# template: basic3d
+# requires: CQ_TEST_WITHOUT_DRIVER
+# A project set to Vulkan, OpenGL or (Windows on ARM) Direct3D 12 on a computer without a driver for it: the engine takes Direct3D 11, says so in the
+# log, and draws. Run with CQ_RENDERER=<the missing one> on a machine that has only the software devices of Windows (GitHub's runners).
+# windows_smoke cannot do this: its own "env" line sets Direct3D 11
+wait 60
+log_expect falling back to
+gpu expect_backend Direct3D11
+focus Game
+wait 90
+game_region 0.1 0.1 0.9 0.9 lum mean >30
+quit

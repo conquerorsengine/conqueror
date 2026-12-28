@@ -443,8 +443,8 @@ jobs:
         timeout-minutes: 30
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
-          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WINDOWS=1; status=0
-          for r in vulkan opengl; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_smoke || status=1; grep -a "falling back\|Graphics backend" $BIN/Conqueror.log; done
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WITHOUT_DRIVER=1; status=0
+          for r in vulkan opengl; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_without_driver || status=1; done
           exit $status
       - name: The report of a crash names the reason and the callers, its minidump is not empty
         if: ${{ !cancelled() }}
@@ -488,6 +488,21 @@ jobs:
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=900
           python -u Tools/Tests/regression.py --retry 1 --report out/editor windows_smoke
+      - name: A project set to Vulkan, OpenGL or Direct3D 12 opens on a computer without a graphics driver (Direct3D 11 instead), a built game too
+        # Direct3D 12: the software device inside Windows on ARM ends the program, the engine must not use it
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WITHOUT_DRIVER=1; status=0
+          for r in vulkan opengl d3d12; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_without_driver || status=1; done
+          python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer d3d12 --expect "Direct3D 11" --allow "[D3D12] Initialization failed" --out out/player-without-d3d12 || status=1
+          exit $status
+      - name: The newest software device of Microsoft beside the programs (Direct3D 12)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; bash Tools/Tests/ci/fetch_warp.sh $BIN arm64
       - name: The player draws smoke and water (Direct3D 11 and 12, software devices)
         if: ${{ !cancelled() }}
         shell: bash
@@ -509,15 +524,6 @@ jobs:
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
           python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build luaq_script || status=1
           CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
-          exit $status
-      - name: A project set to Vulkan or OpenGL opens on a computer that has a driver for neither (Direct3D 11 instead)
-        if: ${{ !cancelled() }}
-        shell: bash
-        timeout-minutes: 30
-        run: |
-          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
-          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WINDOWS=1; status=0
-          for r in vulkan opengl; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_smoke || status=1; grep -a "falling back\|Graphics backend" $BIN/Conqueror.log; done
           exit $status
       - name: The report of a crash names the reason and the callers, its minidump is not empty
         if: ${{ !cancelled() }}

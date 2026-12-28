@@ -159,7 +159,8 @@ with a release key (empty keystore = the debug key in `~/.android/debug.keystore
   cross-compiled automatically.
 - **Graphics API fallback**: when the graphics API of the project does not start on a computer, the others are tried, the system's own first
   (Windows: Direct3D 11, OpenGL, Vulkan, Direct3D 12; macOS: Metal, Vulkan, OpenGL; Linux: OpenGL, Vulkan). `CQ_RENDERER_ONLY=1` turns this off
-  for a test.
+  for a test. Windows on ARM without a graphics driver (a virtual machine) uses Direct3D 11: the software Direct3D 12 device in Windows
+  crashes there.
 - **More than one window**: the Window component opens a further window with its own camera while the game runs, on Windows,
   Linux and macOS with every graphics API (OpenGL, Vulkan, Direct3D 11 / 12, Metal, WebGPU). It never holds up the main
   window: when the display has not taken its last pictures yet, it skips one. Phones, tablets and the web have a single
