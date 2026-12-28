@@ -1,0 +1,29 @@
+name: Mac files of 0.60.0 on every kind of machine
+on: { push: { branches: ["ci/probe*"] } }
+env: { CHANNEL: official }
+jobs:
+  mac:
+    name: Editor + Mac player (${{ matrix.arch }}, ${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-14, arch: arm64 }
+          - { runner: macos-26, arch: arm64 }
+          - { runner: macos-26-intel, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ matrix.runner }}" = macos-14 ]; then sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"; fi
+          xcodebuild -version; brew install ninja || true
+          Tools/Release/build_macos.sh ${{ matrix.arch }} $CHANNEL
+      - name: The app from the disk image starts without anything else installed
+        run: Tools/Release/check_mac_app.sh dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-macos-${{ matrix.arch }}-${{ matrix.runner }}", path: dist, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "raw-macos-${{ matrix.arch }}-${{ matrix.runner }}", path: raw, retention-days: 3 }
