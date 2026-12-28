@@ -787,6 +787,10 @@ void ResolveTAAU()
     bool footMissed = u_CameraStill == 0 && wNearest >= erAll.x * 1.004 + 0.02;
     float behind = erAll.x < 1e29 && (thinWide || footMissed) ? ExactBehind(outPix) : 0.0;
     bool exThin = thinWide && behind > erAll.x * 1.03 + 0.02;
+    // While the camera stands also a gap between two near surfaces (the cubes of a pyramid far away): the exact depth shows two surfaces in the pixel and this frame's 3x3 has no sample of one of
+    // them. Its range is that of the other surface alone and must not limit the history (thinHold): the gap kept its colour only in the rows whose flicker counter was full, a dotted line
+    exThin = exThin || (u_CameraStill == 1 && u_HasExact == 1 && erAll.x < 1e29 && erAll.y > erAll.x * 1.02 + 0.02 &&
+                        (erAll.y > 1e29 ? !skyNear : (wFarthest * 2.0 < erAll.x + erAll.y || wNearest * 2.0 > erAll.x + erAll.y)));
     footMissed = footMissed && behind > erAll.x * 1.004 + 0.02;
     bool nearRep = false;
     if (exThin)
