@@ -6,23 +6,44 @@
 #version 450 core
 // Drawn without vertex buffers over the 16x16 pixel regions that hold a pixel with motion around it, two rectangles for eight regions of a row (as Include/TAARegionVertex.glsl): one triangle
 // over the image started this program, with all its registers, on every pixel only to drop it
+#include "Include/GatherCompat.glsl"
+#include "Include/RegionRun.glsl"
 uniform sampler2D u_RegionTiles;   // MotionTiles.cqsh
 uniform vec2 u_RegionTexel;        // one output pixel
 uniform vec2 u_RegionJitter;       // as the fragment stage's u_JitterUV and the size of the internal picture
 uniform vec2 u_RegionInSize;
 
-bool Mine(ivec2 place)
+bool Found(vec4 tiles) { return any(greaterThan(tiles, vec4(0.1))); }
+
+// Bit k: the region k of the eight from place on has a marked tile in reach: a to b, the internal pixels of its first and last pixel and one around them (rounding)
+uint Marked(ivec2 place, ivec2 size)
 {
-    // The internal pixels of the region's first and last pixel, and one around them (rounding)
-    vec2 first = vec2(place) * 16.0 + 0.5;
+    if (place.y >= size.y)
+        return 0u;
+    vec2 tiles = vec2(textureSize(u_RegionTiles, 0));
     ivec2 last = ivec2(u_RegionInSize) - 1;
-    ivec2 a = clamp(ivec2(floor((first * u_RegionTexel + u_RegionJitter) * u_RegionInSize)) - 1, ivec2(0), last) / 4;
-    ivec2 b = clamp(ivec2(floor(((first + 15.0) * u_RegionTexel + u_RegionJitter) * u_RegionInSize)) + 1, ivec2(0), last) / 4;
-    for (int y = a.y; y <= b.y; ++y)
-        for (int x = a.x; x <= b.x; ++x)
-            if (texelFetch(u_RegionTiles, ivec2(x, y), 0).r > 0.1)
-                return true;
-    return false;
+    vec4 left = (vec4(place.x) + vec4(0.0, 1.0, 2.0, 3.0)) * 16.0 + 0.5;
+    ivec4 a0 = clamp(ivec4(floor((left * u_RegionTexel.x + u_RegionJitter.x) * u_RegionInSize.x)) - 1, ivec4(0), ivec4(last.x)) / 4;
+    ivec4 a1 = clamp(ivec4(floor(((left + 64.0) * u_RegionTexel.x + u_RegionJitter.x) * u_RegionInSize.x)) - 1, ivec4(0), ivec4(last.x)) / 4;
+    ivec4 b0 = clamp(ivec4(floor(((left + 15.0) * u_RegionTexel.x + u_RegionJitter.x) * u_RegionInSize.x)) + 1, ivec4(0), ivec4(last.x)) / 4;
+    ivec4 b1 = clamp(ivec4(floor(((left + 79.0) * u_RegionTexel.x + u_RegionJitter.x) * u_RegionInSize.x)) + 1, ivec4(0), ivec4(last.x)) / 4;
+    ivec2 y = clamp(ivec2(floor(((float(place.y) * 16.0 + vec2(0.5, 15.5)) * u_RegionTexel.y + u_RegionJitter.y) * u_RegionInSize.y)) + ivec2(-1, 1), ivec2(0), ivec2(last.y)) / 4;
+    ivec4 wide = max(b0 - a0, b1 - a1);
+    int across = max(max(wide.x, wide.y), max(wide.z, wide.w));
+    uint bits = 0u;
+    for (int j = y.x; j <= y.y; j += 2)
+        for (int i = 0; i <= across; i += 2)
+        {
+            // Four tiles of every region at a time, the eight reads together: one tile after the other the vertices took a third of this program's time (RX 580)
+            vec4 x0 = vec4(max(min(a0 + i, b0 - 1), a0)) + 1.0, x1 = vec4(max(min(a1 + i, b1 - 1), a1)) + 1.0;
+            float at = (float(max(min(j, y.y - 1), y.x)) + 1.0) / tiles.y;
+            x0 /= tiles.x;
+            x1 /= tiles.x;
+            vec4 t0 = textureGather(u_RegionTiles, vec2(x0.x, at), 0), t1 = textureGather(u_RegionTiles, vec2(x0.y, at), 0), t2 = textureGather(u_RegionTiles, vec2(x0.z, at), 0), t3 = textureGather(u_RegionTiles, vec2(x0.w, at), 0);
+            vec4 t4 = textureGather(u_RegionTiles, vec2(x1.x, at), 0), t5 = textureGather(u_RegionTiles, vec2(x1.y, at), 0), t6 = textureGather(u_RegionTiles, vec2(x1.z, at), 0), t7 = textureGather(u_RegionTiles, vec2(x1.w, at), 0);
+            bits |= (Found(t0) ? 1u : 0u) | (Found(t1) ? 2u : 0u) | (Found(t2) ? 4u : 0u) | (Found(t3) ? 8u : 0u) | (Found(t4) ? 16u : 0u) | (Found(t5) ? 32u : 0u) | (Found(t6) ? 64u : 0u) | (Found(t7) ? 128u : 0u);
+        }
+    return bits & ((1u << uint(clamp(size.x - place.x, 0, 8))) - 1u);
 }
 
 void main()
@@ -31,21 +52,9 @@ void main()
     int rectangle = gl_VertexID / 6, corner = gl_VertexID - 6 * rectangle;
     int eight = rectangle / 2, across = (size.x + 7) / 8;
     ivec2 first = ivec2(8 * (eight - eight / across * across), eight / across);
-    int from[2] = int[2](8, 8), to[2] = int[2](0, 0), run = -1;   // the first run of regions and what reaches from the second to the last: the first region and the one behind the last
-    bool before = false;
-    for (int x = 0; x < 8; ++x)
-    {
-        bool mine = first.x + x < size.x && first.y < size.y && Mine(first + ivec2(x, 0));
-        if (mine)
-        {
-            run = before ? run : min(run + 1, 1);
-            from[run] = min(from[run], x);
-            to[run] = x + 1;
-        }
-        before = mine;
-    }
-    run = rectangle - 2 * eight;
-    int left = run == 0 ? from[0] : from[1], right = run == 0 ? to[0] : to[1];
+    uint bits = Marked(first, size);
+    int left, right;
+    CQ_RegionRun(bits, rectangle != 2 * eight, left, right);
     bool atRight = corner == 1 || corner == 2 || corner == 4, atTop = corner == 2 || corner == 4 || corner == 5;
     gl_Position = vec4(right == 0 ? vec2(2.0) : vec2(first + ivec2(atRight ? right : left, atTop ? 1 : 0)) * 16.0 * u_RegionTexel * 2.0 - 1.0, 0.0, 1.0);
 }
