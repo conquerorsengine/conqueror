@@ -1,0 +1,22 @@
+name: Probe Mac with software OpenGL
+on: { push: { branches: ["ci/probe8"] } }
+permissions: { actions: read, contents: read }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-mac, run-id: 52199750740, github-token: "${{ github.token }}" }
+      - name: Run
+        run: |
+          tar -xzf mac.tar.gz && rm mac.tar.gz; mkdir -p out
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=420 CQ_GL_SOFTWARE=1 CQ_RENDERER=opengl
+          python3 -u Tools/Tests/regression.py --report out/software linux_smoke > out/run.txt 2>&1 & P=$!
+          for i in 1 2 3 4 5 6; do sleep 45; E=$(pgrep -x conquerorsengine | head -1); [ -n "$E" ] || continue; sample $E 3 -mayDie -file out/sample_$i.txt > /dev/null 2>&1; ps -o etime,time,rss -p $E; done
+          wait $P; tail -150 out/run.txt; cp build/bin/Conqueror.log out/ || true
+          for i in 1 2 3 4 5 6; do echo "=== sample $i"; sed -n '/Call graph/,/Total number/p' out/sample_$i.txt | head -60 | cut -c1-220; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe8, path: out, retention-days: 7, if-no-files-found: ignore }
