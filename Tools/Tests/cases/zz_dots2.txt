@@ -1,0 +1,17 @@
+# template: vehicle
+timeout 600
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+random_seed 7
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+camera 60 35 40 0 0 40
+wait 20
+screenshot_frames {work}/many 40
+wait 43
+quit
