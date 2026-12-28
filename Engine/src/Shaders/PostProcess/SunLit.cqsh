@@ -13,6 +13,10 @@
 
 #type fragment
 #version 450 core
+#ifdef CQ_EXPLICIT_LOD
+// Direct3D: the HLSL compiler has to write out a loop whose reads need the screen's derivatives, and gives up on these (error X3511). None of these textures has smaller levels in use
+#define texture(s, uv) textureLod(s, uv, 0.0)
+#endif
 #include "Include/SceneDepth.glsl"
 #include "Include/Common.glsl"
 #include "Include/AOUpsample.glsl"
