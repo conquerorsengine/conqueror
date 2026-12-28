@@ -131,6 +131,14 @@ namespace Conqueror::Triangulate2D
                 if (i != j && area[i] * area[j] < 0.0f && std::abs(area[j]) > std::abs(area[i]) && (owner[i] == n || std::abs(area[j]) < std::abs(area[owner[i]])) &&
                     Contains(loops[j], loops[i][0]))
                     owner[i] = j;
+        // What lies in a hole and runs like the outline around the hole is a piece of its own
+        std::vector<size_t> order(n);
+        for (size_t i = 0; i < n; ++i)
+            order[i] = i;
+        std::sort(order.begin(), order.end(), [&area](size_t a, size_t b) { return std::abs(area[a]) > std::abs(area[b]); });
+        for (const size_t i : order)
+            if (owner[i] != n && owner[owner[i]] != n)
+                owner[i] = n;
         bool ok = true;
         std::vector<uint32_t> triangles;
         for (size_t i = 0; i < n; ++i)

@@ -1,0 +1,32 @@
+using nativebridge;
+var step = 0;
+while (FindEntity("PolyStep" + step) != null) { step++; }
+CreateEntity("PolyStep" + step);
+func Box(x0, z0, x1, z1, turn)
+{
+    var p = [{x: x0, z: z0}, {x: x1, z: z0}, {x: x1, z: z1}, {x: x0, z: z1}];
+    return turn ? [p[3], p[2], p[1], p[0]] : p;
+}
+var e = FindEntity("Poly");
+if (e == null)
+{
+    e = CreateEntity("Poly");
+    EntityAddComponent(e, "Mesh Renderer");
+    EntitySetPosition(e, 200.0, 0.0, 200.0);
+    EntitySetColor(e, 1.0, 0.0, 0.0, 1.0);
+    var cam = GetMainCamera();
+    EntitySetPosition(cam, 200.0, 6.0, 200.0);
+    EntitySetRotation(cam, -90.0, 0.0, 0.0);
+}
+var loops = [Box(-2.0, -2.0, 2.0, 2.0, false)];
+if (step == 1 || step == 2)
+{
+    var t = step == 2;
+    loops = [Box(-2.0, -2.0, 2.0, 2.0, t), Box(-1.5, -1.5, 0.5, 0.5, !t), Box(1.0, 1.0, 1.5, 1.8, !t), Box(-1.0, -1.0, 0.0, 0.0, t)];
+}
+if (step == 3)
+{
+    loops = [{x: -2.0, z: -2.0}, {x: 2.0, z: -2.0}, {x: 2.0, z: 2.0}, {x: 1.0, z: 2.0}, {x: 1.0, z: -1.0}, {x: 0.5, z: -1.0}, {x: 0.5, z: 2.0}, {x: -0.5, z: 2.0}, {x: -0.5, z: -1.0},
+             {x: -1.0, z: -1.0}, {x: -1.0, z: 2.0}, {x: -2.0, z: 2.0}];
+}
+LogInfo("POLY step " + step + " drawn " + MeshSetPolygon(e, loops));

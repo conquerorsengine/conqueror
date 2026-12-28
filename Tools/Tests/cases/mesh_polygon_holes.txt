@@ -1,0 +1,33 @@
+# template: basic3d
+# check: python3 -I "{dir}/checks/mesh_polygon_holes.py" "{work}"
+# MeshSetPolygon: an outline inside another one that runs the other way round is a hole, a piece inside the hole is filled again, and an outline that bends inwards
+# keeps its shape (the floor of the AR template: the furniture on it leaves holes in its dots). The camera looks straight down, the script asks the engine which
+# places are drawn by the size of the red surface: a = a square of 4 m, b = the same with two holes and an island in one, c = the outlines the other way round, d = a comb
+wait 40
+focus Game
+script_errors mark
+play
+wait 40
+run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
+wait 30
+record_start png fixed fps=30 noaudio size=600x600 out={work}/a
+wait 4
+record_stop
+run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
+wait 10
+record_start png fixed fps=30 noaudio size=600x600 out={work}/b
+wait 4
+record_stop
+run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
+wait 10
+record_start png fixed fps=30 noaudio size=600x600 out={work}/c
+wait 4
+record_stop
+run_cqs_file "{dir}/checks/mesh_polygon_holes.cqs"
+wait 10
+record_start png fixed fps=30 noaudio size=600x600 out={work}/d
+wait 4
+record_stop
+script_errors expect 0
+stop
+quit
