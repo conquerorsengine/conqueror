@@ -153,6 +153,28 @@ namespace Conqueror
         void flush_() override {}
     };
 
+    // The loggers only put their lines into a queue, a thread of its own writes them. This logger's lines are numbers: when one arrives, everything that was put into
+    // the queue before it has been written
+    class WrittenSink : public spdlog::sinks::base_sink<std::mutex>
+    {
+    public:
+        std::atomic<uint64_t> Written{ 0 };
+        std::atomic<size_t> Thread{ 0 };
+    protected:
+        void sink_it_(const spdlog::details::log_msg& msg) override
+        {
+            uint64_t number = 0;
+            for (const char c : msg.payload)
+                number = number * 10 + (uint64_t)(c - '0');
+            Thread = spdlog::details::os::thread_id();
+            Written = number;
+        }
+        void flush_() override {}
+    };
+    static std::shared_ptr<WrittenSink> s_WrittenSink;
+    static Ref<spdlog::logger> s_WrittenLogger;
+    static std::atomic<uint64_t> s_WrittenAsked{ 0 };
+
     // -----------------------------------------------------------------------------------------
     // Static member initialisation
     // -----------------------------------------------------------------------------------------
@@ -305,6 +327,8 @@ namespace Conqueror
         {
             s_CoreLogger = std::make_shared<spdlog::async_logger>("CORE", begin(logSinks), end(logSinks), spdlog::thread_pool(), spdlog::async_overflow_policy::block);
             s_ClientLogger = std::make_shared<spdlog::async_logger>("APP", begin(logSinks), end(logSinks), spdlog::thread_pool(), spdlog::async_overflow_policy::block);
+            s_WrittenSink = std::make_shared<WrittenSink>();
+            s_WrittenLogger = std::make_shared<spdlog::async_logger>("WRITTEN", s_WrittenSink, spdlog::thread_pool(), spdlog::async_overflow_policy::block);
         }
         else
         {
@@ -338,6 +362,7 @@ namespace Conqueror
     {
         DisableNetworkBroadcaster();
         FlushAll();
+        s_WrittenLogger = nullptr;
         spdlog::drop_all();
     }
 
@@ -458,6 +483,14 @@ namespace Conqueror
         if (s_ClientLogger) s_ClientLogger->flush();
         for (auto& [name, logger] : s_Loggers)
             logger->flush();
+        // A program that crashes ends right after this: without waiting, its last lines (the report of the crash among them) stayed in the queue. Not longer than a
+        // second: the writing thread itself can be the one that crashed, or hang
+        if (!s_WrittenLogger || s_WrittenSink->Thread == spdlog::details::os::thread_id())
+            return;
+        const uint64_t number = ++s_WrittenAsked;
+        s_WrittenLogger->log(spdlog::level::critical, "{0}", number);
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(1); s_WrittenSink->Written < number && std::chrono::steady_clock::now() < until;)
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
     }
 
     void Log::RotateLogFile()
