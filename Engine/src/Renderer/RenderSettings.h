@@ -158,6 +158,10 @@ namespace Conqueror
     struct PostProcessSettings
     {
         bool Enabled = true;
+        // Off: the scene is drawn straight for the display, into 8 bits a channel (the "HDR" switch of Unity, "Mobile HDR" of Unreal). Exposure and the tone
+        // mapper work as before; the effects that need the finished HDR image or the depth behind it (bloom, occlusion, reflections, global
+        // illumination, grading, the temporal methods ...) are off and the edges are smoothed with MSAA. For phones: AR, simple scenes
+        bool HDR = true;
         std::vector<FullScreenPassEntry> FullScreenPasses;   // not serialized
 
         Tonemapper Tonemap = Tonemapper::Neutral;

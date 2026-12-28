@@ -427,8 +427,9 @@ namespace Conqueror::Runtime
         }
         // Scene + post-process. renderOnly: the same scene state is only redrawn (time, game and input do not advance; warming the temporal history)
         auto renderFrame = [&](Timestep frameTs, bool renderOnly) {
+            post.SetKeepSceneDepth(false);
             post.BeginScene(pixelView.RenderWidth, pixelView.RenderHeight);
-            glm::vec3 bg = Math::SRGBToLinear(m_ActiveScene->ResolveCameraBackground(m_ActiveScene->GetPrimaryCameraEntity()).Color);
+            glm::vec3 bg = post.SceneClearColor(Math::SRGBToLinear(m_ActiveScene->ResolveCameraBackground(m_ActiveScene->GetPrimaryCameraEntity()).Color));
             RenderCommand::SetClearColor({ bg.r, bg.g, bg.b, 1.0f });
             RenderCommand::Clear();
             // Development Build: like Unreal, F1 wireframe / F2 unlit / F3 lit / F4 lighting only (not in the final game)

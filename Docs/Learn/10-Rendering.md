@@ -81,6 +81,16 @@ Configured per camera / Post Process Volume; each effect has a console variable 
 | Vignette, chromatic aberration, film grain, sharpen | |
 | Lens flares and halos | occlusion-tested per light |
 
+## HDR off
+
+**HDR** in the Lighting window (Post FX tab, script name `Post.HDR`) decides how the scene reaches the screen.
+
+- On (default): the scene is drawn with a high range of brightness, then the effects above run.
+- Off: the scene is drawn straight for the display. Exposure and the tone mapper work as before. Bloom, ambient occlusion, reflections in screen space,
+  global illumination, colour grading, depth of field and the temporal methods are off. Edges are smoothed with MSAA (4x unless you choose 2x or 8x).
+
+Turn it off for AR and simple scenes on phones. It is the same switch as HDR in Unity's URP asset and Mobile HDR in Unreal.
+
 ## Geometry
 
 - Meshes via Assimp (glTF, FBX, OBJ ...), automatic LOD chains (quadric simplification), Nanite-style clustered meshes

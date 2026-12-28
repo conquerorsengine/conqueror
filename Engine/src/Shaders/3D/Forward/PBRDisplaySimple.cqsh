@@ -1,0 +1,17 @@
+#language GLSL
+// PBRDisplayMaps.cqsh for a frame without a sun shadow and fog, for materials with the mesh's own UVs
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_DISPLAY_OUTPUT 1
+#define CQ_SIMPLE_FRAME 1
+
+#include "Include/PBRForwardVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_DISPLAY_OUTPUT 1
+#define CQ_SIMPLE_FRAME 1
+
+#include "Include/PBRForwardFragment.glsl"

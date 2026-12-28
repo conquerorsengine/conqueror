@@ -27,7 +27,7 @@ layout(std140, binding = 0) uniform CQ_FrameBlock
     // Fog
     vec4 FogColor;               // rgb, a = on
     vec4 FogParams;              // x mode, y density, z start, w end
-    vec4 FogParams2;             // x height falloff, y base height
+    vec4 FogParams2;             // x height falloff, y base height; Post.HDR off (FeatureFlags.x 0): z exposure, w tone mapper (Tonemap.glsl)
 
     // Directional light (sun)
     vec4 SunDirection;           // xyz the direction the light travels, w on

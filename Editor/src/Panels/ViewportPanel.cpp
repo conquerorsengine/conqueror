@@ -342,6 +342,7 @@ namespace Conqueror::Editor
         // 1. Draw the scene into this view's HDR target (with the view-specific draw mode). If the grid was drawn over the final image
         // last frame, the opaque draws are recorded: the part of the grid behind the objects is found from them with exact depth (355)
         m_PostStack.SetWantDepthReplay(m_GridComposited);
+        m_PostStack.SetNeedHDR(m_Shading == ViewportShading::PathTracing && !m_EditorCamera.Is2D());
         {
             CQ_PROFILE_SAMPLE("SceneView.BeginScene", Rendering);
             m_PostStack.BeginScene(width, height);
@@ -351,7 +352,7 @@ namespace Conqueror::Editor
         // With the Skybox off, the same Unity Scene grey in 3D too (it used to stay almost black)
         glm::vec3 bgSrgb = (m_EditorCamera.Is2D() || !m_ViewOptions.Skybox) ? Scene::EditorBackground2D()
                          : (m_Context ? m_Context->GetRenderSettings().Environment.BackgroundColor : glm::vec3(0.1f));
-        glm::vec3 bg = Math::SRGBToLinear(bgSrgb);
+        glm::vec3 bg = m_PostStack.SceneClearColor(Math::SRGBToLinear(bgSrgb));
         RenderCommand::SetClearColor({ bg.r, bg.g, bg.b, 1.0f });
         RenderCommand::Clear();
 

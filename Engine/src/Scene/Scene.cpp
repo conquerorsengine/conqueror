@@ -3378,7 +3378,7 @@ namespace Conqueror
         if (!m_RenderingPlanar && !m_CapturingProbes)
             RenderPlanarReflection(camera);
 
-        SceneEnvironment env = BuildRenderEnvironment(true);
+        SceneEnvironment env = BuildRenderEnvironment(!PostProcessStack::IsCurrentDirect());
         if (editorView)
         {
             const auto& opts = m_EditorViewOptions;

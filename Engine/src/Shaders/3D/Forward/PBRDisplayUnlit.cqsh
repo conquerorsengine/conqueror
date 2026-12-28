@@ -1,0 +1,21 @@
+#language GLSL
+// Unlit materials of every render mode with Post.HDR off
+#type vertex
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_DISPLAY_OUTPUT 1
+#define CQ_SIMPLE_FRAME 1
+#define CQ_SURFACE_ALPHA 1
+#define CQ_SURFACE_UNLIT 1
+
+#include "Include/PBRForwardVertex.glsl"
+
+#type fragment
+#version 450 core
+#define CQ_PLAIN_SURFACE 1
+#define CQ_DISPLAY_OUTPUT 1
+#define CQ_SIMPLE_FRAME 1
+#define CQ_SURFACE_ALPHA 1
+#define CQ_SURFACE_UNLIT 1
+
+#include "Include/PBRForwardFragment.glsl"

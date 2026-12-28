@@ -1034,6 +1034,7 @@ namespace Conqueror
         out << YAML::Key << "Sharpen" << YAML::Value << pp.Sharpen;
         out << YAML::Key << "SharpenAmount" << YAML::Value << pp.SharpenAmount;
         out << YAML::Key << "SharpenMode" << YAML::Value << (int)pp.SharpenMode;
+        out << YAML::Key << "HDR" << YAML::Value << pp.HDR;
         out << YAML::Key << "AntiAliasing" << YAML::Value << (int)pp.AntiAliasing;
         out << YAML::Key << "MSAASamples" << YAML::Value << pp.MSAASamples;
         out << YAML::Key << "TAAFeedback" << YAML::Value << pp.TAAFeedback;
@@ -1259,6 +1260,7 @@ namespace Conqueror
             ReadIf(pp, "SharpenAmount", p.SharpenAmount);
             ReadEnumIf(pp, "SharpenMode", p.SharpenMode);
             ReadEnumIf(pp, "AntiAliasing", p.AntiAliasing);
+            ReadIf(pp, "HDR", p.HDR);
             ReadIf(pp, "MSAASamples", p.MSAASamples);
             ReadIf(pp, "TAAFeedback", p.TAAFeedback);
             ReadIf(pp, "TAASharpness", p.TAASharpness);

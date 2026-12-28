@@ -180,6 +180,16 @@ namespace Conqueror
         // The sample count of the scene depth of the view being drawn (MSAA; the coverage samples with EQAA / CSAA; 1 if
         // there is no view)
         static uint32_t GetCurrentSamples();
+        // Post.HDR off: what is drawn now goes into a target with the display's colours (the scene's programs do the exposure and the tone mapping)
+        static bool IsCurrentDirect();
+        float GetDisplayExposure() const { return m_DisplayExposure; }
+        int GetDisplayTonemapper() const { return m_DisplayTonemapper; }
+        // The colour to clear the scene's target with (after BeginScene): the linear colour, with Post.HDR off the one the display shows
+        glm::vec3 SceneClearColor(const glm::vec3& linear) const;
+        // Post.HDR off: false if nothing is drawn over the finished picture against the scene's depth (the player). The depth then never leaves the GPU's tile memory
+        void SetKeepSceneDepth(bool keep) { m_KeepSceneDepth = keep; }
+        // The view needs the linear HDR image whatever the settings say (path tracing writes into it)
+        void SetNeedHDR(bool need) { m_NeedHDR = need; }
         // The upscaler resolved in the last frame and (310) the spatial upscaler that only sharpens at the output
         // resolution (None if none)
         UpscalerMode GetResolvedUpscaler() const { return m_Upscaler; }
@@ -236,6 +246,13 @@ namespace Conqueror
         void DestroyTarget(RenderTarget& rt);
         void ReleaseCloudDome(RenderTarget& rt);
         void EnsureTargets(uint32_t width, uint32_t height);
+        bool WantsDirect(const PostProcessSettings& settings) const { return !settings.HDR && !m_NeedHDR && !m_AOView; }
+        void SetDirectWishes(const PostProcessSettings& settings, bool litScene);
+        void BindSceneTarget();
+        bool CreateTileFramebuffer(uint32_t samples);
+        void DestroyTileFramebuffer();
+        void EndDirectScene();
+        void RenderDirect(const PostProcessSettings& settings, bool litScene);
         // Anti-aliasing and upscaling: the real application of the chosen methods this frame (an orthographic camera, point
         // magnification, a method not on the system, the upscalers in old scenes' AA lists)
         void ResolveAntiAliasing(const PostProcessSettings& settings, const RenderCamera& camera, bool litScene);
@@ -654,6 +671,14 @@ namespace Conqueror
         bool m_HasShadowMask = false;
         bool m_WantIndirect = false;    // 290: AO on: the indirect lighting attachment (4)
         bool m_HasIndirect = false;
+        // Post.HDR off (Unity's HDR switch, Unreal's Mobile HDR): the scene target holds the display's colours, no pass but a copy follows
+        bool m_WantDirect = false, m_Direct = false;
+        bool m_KeepSceneDepth = true, m_NeedHDR = false;
+        float m_DisplayExposure = 1.0f;
+        int m_DisplayTonemapper = 0;
+        // Phones (GLProfile::Info::TileResolve): the scene is drawn multisampled into the one-sample texture of m_SceneFramebuffer
+        uint32_t m_TileFramebuffer = 0, m_TileDepth = 0, m_TileSamples = 1;
+        bool m_TileFailed = false;
         bool m_IndirectClearPending = false;
         RenderTarget m_GI, m_GITemp, m_GIHistory[2];
         static inline bool s_RayDepthTiles = true;
@@ -745,12 +770,12 @@ namespace Conqueror
             uint32_t Samples = 1, CoverageSamples = 0;
             int TAAVariant = 0;
             bool Jitter = false, SampleShading = false, TXAA = false, MultisampleTAA = false, Stability = false, Normals = false, Albedo = false, Geometry = false,
-                 Indirect = false;
+                 Indirect = false, Direct = false;
             bool operator==(const SceneConfig& o) const
             {
                 return RenderScale == o.RenderScale && Samples == o.Samples && CoverageSamples == o.CoverageSamples && TAAVariant == o.TAAVariant &&
                        Jitter == o.Jitter && SampleShading == o.SampleShading && TXAA == o.TXAA && MultisampleTAA == o.MultisampleTAA &&
-                       Stability == o.Stability && Normals == o.Normals && Albedo == o.Albedo && Geometry == o.Geometry && Indirect == o.Indirect;
+                       Stability == o.Stability && Normals == o.Normals && Albedo == o.Albedo && Geometry == o.Geometry && Indirect == o.Indirect && Direct == o.Direct;
             }
         };
         SceneConfig WantedSceneConfig() const;

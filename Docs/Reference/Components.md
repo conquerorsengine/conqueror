@@ -3358,6 +3358,9 @@ Type `GameWindowComponent`; script name `GameWindow`.
 | Frames | `Frames` | Int | `0` |  |
 | Probe Request | `ProbeRequest` | Bool | `false` |  |
 | Probe Mean | `ProbeMean` | Float | `-1` |  |
+| Probe Top | `ProbeTop` | Float | `-1` |  |
+| Probe Bottom | `ProbeBottom` | Float | `-1` |  |
+| Probe Blue | `ProbeBlue` | Float | `-1000` |  |
 
 ## Scripting
 

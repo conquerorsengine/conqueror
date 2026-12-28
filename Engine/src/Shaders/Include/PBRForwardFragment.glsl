@@ -7,6 +7,7 @@
 #include "Include/Lighting.glsl"
 
 layout(location = 0) out vec4 FragColor;
+#ifndef CQ_DISPLAY_OUTPUT   // Post.HDR off: the scene's target has only the colour
 // For SSR: xy octahedral world normal, z roughness, w 2 + metallic (an opaque surface; on an object moving this
 // frame 4 + metallic: the Temporal AA motion flag). Transparents write 0: since the source alpha is 0 in the
 // blend, the data of the opaque surface below is kept.
@@ -20,6 +21,7 @@ layout(location = 2) out vec4 CQ_GBufferAlbedo;
 // 290: indirect lighting (rgb, linear HDR, after the fog): the screen-space AO is applied only to this; transparents 0 (the opaque
 // below is kept), unlit / debug view 0 (no AO applied)
 layout(location = 4) out vec4 CQ_GBufferIndirect;
+#endif
 
 vec2 CQ_OctEncode(vec3 n)
 {
@@ -79,12 +81,16 @@ uniform bool u_UseAOMap;
 uniform bool u_UseEmissionMap;
 #endif
 
-#if defined(CQ_PLAIN_SURFACE) || defined(CQ_OPAQUE_SURFACE)
+#if (defined(CQ_PLAIN_SURFACE) || defined(CQ_OPAQUE_SURFACE)) && !defined(CQ_SURFACE_ALPHA)
 const int u_RenderMode = 0;
 #else
 uniform int u_RenderMode = 0;      // 0 opaque, 1 cutout, 2 transparent
 #endif
+#ifdef CQ_SIMPLE_FRAME   // chosen for materials with the mesh's own UVs
+const int u_WorldAligned = 0;
+#else
 uniform int u_WorldAligned = 0;    // 1: UV from the world position (a three-axis projection), 2: in object space (metres); Tiling = repeats per metre
+#endif
 uniform float u_AlphaClip = 0.5;
 uniform int u_MetallicChannel = 0;   // the glTF metallic/roughness texture: metallic B (2), roughness G (1)
 uniform int u_RoughnessChannel = 0;
@@ -113,6 +119,9 @@ void CQ_UserSurface(inout CQ_Surface surface, vec2 uv);
 // lines) flickered more with it. The footprint's size and elongation: the singular values of the texel-space uv derivatives (textureQueryLod is not in GLSL ES)
 float CQ_MaterialLodBias(vec2 uvRef)
 {
+#ifdef CQ_DISPLAY_OUTPUT   // no TAAU without HDR
+    return CQ_Frame.RenderParams.x;
+#else
     if (CQ_Frame.RenderParams.y == 0.0 || !u_UseAlbedoMap)
         return CQ_Frame.RenderParams.x;
     vec2 ts = vec2(textureSize(u_AlbedoMap, 0));
@@ -132,6 +141,7 @@ float CQ_MaterialLodBias(vec2 uvRef)
     // SSAA's depth without it, 0.85 with it, and they flickered less. Three quarters of a mip there: the plane through the samples (RawFrames.glsl) leaves less noise. Down to 0 in a fast turn: surfaces that are in view for a few frames only have too few samples for it
     float slow = CQ_Frame.RenderParams.z * max(1.0 - smoothstep(1.5, 3.0, CQ_CameraSlidePx(fs_in.FragPos)), CQ_Frame.RenderParams.w);
     return CQ_Frame.RenderParams.x + CQ_Frame.RenderParams.y * (1.0 + 0.5 * CQ_Frame.RenderParams.w) * max(1.0 - smoothstep(1.5, 3.0, elong), slow) * max(smoothstep(4.0, 5.0, lod), slow);
+#endif
 }
 
 void main()
@@ -219,7 +229,11 @@ void main()
     surface.Alpha = (u_RenderMode == 2) ? alpha : 1.0;
 #ifdef CQ_PLAIN_SURFACE
     surface.LightmapUV = vec2(0.0);
+#ifdef CQ_SURFACE_UNLIT
+    surface.ShadingModel = 4;
+#else
     surface.ShadingModel = 0;
+#endif
     surface.Tangent = vec3(0.0);
 #else
     surface.LightmapUV = fs_in.TexCoord2;
@@ -235,8 +249,10 @@ void main()
     // Unlit: fully rough in the G-buffer so screen-space reflections / GI are not added to this
     // surface
     bool unlit = surface.ShadingModel == 4;
+#ifndef CQ_DISPLAY_OUTPUT
     CQ_GBufferShadow = 1.0;   // the shading (below) writes the sun shadow; lit in the debug / unlit path
     CQ_GBufferIndirect = u_RenderMode == 2 ? vec4(0.0) : vec4(0.0, 0.0, 0.0, 1.0);
+#endif
 
     // Editor debug views
 #ifdef CQ_PLAIN_SURFACE
@@ -257,7 +273,7 @@ void main()
         // grey 191)
         FragColor = CQ_FinalizeOutput(vec4(SRGBToLinear(vec3(debugView == 6 ? surface.Metallic : surface.Roughness)), 1.0));
     else if (unlit && debugView == 0)
-        FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, surface.Alpha));
+        FragColor = CQ_FinalizeOutput(vec4(surface.Albedo + surface.Emission, surface.Alpha), u_RenderMode == 2 ? 0.0 : 1.0);
     else
     {
         CQ_Surface shaded = surface;
@@ -267,13 +283,17 @@ void main()
             shaded.Metallic = 0.0;
             shaded.Emission = vec3(0.0);
         }
-        FragColor = CQ_FinalizeOutput(CQ_ShadeSurface(shaded));
+        FragColor = CQ_FinalizeOutput(CQ_ShadeSurface(shaded), u_RenderMode == 2 ? 0.0 : 1.0);
+#ifndef CQ_DISPLAY_OUTPUT
         CQ_GBufferShadow = g_CQSunShadow;
         if (u_RenderMode != 2)
             CQ_GBufferIndirect = vec4(g_CQIndirect, 1.0);
+#endif
     }
 
+#ifndef CQ_DISPLAY_OUTPUT
     // After the shading: before it, these eight values would take eight of the shader's registers at its peak (Lighting.glsl)
     CQ_GBufferNormal = u_RenderMode == 2 ? vec4(0.0) : vec4(CQ_OctEncode(surface.Normal), unlit ? 1.0 : surface.Roughness, 2.0 + u_MotionFlag + clamp(surface.Metallic, 0.0, 1.0));
     CQ_GBufferAlbedo = u_RenderMode == 2 ? vec4(0.0) : vec4(surface.Albedo * (1.0 - surface.Metallic), surface.AO);
+#endif
 }

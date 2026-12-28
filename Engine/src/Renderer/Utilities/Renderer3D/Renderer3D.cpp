@@ -51,6 +51,7 @@ namespace Conqueror
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainMapsShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRPlainLightsShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedPlainShader = nullptr;
+    std::shared_ptr<Shader> Renderer3D::s_PBRDisplayShaders[6];
     std::shared_ptr<Shader> Renderer3D::s_PBRSkinnedShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_UnlitShader = nullptr;
     std::shared_ptr<Shader> Renderer3D::s_TerrainShader = nullptr;
@@ -194,6 +195,7 @@ namespace Conqueror
             uint64_t EnvCheckedFrame = 0;
             bool ReceiveShadows = true;
             bool Lightmapped = true;
+            bool SimpleFrame = false;   // no shadow map and no fog
             bool PlainFrame = false;   // nothing in the frame that only the whole surface program can draw but local lights (SurfaceShader)
             std::vector<glm::vec4> LightReach;   // the frame's point, spot and area lights: the place and how far they light something
             uint32_t PlanarTexture = 0;
@@ -365,6 +367,8 @@ namespace Conqueror
         s_PBRPlainMapsShader.reset();
         s_PBRPlainLightsShader.reset();
         s_PBRSkinnedPlainShader.reset();
+        for (auto& shader : s_PBRDisplayShaders)
+            shader.reset();
         s_PBRSkinnedShader.reset();
         ReleaseVelocityResources();   // the motion records keep the meshes / models alive: released before the GL context closes
         s_UnlitShader.reset();
@@ -2295,7 +2299,8 @@ namespace Conqueror
         // Fog
         f.FogColor = glm::vec4(rs.Fog.Color, rs.Fog.Enabled ? 1.0f : 0.0f);
         f.FogParams = glm::vec4((float)rs.Fog.Mode, rs.Fog.Density, rs.Fog.Start, rs.Fog.End);
-        f.FogParams2 = glm::vec4(rs.Fog.HeightFalloff, rs.Fog.BaseHeight, 0.0f, 0.0f);
+        const auto* display = env.HDROutput ? nullptr : static_cast<const PostProcessStack*>(PostProcessStack::GetCurrentStack());
+        f.FogParams2 = glm::vec4(rs.Fog.HeightFalloff, rs.Fog.BaseHeight, display ? display->GetDisplayExposure() : 1.0f, display ? (float)display->GetDisplayTonemapper() : 0.0f);
 
         // Sun
         bool sunActive = s->HasSun && !LightIsBakedAway(s->Sun.Mode) && s->Sun.Intensity > 0.0f;
@@ -2306,6 +2311,7 @@ namespace Conqueror
         // Shadows
         int cascades = s_ShadowPass.GetActiveCascadeCount();
         bool shadowsOn = cascades > 0 && rs.Shadows.Enabled && s->Sun.CastShadows;
+        s->SimpleFrame = !shadowsOn && !rs.Fog.Enabled;
         f.ShadowParams = glm::vec4(shadowsOn ? 1.0f : 0.0f, rs.Shadows.Strength, (float)rs.Shadows.Quality, rs.Shadows.Softness);
         float fadeBand = ShadowPass::FadeBand(rs.Shadows);
         f.ShadowParams2 = glm::vec4(rs.Shadows.DepthBias, rs.Shadows.NormalBias, (float)cascades, fadeBand);
@@ -2468,10 +2474,38 @@ namespace Conqueror
     {
         if (material.MaterialShader && material.MaterialShader->IsValid())
             return material.MaterialShader;
-        if (PlainSurface(material))
+        const bool plainSurface = PlainSurface(material);
+        const bool lights = (plainSurface || !s->Env.HDROutput) && LightsReach(center, extents);
+        const bool maps = material.NormalMap || material.MetallicMap || material.RoughnessMap || material.AOMap || material.EmissionMap;
+        if (!s->Env.HDROutput && s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0)
         {
-            const bool maps = material.NormalMap || material.MetallicMap || material.RoughnessMap || material.AOMap || material.EmissionMap;
-            const std::shared_ptr<Shader>& plain = LightsReach(center, extents) ? s_PBRPlainLightsShader : (maps ? s_PBRPlainMapsShader : s_PBRPlainShader);
+            // Post.HDR off: the same programs with the display's colour as their one output. Made when a view first asks for them. In a frame without a sun
+            // shadow and fog the code for them is left out: on a phone (Mali-G57) it kept so many values that they went to memory and back, 45 cycles a
+            // pixel although it did not run, 15 without it
+            static const char* const files[6] = { "PBRDisplay", "PBRDisplayMaps", "PBRDisplayLights", "PBRDisplaySimple", "PBRDisplaySimpleAlpha", "PBRDisplayUnlit" };
+            const bool ownUV = material.WorldAligned == 0;
+            int which = -1;
+            if (material.Shading == Material::ShadingModel::Unlit && ownUV)
+                which = 5;
+            else if (material.Shading == Material::ShadingModel::DefaultLit && !lights && s->SimpleFrame && ownUV)
+                which = material.Rendering == Material::RenderMode::Opaque ? 3 : 4;
+            else if (plainSurface)
+                which = lights ? 2 : maps ? 1 : 0;
+            if (which >= 0)
+            {
+                std::shared_ptr<Shader>& shader = s_PBRDisplayShaders[which];
+                if (!shader)
+                    shader = Shader::Create(std::string("Engine/src/Shaders/3D/Forward/") + files[which] + ".cqsh");
+                if (shader && shader->IsValid())
+                {
+                    Renderer::GetStats().PlainSurfaceDraws++;
+                    return shader;
+                }
+            }
+        }
+        if (plainSurface)
+        {
+            const std::shared_ptr<Shader>& plain = !s->Env.HDROutput ? s_PBROpaqueShader : lights ? s_PBRPlainLightsShader : (maps ? s_PBRPlainMapsShader : s_PBRPlainShader);
             if (plain && plain->IsValid())
             {
                 Renderer::GetStats().PlainSurfaceDraws++;
@@ -2549,7 +2583,7 @@ namespace Conqueror
                     void main()
                     {
                         vec3 c = texture(u_Image, v_UV - u_JitterUV).rgb;
-                        o_Color = vec4(pow(c, vec3(2.2)) * u_InvExposure, 1.0);
+                        o_Color = vec4(u_InvExposure == 0.0 ? c : pow(c, vec3(2.2)) * u_InvExposure, 1.0);   // 0: Post.HDR off, the picture as it is
                     }
                 )");
             if (s_BackgroundShader && s_BackgroundShader->IsValid())
@@ -2562,7 +2596,7 @@ namespace Conqueror
                 glDisable(GL_CULL_FACE);
                 s_BackgroundShader->Bind();
                 s_BackgroundShader->SetInt("u_Image", 0);
-                s_BackgroundShader->SetFloat("u_InvExposure", 1.0f / std::max(1e-4f, std::exp2(env.Settings.Post.Exposure)));
+                s_BackgroundShader->SetFloat("u_InvExposure", env.HDROutput ? 1.0f / std::max(1e-4f, std::exp2(env.Settings.Post.Exposure)) : 0.0f);
                 // With the temporal methods' subpixel offset, like everything else in the frame (without it the picture wobbled by the offset)
                 glm::vec2 jitter(0.0f);
                 s_BackgroundShader->SetFloat2("u_JitterUV", PostProcessStack::GetCurrentJitter(jitter) ? jitter * 0.5f : glm::vec2(0.0f));
@@ -3728,7 +3762,7 @@ namespace Conqueror
 
         UploadFrameData();
         // One program for the whole model: the short one if it can draw every material (a missing one is the default: opaque, no maps)
-        bool plain = s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid()
+        bool plain = s->Env.HDROutput && s->PlainFrame && ConsoleSystem::Overrides().PlainSurfaces != 0 && s_PBRSkinnedPlainShader && s_PBRSkinnedPlainShader->IsValid()
                      && !LightsReach(boxKnown ? &worldCenter : nullptr, boxKnown ? &worldExtents : nullptr);
         for (size_t i = 0; i < model->SkinnedMeshes.size() && i < model->Materials.size() && plain; ++i)
             plain = !model->Materials[i] || PlainSurface(*model->Materials[i]);
@@ -4018,7 +4052,7 @@ namespace Conqueror
 
     void Renderer3D::ReloadShaders()
     {
-        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_PBRDisplayShaders[0], &s_PBRDisplayShaders[1], &s_PBRDisplayShaders[2], &s_PBRDisplayShaders[3], &s_PBRDisplayShaders[4], &s_PBRDisplayShaders[5], &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
             if (*sh)
                 (*sh)->Reload();
         s->ShaderFrame.clear();
@@ -4032,7 +4066,7 @@ namespace Conqueror
             return;
         s->LastHotReloadCheck = now;
         bool reloaded = false;
-        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
+        for (auto* sh : { &s_PBRShader, &s_PBROpaqueShader, &s_PBRPlainShader, &s_PBRPlainMapsShader, &s_PBRPlainLightsShader, &s_PBRSkinnedShader, &s_PBRSkinnedPlainShader, &s_PBRDisplayShaders[0], &s_PBRDisplayShaders[1], &s_PBRDisplayShaders[2], &s_PBRDisplayShaders[3], &s_PBRDisplayShaders[4], &s_PBRDisplayShaders[5], &s_UnlitShader, &s_SkyboxShader, &s_TerrainShader })
         {
             if (*sh && (*sh)->IsSourceModified())
             {

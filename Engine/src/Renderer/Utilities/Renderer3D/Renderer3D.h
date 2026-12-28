@@ -425,6 +425,7 @@ namespace Conqueror
         // Whether a point, spot or area light of the frame can reach the box (without one: whether there is any)
         static bool LightsReach(const glm::vec3* center, const glm::vec3* extents);
         static std::shared_ptr<Shader> s_PBRPlainShader, s_PBRPlainMapsShader, s_PBRPlainLightsShader, s_PBRSkinnedPlainShader;   // the short programs (PBRPlain.cqsh)
+        static std::shared_ptr<Shader> s_PBRDisplayShaders[6];   // Post.HDR off: PBRDisplay.cqsh, PBRDisplayMaps, PBRDisplayLights, PBRDisplaySimple, PBRDisplaySimpleAlpha, PBRDisplayUnlit
         static std::shared_ptr<Shader> s_PBRSkinnedShader;
         static std::shared_ptr<Shader> s_UnlitShader;
         static std::shared_ptr<Shader> s_SkyboxShader;

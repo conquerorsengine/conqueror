@@ -19,6 +19,7 @@ uniform vec4 u_ProbeBoxMin[CQ_MAX_REFLECTION_PROBES];   // w = blend distance
 uniform vec4 u_ProbeBoxMax[CQ_MAX_REFLECTION_PROBES];   // w = the mip count
 
 #include "Include/DynamicGI.glsl"
+#include "Include/Tonemap.glsl"
 
 // Adaptive Probe Volume
 #ifndef CQ_TEXTURE_BUDGET_16
@@ -303,6 +304,9 @@ float CQ_ShadowCascade(int cascade, vec3 worldPos, vec3 N, float NdotL, vec2 pix
 // 1 = fully lit, 0 = full shadow
 float CQ_SunShadow(vec3 worldPos, vec3 N, vec3 L, vec2 pixel)
 {
+#ifdef CQ_SIMPLE_FRAME   // chosen when the frame has no shadow map and no fog
+    return 1.0;
+#else
     if (CQ_Frame.ShadowParams.x < 0.5 || u_ReceiveShadows == 0)
         return 1.0;
     int cascadeCount = int(CQ_Frame.ShadowParams2.z + 0.5);
@@ -336,6 +340,7 @@ float CQ_SunShadow(vec3 worldPos, vec3 N, vec3 L, vec2 pixel)
     }
 
     return mix(1.0, shadow, Saturate(CQ_Frame.ShadowParams.y));
+#endif
 }
 
 // ---------------------------------------------------------------- IBL
@@ -562,6 +567,9 @@ float CQ_FogAmount(vec3 worldPos)
 
 vec3 CQ_ApplyFog(vec3 color, vec3 worldPos)
 {
+#ifdef CQ_SIMPLE_FRAME
+    return color;
+#endif
     if (CQ_Frame.FogColor.a < 0.5)
         return color;
     return mix(color, CQ_Frame.FogColor.rgb, CQ_FogAmount(worldPos));
@@ -842,12 +850,21 @@ vec4 CQ_ShadeSurface(CQ_Surface s)
     return vec4(color, s.Alpha);
 }
 
-// If HDR output is off (the old path), tone mapping + gamma are applied here
-vec4 CQ_FinalizeOutput(vec4 c)
+// Post.HDR off: exposure, tone mapping and sRGB are applied here. The short programs know which of the two they are for (CQ_DISPLAY_OUTPUT)
+vec4 CQ_FinalizeOutput(vec4 c, float toe)
 {
+#if defined(CQ_PLAIN_SURFACE) && !defined(CQ_DISPLAY_OUTPUT)
+    return c;
+#else
+#ifndef CQ_DISPLAY_OUTPUT
     if (CQ_Frame.FeatureFlags.x == 1)
         return c;
-    vec3 x = c.rgb;
-    x = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
-    return vec4(LinearToSRGB(x), c.a);
+#endif
+    return vec4(CQ_ToDisplay(c.rgb, toe), c.a);
+#endif
+}
+
+vec4 CQ_FinalizeOutput(vec4 c)
+{
+    return CQ_FinalizeOutput(c, 1.0);
 }

@@ -1,0 +1,34 @@
+# template: ar
+# matrix: CQ_RENDERER=opengl vulkan
+# Post.HDR off (Unity: HDR off, Unreal: Mobile HDR off) draws the scene straight for the display: exposure and the tone mapper are applied by the surface
+# programs. Without the effects that need the HDR image the picture is the same as with HDR: once with the sun's shadow (PBRDisplay.cqsh ...), once without
+# (PBRDisplaySimple.cqsh, the window's glass with PBRDisplaySimpleAlpha.cqsh)
+timeout 200
+cvar t.MaxFPS 60
+wait 20
+focus Game
+resolution 5
+script_errors mark
+play
+wait 420
+run_cqs_file "{dir}/checks/hdr_off_before.cqs"
+wait 60
+screenshot "{work}/on.png"
+game_region_change mark 0 0 1 1
+run_cqs_file "{dir}/checks/hdr_off.cqs"
+wait 20
+render_stats plain 1
+screenshot "{work}/off.png"
+game_region_change expect 0 0 1 1 <1.5
+run_cqs_file "{dir}/checks/hdr_on_no_shadow.cqs"
+wait 20
+screenshot "{work}/on2.png"
+game_region_change mark 0 0 1 1
+run_cqs_file "{dir}/checks/hdr_off.cqs"
+wait 20
+render_stats plain 1
+screenshot "{work}/off2.png"
+game_region_change expect 0 0 1 1 <1.5
+script_errors expect 0
+stop
+quit

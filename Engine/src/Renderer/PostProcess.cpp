@@ -1,5 +1,6 @@
 #include "Renderer/SceneDepth.h"
 #include "Core/Time/TimeManager.h"
+#include "Core/Math/Math.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
 #include <string_view>
@@ -334,6 +335,11 @@ namespace Conqueror
             LoadShader(name, wanted == "TAAMoveCheck" ? "Engine/src/Shaders/PostProcess/TAAMoveCheck.cqsh" : wanted == "TAAStillCheck" ? "Engine/src/Shaders/PostProcess/TAAStillCheck.cqsh" : "Engine/src/Shaders/PostProcess/TAAMoveCheckLight.cqsh");
             it = s_Shaders.find(name);
         }
+        if (it == s_Shaders.end() && wanted == "DisplayCopy")   // Post.HDR off
+        {
+            LoadShader(name, "Engine/src/Shaders/PostProcess/DisplayCopy.cqsh");
+            it = s_Shaders.find(name);
+        }
         return it != s_Shaders.end() ? it->second : nullptr;
     }
 
@@ -424,6 +430,7 @@ namespace Conqueror
         if (m_GeometryFramebuffer) glDeleteFramebuffers(1, &m_GeometryFramebuffer);
         DestroySRAATargets();
         DestroyCoverageFramebuffer();
+        DestroyTileFramebuffer();
         if (m_SMAAAreaTex) glDeleteTextures(1, &m_SMAAAreaTex);
         if (m_SMAASearchTex) glDeleteTextures(1, &m_SMAASearchTex);
         if (m_NISCoefScaler) glDeleteTextures(1, &m_NISCoefScaler);
@@ -581,6 +588,10 @@ namespace Conqueror
         if (m_WantCoverageSamples > 0)
             samples = 1;
         samples = std::min<uint32_t>(samples, (uint32_t)std::max(1, AntiAliasing::GetRealCaps().MaxSamples));
+        const bool direct = m_WantDirect;
+        const uint32_t tileSamples = direct && samples > 1 && !m_KeepSceneDepth && !m_TileFailed && GLProfile::Current().TileResolve ? samples : 1u;
+        if (tileSamples > 1)
+            samples = 1;
         // The albedo attachment needs the normal attachment (the attachment order is fixed: 1 normal, 2 albedo). Temporal AA also reads
         // the motion flag in the normal attachment's w (so a moving object leaves no trail)
         // 290: with AO on, the indirect lighting attachment (4); since the attachment order is fixed, 1-3 are created too. On a system
@@ -601,7 +612,7 @@ namespace Conqueror
         const bool wantAlbedo = m_WantAlbedo || wantShadowMask;
         const bool coverageOk = m_CoverageSamples == m_WantCoverageSamples;
         if (m_SceneFramebuffer && m_Width == width && m_Height == height && m_Samples == samples && m_HasNormals == wantNormals &&
-            m_HasAlbedo == wantAlbedo && m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk)
+            m_HasAlbedo == wantAlbedo && m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && m_Direct == direct && m_TileSamples == tileSamples)
             return;
 
         PassSplit::Unsettle();
@@ -613,7 +624,7 @@ namespace Conqueror
         // size. The history used to be dropped and the view redrawn 15 times in the same frame (the warm-up): pressing Maximize On Play froze
         // the editor for ~0.2-0.5 s
         const bool sizeOnly = m_SceneFramebuffer && m_Samples == samples && m_HasNormals == wantNormals && m_HasAlbedo == wantAlbedo &&
-                              m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && (m_Width != width || m_Height != height);
+                              m_HasShadowMask == wantShadowMask && m_HasIndirect == wantIndirect && coverageOk && m_Direct == direct && (m_Width != width || m_Height != height);
         const bool carryTAA = sizeOnly && m_HistoryValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAARanFrame + 1u == m_FrameIndex;
         const bool carryTAAU = sizeOnly && m_TAAUValid && m_HasPrevViewProj && m_Width > 0 && m_Height > 0 && m_TAAURanFrame + 1u == m_FrameIndex;
         ResetTemporalHistory();
@@ -640,6 +651,9 @@ namespace Conqueror
         m_HasAlbedo = wantAlbedo;
         m_HasShadowMask = wantShadowMask;
         m_HasIndirect = wantIndirect;
+        m_Direct = direct;
+        m_TileSamples = tileSamples;
+        DestroyTileFramebuffer();
 
         FramebufferSpecification spec;
         spec.Width = width;
@@ -658,6 +672,10 @@ namespace Conqueror
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::SceneDepth };
         else
             spec.Attachments = { FramebufferTextureFormat::RGBA16F, FramebufferTextureFormat::SceneDepth };
+        if (m_Direct && m_TileSamples > 1)
+            spec.Attachments = { FramebufferTextureFormat::RGBA8 };   // the depth is in the tile framebuffer
+        else if (m_Direct)
+            spec.Attachments = { FramebufferTextureFormat::RGBA8, FramebufferTextureFormat::SceneDepth };
         spec.Samples = samples;
         // 347 / 350 / 346: when targets were deleted and new ones allocated, AMD Polaris (radeonsi, Mesa 25.3) did not draw some of the
         // scene's objects (the pyramid, the walls, the stairs; their shadows stayed) or screen tiles in some frames in the first second.
@@ -698,6 +716,22 @@ namespace Conqueror
                 resolved.Samples = 1;
                 m_ResolvedFramebuffer = Framebuffer::Create(resolved);
             }
+        }
+
+        if (m_Direct)
+        {
+            if (m_TileSamples > 1 && !CreateTileFramebuffer(m_TileSamples))
+            {
+                CQ_CORE_WARN("PostProcess: this device cannot resolve in its tile memory; the scene is drawn into a multisampled target");
+                m_TileFailed = true;
+                EnsureTargets(width, height);
+                return;
+            }
+            // Nothing is made out of the image: the passes' targets go back to the pool (a phone's memory)
+            for (RenderTarget* rt : { &m_AO, &m_AOFull, &m_AOBlur, &m_LDR, &m_SMAAEdges, &m_SMAAWeights, &m_Temp, &m_Temp2 })
+                DestroyTarget(*rt);
+            m_CoverageSamples = 0;
+            return;
         }
 
         const uint32_t halfW = std::max(width / 2, 1u);
@@ -988,6 +1022,7 @@ namespace Conqueror
         c.Albedo = m_WantAlbedo;
         c.Geometry = m_WantGeometry;
         c.Indirect = m_WantIndirect;
+        c.Direct = m_WantDirect;
         return c;
     }
 
@@ -1066,7 +1101,7 @@ namespace Conqueror
             glDisable(GL_SCISSOR_TEST);
         }
         else
-            m_SceneFramebuffer->Bind();
+            BindSceneTarget();
         // SGSSAA / RGSS: the fragment shader runs separately on every MSAA sample (real supersampling)
         m_SampleShading = m_WantSampleShading && m_Samples > 1 && AntiAliasing::GetRealCaps().SampleShading;
         if (m_SampleShading)
@@ -1130,7 +1165,8 @@ namespace Conqueror
 
     bool PostProcessStack::IsSceneDrawTarget(uint32_t framebuffer) const
     {
-        return framebuffer == m_SceneFramebuffer->GetRendererID() || (m_CoverageSamples > 0 && framebuffer == m_CoverageFramebuffer);
+        return framebuffer == m_SceneFramebuffer->GetRendererID() || (m_CoverageSamples > 0 && framebuffer == m_CoverageFramebuffer)
+               || (m_TileFramebuffer != 0 && framebuffer == m_TileFramebuffer);
     }
 
     void PostProcessStack::ApplyCurrentJitter(glm::mat4& viewProjection)
@@ -1801,7 +1837,7 @@ namespace Conqueror
         if (s_ReactivePrevFramebuffer)
             glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)s_ReactivePrevFramebuffer);
         else if (s_Current && s_Current->m_SceneFramebuffer)
-            glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_SceneFramebuffer->GetRendererID());
+            glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_TileFramebuffer ? s_Current->m_TileFramebuffer : s_Current->m_SceneFramebuffer->GetRendererID());
         s_ReactivePrevFramebuffer = 0;
     }
 
@@ -1882,7 +1918,7 @@ namespace Conqueror
     void PostProcessStack::EndTransmittanceDraw()
     {
         if (s_Current && s_Current->m_SceneFramebuffer)
-            glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_SceneFramebuffer->GetRendererID());
+            glBindFramebuffer(GL_FRAMEBUFFER, s_Current->m_TileFramebuffer ? s_Current->m_TileFramebuffer : s_Current->m_SceneFramebuffer->GetRendererID());
     }
 
     void PostProcessStack::EndParticleTranslucency()
@@ -1906,12 +1942,12 @@ namespace Conqueror
         // grid assumed the depth was at the pixel centre and gave no slope margin, the ground's samples stayed in front of the grid at low
         // angles, and the grid and axis lines on the ground never showed with EQAA (only the parts in front of the sky)
         const uint32_t coverage = (s_Current->m_CoverageFramebuffer && s_Current->m_CoverageSamples > 0) ? s_Current->m_CoverageSamples : 0u;
-        return std::max({ 1u, s_Current->m_Samples, coverage });
+        return std::max({ 1u, s_Current->m_Samples, s_Current->m_TileSamples, coverage });
     }
 
     uint32_t PostProcessStack::GetCurrentSceneDepth()
     {
-        if (!s_Current || !s_Current->m_SceneFramebuffer || s_Current->m_Samples > 1)
+        if (!s_Current || !s_Current->m_SceneFramebuffer || s_Current->m_Samples > 1 || s_Current->m_TileSamples > 1)
             return 0;
         GLint drawFBO = 0;
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
@@ -2045,6 +2081,11 @@ namespace Conqueror
             glDisable(GL_SAMPLE_SHADING);
             m_SampleShading = false;
         }
+        if (m_Direct)
+        {
+            EndDirectScene();
+            return;
+        }
         if (m_CoverageFramebuffer && m_CoverageSamples > 0)
         {
             // The EQAA / CSAA resolve: from the renderbuffers with coverage samples into the scene
@@ -2091,6 +2132,144 @@ namespace Conqueror
             }
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
         }
+    }
+
+    // ---- Post.HDR off: the scene goes straight into the display's colours ------------------------------------------------------------------
+
+    bool PostProcessStack::IsCurrentDirect()
+    {
+        if (!s_Current || !s_Current->m_Direct || !s_Current->m_SceneFramebuffer)
+            return false;
+        // A probe, a mirror or a camera of its own drawn in between has another target, in linear HDR
+        GLint drawFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFBO);
+        return s_Current->IsSceneDrawTarget((uint32_t)drawFBO);
+    }
+
+    glm::vec3 PostProcessStack::SceneClearColor(const glm::vec3& linear) const
+    {
+        if (!m_Direct)
+            return linear;
+        // The background keeps its colour with the Neutral tone mapper up to 0.76 (its floor is only for geometry); the others move it as in Include/Tonemap.glsl
+        glm::vec3 c = glm::max(linear, glm::vec3(0.0f)) * m_DisplayExposure;
+        const float luminance = glm::dot(c, glm::vec3(0.2126f, 0.7152f, 0.0722f));
+        const float peak = std::max({ c.r, c.g, c.b });
+        if (m_DisplayTonemapper == (int)Tonemapper::Neutral && peak >= 0.76f)
+        {
+            const float newPeak = 1.0f - 0.24f * 0.24f / (peak + 0.24f - 0.76f);
+            c = glm::mix(c * (newPeak / peak), glm::vec3(newPeak), 1.0f - 1.0f / (0.15f * (peak - newPeak) + 1.0f));
+        }
+        else if (m_DisplayTonemapper == (int)Tonemapper::ACES)
+        {
+            const glm::mat3 in(0.59719f, 0.07600f, 0.02840f, 0.35458f, 0.90834f, 0.13383f, 0.04823f, 0.01566f, 0.83777f);
+            const glm::mat3 out(1.60475f, -0.10208f, -0.00327f, -0.53108f, 1.10813f, -0.07276f, -0.07367f, -0.00605f, 1.07602f);
+            c = in * c;
+            c = out * ((c * (c + 0.0245786f) - 0.000090537f) / (c * (0.983729f * c + 0.4329510f) + 0.238081f));
+        }
+        else if (m_DisplayTonemapper == (int)Tonemapper::AgX)
+        {
+            const glm::mat3 in(0.842479062253094f, 0.0423282422610123f, 0.0423756549057051f, 0.0784335999999992f, 0.878468636469772f, 0.0784336f, 0.0792237451477643f,
+                               0.0791661274605434f, 0.879142973793104f);
+            const glm::mat3 out(1.19687900512017f, -0.0528968517574562f, -0.0529716355144438f, -0.0980208811401368f, 1.15190312990417f, -0.0980434501171241f,
+                                -0.0990297440797205f, -0.0989611768448433f, 1.15107367264116f);
+            c = glm::clamp((glm::log2(in * glm::max(c, glm::vec3(1e-10f))) + 12.47393f) / (4.026069f + 12.47393f), 0.0f, 1.0f);
+            const glm::vec3 x2 = c * c, x4 = x2 * x2;
+            c = out * (15.5f * x4 * x2 - 40.14f * x4 * c + 31.96f * x4 - 6.868f * x2 * c + 0.4298f * x2 + 0.1191f * c - 0.00232f);
+            return glm::clamp(c, 0.0f, 1.0f);   // already as the display shows it
+        }
+        else if (m_DisplayTonemapper == (int)Tonemapper::Reinhard)
+            c /= 1.0f + luminance;
+        return Math::LinearToSRGB(glm::clamp(c, 0.0f, 1.0f));
+    }
+
+    void PostProcessStack::BindSceneTarget()
+    {
+        if (!m_TileFramebuffer)
+        {
+            m_SceneFramebuffer->Bind();
+            return;
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, m_TileFramebuffer);
+        glViewport(0, 0, (GLsizei)m_Width, (GLsizei)m_Height);
+    }
+
+    // The edges are smoothed in the tile memory of a phone's GPU: neither the samples nor the depth are ever written to the main memory
+    bool PostProcessStack::CreateTileFramebuffer(uint32_t samples)
+    {
+        glGenRenderbuffers(1, &m_TileDepth);
+        glBindRenderbuffer(GL_RENDERBUFFER, m_TileDepth);
+        GLProfile::TileRenderbufferStorage((int)samples, SceneDepth::Format(), (int)m_Width, (int)m_Height);
+        glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        glGenFramebuffers(1, &m_TileFramebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, m_TileFramebuffer);
+        GLProfile::FramebufferTexture2DMultisample(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, m_SceneFramebuffer->GetColorAttachmentRendererID(), (int)samples);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_TileDepth);
+        const bool complete = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (complete)
+            SceneDepth::Mark(m_TileFramebuffer);
+        else
+            DestroyTileFramebuffer();
+        return complete;
+    }
+
+    void PostProcessStack::DestroyTileFramebuffer()
+    {
+        if (m_TileFramebuffer)
+        {
+            SceneDepth::Unmark(m_TileFramebuffer);
+            glDeleteFramebuffers(1, &m_TileFramebuffer);
+        }
+        if (m_TileDepth)
+            glDeleteRenderbuffers(1, &m_TileDepth);
+        m_TileFramebuffer = m_TileDepth = 0;
+    }
+
+    void PostProcessStack::EndDirectScene()
+    {
+        const GLenum depth = GL_DEPTH_STENCIL_ATTACHMENT;
+        if (m_TileFramebuffer)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_TileFramebuffer);
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
+        }
+        else if (m_Samples > 1 && m_ResolvedFramebuffer)
+        {
+            // The colours are the display's already: the plain mean of the samples
+            const GLuint src = m_SceneFramebuffer->GetRendererID(), dst = m_ResolvedFramebuffer->GetRendererID();
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glBlitNamedFramebuffer(src, dst, 0, 0, (GLint)m_Width, (GLint)m_Height, 0, 0, (GLint)m_Width, (GLint)m_Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            if (m_KeepSceneDepth)
+                glBlitNamedFramebuffer(src, dst, 0, 0, (GLint)m_Width, (GLint)m_Height, 0, 0, (GLint)m_Width, (GLint)m_Height, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+            const GLenum both[2] = { GL_COLOR_ATTACHMENT0, GL_DEPTH_STENCIL_ATTACHMENT };
+            glBindFramebuffer(GL_FRAMEBUFFER, src);
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 2, both);
+        }
+        else if (!m_KeepSceneDepth)
+        {
+            glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFramebuffer->GetRendererID());
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+
+    void PostProcessStack::SetDirectWishes(const PostProcessSettings& settings, bool litScene)
+    {
+        m_WantDirect = true;
+        m_WantTAA = m_WantTXAA = m_WantMultisampleTAA = m_WantSampleShading = m_WantStability = m_WantFogDelta = m_WantDetailLodBias = false;
+        m_WantSeparateTranslucency = m_WantSeparateTranslucencyLDR = false;
+        m_WantNormals = m_WantAlbedo = m_WantIndirect = m_WantGeometry = false;
+        m_WantTAAVariant = 0;
+        m_WantCoverageSamples = 0;
+        m_WantRenderScale = 1.0f;
+        // MSAA is the one method that works without the finished HDR image; the others become 4x (in a pure 2D scene there are no edges to smooth)
+        const AntiAliasingMode wanted = AntiAliasing::GetPlan(settings).AA;
+        if (m_PointUpscale || wanted == AntiAliasingMode::None)
+            m_WantSamples = 1;
+        else if (wanted == AntiAliasingMode::MSAA)
+            m_WantSamples = (uint32_t)std::clamp(settings.MSAASamples, 2, 8);
+        else
+            m_WantSamples = litScene ? 4 : 1;
     }
 
     void PostProcessStack::ResolveMultisampleColor()
@@ -3194,6 +3373,40 @@ namespace Conqueror
         ScopedColorZeroOnly(const ScopedColorZeroOnly&) = delete;
         ScopedColorZeroOnly& operator=(const ScopedColorZeroOnly&) = delete;
     };
+
+    void PostProcessStack::RenderDirect(const PostProcessSettings& settings, bool litScene)
+    {
+        GLint outputFBO = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &outputFBO);
+        const GLboolean depthTest = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND), cull = glIsEnabled(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_BLEND);
+        glDisable(GL_CULL_FACE);
+        const auto copy = PostProcess::GetShader("DisplayCopy");
+        if (Valid(copy))
+        {
+            // The game view's buffer has a second, integer attachment: a draw into the first one instead of a blit
+            ScopedColorZeroOnly colorOnly((GLuint)outputFBO);
+            GLint viewport[4];
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            copy->Bind();
+            copy->SetInt("u_Source", 0);
+            copy->SetInt("u_Texels", m_PointUpscale || (viewport[2] == (GLint)m_Width && viewport[3] == (GLint)m_Height) ? 1 : 0);
+            glBindTextureUnit(0, GetSceneColorTexture());
+            PostProcess::DrawFullscreenQuad();
+        }
+        // The next frame: the same way or, when the setting changed, the first one of the usual chain
+        m_AOHasFrame = m_AOPrevValid = false;
+        m_HasPrevViewProj = false;
+        m_WantDirect = false;
+        if (WantsDirect(settings))
+            SetDirectWishes(settings, litScene);
+        m_ConfigStale = m_BeganConfigValid && !(WantedSceneConfig() == m_BeganConfig);
+        ++m_FrameIndex;
+        if (depthTest) glEnable(GL_DEPTH_TEST);
+        if (blend) glEnable(GL_BLEND);
+        if (cull) glEnable(GL_CULL_FACE);
+    }
 
     void PostProcessStack::TrackPictureGrowth()
     {
@@ -5203,6 +5416,14 @@ namespace Conqueror
             ResetTemporalHistory();
             m_AOHasFrame = m_AOPrevValid = false;
         }
+        m_DisplayExposure = settings.Enabled ? std::exp2(settings.Exposure) : 1.0f;
+        // As in Composite.cqsh: a pure 2D scene keeps its colours
+        m_DisplayTonemapper = !settings.Enabled || (settings.Tonemap == Tonemapper::Neutral && !litScene) ? 0 : (int)settings.Tonemap;
+        if (m_Direct)
+        {
+            RenderDirect(settings, litScene);
+            return;
+        }
         ResolveAntiAliasing(settings, camera, litScene);
 
         GLint outputFBO = 0;
@@ -5586,6 +5807,9 @@ namespace Conqueror
             if (!m_WantAlbedo)
                 m_GIHistoryValid = false;
         }
+        m_WantDirect = false;
+        if (WantsDirect(settings))
+            SetDirectWishes(settings, litScene);
         // 345: this frame was drawn with the configuration the previous frame asked for (BeginScene); if the next frame's request
         // differs the frame is stale, and the view redraws it at once with the new configuration (TakeTemporalWarmup)
         const SceneConfig wanted = WantedSceneConfig();

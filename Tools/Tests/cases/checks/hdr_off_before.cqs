@@ -1,0 +1,15 @@
+using nativebridge;
+// The effects that need the HDR image off, everything else as the scene has it; a chair, nothing half-transparent, nothing that moves
+foreach (var name in ["Post.Bloom", "Post.AmbientOcclusion", "Post.ScreenSpaceReflections", "Post.ScreenSpaceGI", "Post.Vignette", "Post.ColorGrading"]) { RenderSettingSet(name, false); }
+RenderSettingSet("Post.AntiAliasing", "MSAA");
+RenderSettingSet("Post.MSAASamples", 4);
+var s = FindEntity("AR Session");
+var i = FindEntity("AR Interaction");
+var hit = InvokeMethod(s, "RaycastPlanes", 0.0, 1.5, 0.0, 0.0, -1.0, 0.0);
+if (hit != null) { InvokeMethod(i, "Place", hit); }
+InvokeMethod(i, "Select", -1);
+InvokeMethod(s, "SetShowPlanes", false);   // half-transparent surfaces blend in the display's values without HDR
+EntitySetActive(FindEntity("HUD"), false);
+var points = FindEntity("AR Feature Points");
+if (points >= 0) { EntitySetActive(points, false); }
+foreach (var e in FindEntitiesWithScript("ARDevice")) { SetScriptField(e, "handShake", false); }

@@ -61,6 +61,7 @@ namespace Conqueror::CQS
                 CQ_RS("Fog.HeightFalloff", Kind::Float, Fog.HeightFalloff),
                 CQ_RS("Fog.BaseHeight", Kind::Float, Fog.BaseHeight),
                 CQ_RS("Post.Enabled", Kind::Bool, Post.Enabled),
+                CQ_RS("Post.HDR", Kind::Bool, Post.HDR),
                 CQ_RS("Post.Tonemap", Kind::Enum, Post.Tonemap, "None", "Neutral", "ACES", "AgX", "Reinhard"),
                 CQ_RS("Post.Exposure", Kind::Float, Post.Exposure),
                 CQ_RS("Post.Bloom", Kind::Bool, Post.Bloom),

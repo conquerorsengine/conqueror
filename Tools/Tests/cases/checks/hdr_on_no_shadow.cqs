@@ -1,0 +1,6 @@
+using nativebridge;
+// No sun shadow, no lamp, no fog: the simple programs
+RenderSettingSet("Post.HDR", true);
+RenderSettingSet("Shadows.Enabled", false);
+RenderSettingSet("Fog.Enabled", false);
+EntitySetActive(FindEntity("Window Light"), false);

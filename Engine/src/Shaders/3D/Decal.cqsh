@@ -22,6 +22,7 @@ void main()
 
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
+#include "Include/Tonemap.glsl"
 
 // Screen-space decal: the world position is rebuilt from the depth and converted to the decal box's
 // local space (-1..1); outside the box it is discarded. The texture is projected onto the local XY
@@ -90,8 +91,8 @@ void main()
         lit += CQ_Frame.SunColor.rgb * max(dot(nn, -normalize(CQ_Frame.SunDirection.xyz)), 0.0);
     }
     vec3 color = albedo.rgb * lit + albedo.rgb * u_Emission;
-    // Linear in the HDR pipeline; otherwise tone-map and convert to sRGB like the scene shaders
+    // Linear in the HDR pipeline; otherwise for the display like the scene shaders
     if (CQ_Frame.FeatureFlags.x != 1)
-        color = LinearToSRGB(clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), 0.0, 1.0));
+        color = CQ_ToDisplay(color, 1.0);
     FragColor = vec4(color, alpha);
 }

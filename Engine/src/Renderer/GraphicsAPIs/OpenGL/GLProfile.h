@@ -27,8 +27,14 @@ namespace Conqueror::GLProfile
         bool TimerQueries = true;
         bool TextureBarrier = true;         // a texture may be read while it is bound as a target (4.5, GL_NV_texture_barrier); never in ES
         bool ClipControl = false;           // clip space from 0 to 1 (4.5, GL_EXT_clip_control in ES): the reversed scene depth (Renderer/SceneDepth.h)
+        // GL_EXT_multisampled_render_to_texture (phones): the samples stay in the tile memory, only the finished pixels are written to the texture
+        bool TileResolve = false;
         std::string Description;            // "OpenGL ES 3.2 (Mesa ...)"
     };
+
+    // Info::TileResolve: attaches the texture to the bound framebuffer to be drawn with this many samples / makes the matching depth renderbuffer
+    CQ_API void FramebufferTexture2DMultisample(unsigned int target, unsigned int attachment, unsigned int texture, int samples);
+    CQ_API void TileRenderbufferStorage(int samples, unsigned int format, int width, int height);
 
     CQ_API void SetRequested(Kind kind);
     CQ_API Kind GetRequested();

@@ -54,6 +54,10 @@ namespace Conqueror::GLProfile
         typedef void (APIENTRYP PFNGETQUERYOBJECTUI64VEXTPROC)(GLuint id, GLenum pname, GLuint64* params);
         PFNQUERYCOUNTEREXTPROC o_QueryCounterEXT = nullptr;
         PFNGETQUERYOBJECTUI64VEXTPROC o_GetQueryObjectui64vEXT = nullptr;
+        typedef void (APIENTRYP PFNFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC)(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level, GLsizei samples);
+        typedef void (APIENTRYP PFNRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC)(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height);
+        PFNFRAMEBUFFERTEXTURE2DMULTISAMPLEEXTPROC o_FramebufferTexture2DMultisampleEXT = nullptr;
+        PFNRENDERBUFFERSTORAGEMULTISAMPLEEXTPROC o_RenderbufferStorageMultisampleEXT = nullptr;
 
         // Texture targets (the DSA calls take no target) and a size record (no glGetTexLevelParameteriv on
         // ES 3.0)
@@ -2019,6 +2023,12 @@ namespace Conqueror::GLProfile
                 Load(o_GetQueryObjectui64vEXT, getProc, "glGetQueryObjectui64vEXT");
             }
             s_Info.TimerQueries = o_QueryCounterEXT != nullptr && o_GetQueryObjectui64vEXT != nullptr;
+            if (HasExtension("GL_EXT_multisampled_render_to_texture"))
+            {
+                Load(o_FramebufferTexture2DMultisampleEXT, getProc, "glFramebufferTexture2DMultisampleEXT");
+                Load(o_RenderbufferStorageMultisampleEXT, getProc, "glRenderbufferStorageMultisampleEXT");
+            }
+            s_Info.TileResolve = o_FramebufferTexture2DMultisampleEXT != nullptr && o_RenderbufferStorageMultisampleEXT != nullptr;
             glad_glQueryCounter = &S_QueryCounterES;
             glad_glGetQueryObjectui64v = &S_GetQueryObjectui64vES;
             glad_glGetQueryObjectiv = &S_GetQueryObjectivES;
@@ -2070,6 +2080,18 @@ namespace Conqueror::GLProfile
     }
 
     const Info& Current() { return s_Info; }
+
+    void FramebufferTexture2DMultisample(unsigned int target, unsigned int attachment, unsigned int texture, int samples)
+    {
+        if (o_FramebufferTexture2DMultisampleEXT)
+            o_FramebufferTexture2DMultisampleEXT(target, attachment, GL_TEXTURE_2D, texture, 0, samples);
+    }
+
+    void TileRenderbufferStorage(int samples, unsigned int format, int width, int height)
+    {
+        if (o_RenderbufferStorageMultisampleEXT)
+            o_RenderbufferStorageMultisampleEXT(GL_RENDERBUFFER, samples, format, width, height);
+    }
 
     bool RawComputeShaders()
     {

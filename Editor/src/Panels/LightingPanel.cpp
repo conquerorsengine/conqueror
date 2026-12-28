@@ -902,6 +902,7 @@ namespace Conqueror::Editor
         // Presets change the look; the anti-aliasing and upscaling settings are kept
         const PostProcessSettings keep = p;
         p = defaults;
+        p.HDR = keep.HDR;
         p.AntiAliasing = keep.AntiAliasing;
         p.MSAASamples = keep.MSAASamples;
         p.EQAASamples = keep.EQAASamples;
@@ -953,6 +954,9 @@ namespace Conqueror::Editor
         ImGui::Spacing();
 
         UI::Checkbox("Post Processing", p.Enabled);
+        UI::Checkbox("HDR", p.HDR,
+                     "Off: the scene is drawn straight for the display. Exposure and the tone mapper stay; bloom, occlusion, reflections, global illumination, "
+                     "grading and the temporal methods are off, the edges are smoothed with MSAA. Much faster on phones (AR, simple scenes).");
         ImGui::BeginDisabled(!p.Enabled);
 
         if (UI::BeginSection("Tonemapping & Exposure"))

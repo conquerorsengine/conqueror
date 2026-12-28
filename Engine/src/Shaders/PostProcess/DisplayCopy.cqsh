@@ -1,0 +1,24 @@
+#language GLSL
+// Post.HDR off: the finished picture into the window or the game view. u_Texels 1: the same size (or Pixel Perfect), pixel by pixel
+#type vertex
+#version 450 core
+layout(location = 0) in vec2 a_Position;
+layout(location = 1) in vec2 a_TexCoord;
+out vec2 v_UV;
+void main()
+{
+    v_UV = a_TexCoord;
+    gl_Position = vec4(a_Position, 0.0, 1.0);
+}
+
+#type fragment
+#version 450 core
+in vec2 v_UV;
+layout(location = 0) out vec4 FragColor;
+uniform sampler2D u_Source;
+uniform int u_Texels = 0;
+void main()
+{
+    vec3 color = u_Texels == 1 ? texelFetch(u_Source, ivec2(v_UV * vec2(textureSize(u_Source, 0))), 0).rgb : textureLod(u_Source, v_UV, 0.0).rgb;
+    FragColor = vec4(color, 1.0);
+}

@@ -263,7 +263,7 @@ namespace Conqueror::Editor
             // The background colour from the camera's Background setting (Unity: orthographic
             // camera = solid blue)
             glm::vec3 bgSrgb = m_Context ? m_Context->ResolveCameraBackground(m_Context->GetPrimaryCameraEntity()).Color : glm::vec3(0.1f);
-            glm::vec3 bg = Math::SRGBToLinear(bgSrgb);
+            glm::vec3 bg = m_PostStack.SceneClearColor(Math::SRGBToLinear(bgSrgb));
             RenderCommand::SetClearColor({ bg.r, bg.g, bg.b, 1.0f });
             RenderCommand::Clear();
             RenderCamera postCamera;
