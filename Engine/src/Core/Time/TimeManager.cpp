@@ -1,6 +1,7 @@
 #include "TimeManager.h"
 #include "Core/Logging/Log.h"
 #include <algorithm>
+#include <cstdlib>
 
 namespace Conqueror
 {
@@ -10,8 +11,8 @@ namespace Conqueror
     float TimeManager::s_ScaledDeltaTime = 0.0f;
     float TimeManager::s_UnscaledDeltaTime = 0.0f;
     
-    float TimeManager::s_Time = 0.0f;
-    float TimeManager::s_UnscaledTime = 0.0f;
+    double TimeManager::s_Time = 0.0;
+    double TimeManager::s_UnscaledTime = 0.0;
     
     uint64_t TimeManager::s_FrameCount = 0;
     
@@ -28,11 +29,19 @@ namespace Conqueror
         s_Paused = false;
         s_ScaledDeltaTime = 0.0f;
         s_UnscaledDeltaTime = 0.0f;
-        s_Time = 0.0f;
-        s_UnscaledTime = 0.0f;
+        s_Time = 0.0;
+        s_UnscaledTime = 0.0;
         s_FrameCount = 0;
         s_SmoothDeltaTime = 0.0f;
-        
+
+        // CQ_FIXED_FPS=60 (Unreal: -UseFixedTimeStep -FPS=60): every frame advances the game by 1/60 s however long it took. For tests on a machine
+        // without a graphics card: what moves is at the same place in the same frame as on a fast one
+        if (const char* fps = std::getenv("CQ_FIXED_FPS"); fps && std::atof(fps) > 0.0)
+        {
+            s_CaptureDeltaTime = (float)(1.0 / std::atof(fps));
+            CQ_CORE_INFO("[Time] Fixed step: every frame advances {0} s (CQ_FIXED_FPS)", s_CaptureDeltaTime);
+        }
+
         CQ_CORE_INFO("TimeManager initialized");
     }
 

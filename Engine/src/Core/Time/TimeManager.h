@@ -26,11 +26,11 @@ namespace Conqueror
         static float GetUnscaledDeltaTime() { return s_UnscaledDeltaTime; }
         
         // Total time since start
-        static float GetTime() { return s_Time; }
+        static float GetTime() { return (float)s_Time; }
         // The automation's time_set: the time the time-driven effects read (water waves, shader time) set to a known value, so two recordings
         // made at different moments of a run see the same animation phase
         static void SetTime(float t) { s_Time = t; }
-        static float GetUnscaledTime() { return s_UnscaledTime; }
+        static float GetUnscaledTime() { return (float)s_UnscaledTime; }
         
         // Frame count
         static uint64_t GetFrameCount() { return s_FrameCount; }
@@ -61,8 +61,9 @@ namespace Conqueror
         static float s_ScaledDeltaTime;
         static float s_UnscaledDeltaTime;
         
-        static float s_Time;
-        static float s_UnscaledTime;
+        // 64 bit: added up in 32 bit the game time ran 2 % too fast after eight hours (the step of a frame is rounded to the precision of the sum)
+        static double s_Time;
+        static double s_UnscaledTime;
         
         static uint64_t s_FrameCount;
         

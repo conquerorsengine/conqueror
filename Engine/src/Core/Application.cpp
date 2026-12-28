@@ -296,8 +296,8 @@ namespace Conqueror
 
             Profiling::FrameProfiler::BeginFrame();
 
-            float time = (float)glfwGetTime();
-            Timestep timestep = time - m_LastFrameTime;
+            const double time = glfwGetTime();   // 64 bit: as float the frame time jumped between 5.9 and 7.8 ms at 144 FPS after five hours
+            Timestep timestep = (float)(time - m_LastFrameTime);
             m_LastFrameTime = time;
 
             TimeManager::Update(timestep);
@@ -382,7 +382,7 @@ namespace Conqueror
             if (const int target = ProjectSettings::Quality().TargetFrameRate; target > 0)
             {
                 const double frameTime = 1.0 / (double)target;
-                const double elapsed = glfwGetTime() - (double)time;
+                const double elapsed = glfwGetTime() - time;
                 if (elapsed < frameTime)
                     std::this_thread::sleep_for(std::chrono::duration<double>(frameTime - elapsed));
             }
