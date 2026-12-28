@@ -1,0 +1,27 @@
+name: Probe OpenGL and Vulkan on Windows (Mesa), Parkour on Windows
+on: { push: { branches: ["ci/probe15"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          mkdir m out && curl -fsSL -o m.zip $REL/conquerorsengine-0.59.17-windows-x86_64.zip && (cd m && 7z x -y ../m.zip > /dev/null)
+          B=$(dirname "$(find $PWD/m -iname "conquerorsengine.exe" | head -1)"); echo "B=$B" >> $GITHUB_ENV
+      - name: Mesa
+        shell: bash
+        run: |
+          set +e
+          . Tools/Tests/ci/fetch_mesa_windows.sh "$B"
+          export CQ_REGRESSION_BIN="$(cygpath -m "$B")" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=2 PYTHONUTF8=1 CQ_TEST_RENDERERS="vulkan"
+          for r in vulkan; do
+            CQ_RENDERER=$r python -u Tools/Tests/regression.py --report out/$r linux_smoke || true
+            grep -a "Graphics backend\|Device:\|falling back\|Renderer:" "$B/Conqueror.log" | head -5
+          done
+          python -u Tools/Tests/regression.py --report out/both viewport_grid_every_api aa_gbaa_every_api windows_d3d12_shaders shaders_compile_all || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe15, path: out, retention-days: 7, if-no-files-found: ignore }
