@@ -72,7 +72,7 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_AUTOMATION_SLOWER=4; status=0
           x="xvfb-run -a -s '-screen 0 1920x1080x24'"
-          eval $x python3 Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api shaders_compile_plain_glsl crunch_build luaq_script project_loading_screen build_prebuilt_windows_arm64 || status=1
+          eval $x python3 Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api shaders_compile_plain_glsl crunch_build luaq_script project_loading_screen build_prebuilt_windows_arm64 || status=1
           CQ_RENDERER=vulkan eval $x python3 Tools/Tests/regression.py --retry 1 --report out/features-vulkan crunch_build || status=1
           exit $status
       - name: The report of a crash names the reason and the callers
@@ -434,7 +434,7 @@ jobs:
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
-          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build luaq_script build_prebuilt_windows_arm64 || status=1
+          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api crunch_build luaq_script build_prebuilt_windows_arm64 || status=1
           CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
           exit $status
       - name: A project set to Vulkan or OpenGL opens on a computer that has a driver for neither (Direct3D 11 instead)
@@ -451,6 +451,22 @@ jobs:
         shell: bash
         timeout-minutes: 15
         run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; python Tools/Tests/ci/crash_report.py $BIN out/crash
+      - name: The editor and the player with OpenGL and Vulkan, every shader links with both (Mesa's software drivers)
+        # The last step: afterwards this computer has a driver for both
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          . Tools/Tests/ci/fetch_mesa_windows.sh $BIN; set +e
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="opengl vulkan"; status=0
+          for r in opengl vulkan; do
+            CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/mesa-$r linux_smoke || status=1
+            grep -a "Graphics backend" $BIN/Conqueror.log | tail -1 | grep -i "$r" || { echo "$r was expected"; status=1; }
+            python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --expect $r --out out/player-$r || status=1
+          done
+          python -u Tools/Tests/regression.py --retry 1 --report out/mesa viewport_grid_every_api shader_math shaders_compile_all || status=1
+          exit $status
       - name: Upload the pictures and logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -522,7 +538,7 @@ jobs:
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
-          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build luaq_script || status=1
+          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api crunch_build luaq_script || status=1
           CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
           exit $status
       - name: The report of a crash names the reason and the callers, its minidump is not empty
@@ -664,7 +680,7 @@ jobs:
         timeout-minutes: 20
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=2 CQ_TEST_RENDERERS=metal
-          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build luaq_script project_loading_screen build_prebuilt_windows_arm64
+          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api crunch_build luaq_script project_loading_screen build_prebuilt_windows_arm64
       - name: A project set to Vulkan opens on a Mac without Vulkan (Metal instead)
         if: ${{ !cancelled() }}
         timeout-minutes: 15
@@ -715,7 +731,7 @@ jobs:
         timeout-minutes: 30
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=3 CQ_TEST_RENDERERS=metal
-          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build project_loading_screen
+          python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api crunch_build project_loading_screen
       - name: The report of a crash names the reason and the callers
         if: ${{ !cancelled() }}
         timeout-minutes: 15
