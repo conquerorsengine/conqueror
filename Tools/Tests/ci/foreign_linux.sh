@@ -10,7 +10,8 @@ chmod +x "$BIN/conquerorsruntime"
 docker run --rm --platform $P -v "$ROOT:$ROOT:ro" -v "$BIN:$BIN" -v "$LIB:$LIB:ro" -v "$OUT:$OUT" -e DEBIAN_FRONTEND=noninteractive $IMAGE bash -c "
 set -e; uname -m; . /etc/os-release; echo \"\$PRETTY_NAME\"
 for i in 1 2 3; do apt-get update -qq && break; sleep 10; done
-apt-get install -y -qq --no-install-recommends python3 xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxkbcommon0 file > /dev/null
+# libstdc++6: the image may be older than the packages the player was built with (Debian forky changes every day: GLIBCXX_3.4.37 on 28 December)
+apt-get install -y -qq --no-install-recommends libstdc++6 libgcc-s1 python3 xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri libx11-6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxkbcommon0 file > /dev/null
 file -L '$BIN/conquerorsruntime' | cut -c1-200
 missing=\$(LD_LIBRARY_PATH='$LIB' ldd '$BIN/conquerorsruntime' | grep 'not found' || true); [ -z \"\$missing\" ] || { echo \"missing libraries: \$missing\"; exit 1; }
 export LD_LIBRARY_PATH='$LIB' LIBGL_ALWAYS_SOFTWARE=1
