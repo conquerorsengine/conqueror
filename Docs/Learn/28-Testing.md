@@ -98,6 +98,50 @@ Every case must also leave the editor with exit code 0: a crash while shutting d
 after the GL context) fails the case. On a headless machine set `CQ_RUNNER` (editor) and `CQ_HUB_RUNNER` (hub) to
 wrappers that start them inside a compositor; set `XDG_DATA_HOME` to keep test saves away from your own.
 
+Useful options for a long run:
+
+| Option | What it does |
+|--------|--------------|
+| `--shard 2/6` | Runs the second of six parts, so that several machines share the suite |
+| `--retry 1` | Repeats a failed case once. A case that passes only then is listed as unsteady |
+| `--known <file>` | Lines of `<case> <reason>`: cases this kind of machine cannot pass. They run and are listed, but do not fail the run |
+| `--report <folder>` | Writes the results, a summary and the log and last pictures of every failed case |
+| `--clean` | Deletes the project of a case when it is over |
+
 Many tests measure a fixed place of the picture. So that a new toolbar button does not move those places, the test runner starts the editor with
 `CQ_TOOLBAR_WIDTH=1530`: the default layout leaves the toolbar that many pixels and gives the rest to the Inspector. A test of the real default layout
 has the header `# env: CQ_TOOLBAR_WIDTH=0`.
+
+## Testing the player
+
+`Tools/Tests/player_run.py` starts the player (the program inside every built game) with a small scene and measures its picture: smoke in front of a
+cube, water over two steps. It works on every desktop system:
+
+```sh
+python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out player-test
+python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --renderer vulkan --expect vulkan
+```
+
+`Tools/Tests/ci/android_emulator.sh <folder with x86_64/libconqueror.so> <output folder> [API level]` does the same on an Android emulator. It also sends the
+game to the background, brings it back and turns the screen.
+
+## What GitHub checks
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| System | Checks |
+|--------|--------|
+| Linux x64 | Build without warnings in our own code, editor on OpenGL 4.5, 4.1, 3.3 and OpenGL ES 3.2, every shader, Android package, player on OpenGL and Vulkan |
+| Linux ARM64 | Build, editor, every shader, player |
+| Linux on 32-bit ARM and x86, RISC-V, PowerPC, LoongArch | Build, player on a Debian of that processor |
+| Embedded Linux | Build, player on Wayland with OpenGL ES |
+| Sanitizers | Editor built with AddressSanitizer and UndefinedBehaviorSanitizer, several templates played |
+| Windows x64 and ARM64 | Build, Launcher, editor and every shader on Direct3D 11 and 12, player |
+| macOS (Apple Silicon and Intel) | Build, editor on Metal, player, a Mac without Metal, iOS Simulator |
+| Web | Build, player in Chrome with WebGL 2 and WebGPU |
+| Android 9, 14 and 16 | Build, a packaged game in the emulator |
+| FreeBSD, OpenBSD, NetBSD | Build; editor and player in `bsd-smoke.yml` when main moves |
+| GNU/Hurd, HarmonyOS | Build, and a check that the system has every library and function the program needs |
+
+`.github/workflows/tests.yml` runs the whole suite on Linux, Windows and macOS every night when something changed, and by hand (Actions > Whole suite > Run
+workflow, also for a few chosen cases). `Tools/Tests/ci/linux.txt`, `windows.txt` and `macos.txt` list the cases that need a graphics card, each with the reason.

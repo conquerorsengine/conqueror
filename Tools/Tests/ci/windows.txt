@@ -1,0 +1,1 @@
+# Cases this kind of machine cannot pass: <case> <reason>. They run and are listed, but do not fail the run (Docs/Learn/28-Testing.md)

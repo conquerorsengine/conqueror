@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """Engine regression tests: hub templates and targeted feature checks, run through the editor's automation.
 
-usage: regression.py [--list] [-j N] [case ...]       (no cases = everything; -j N runs N editors at the same time)
+usage: regression.py [--list] [-j N] [--shard I/N] [--retry N] [--known <file>] [--report <folder>] [case ...]
+  (no cases = everything; -j N runs N editors at the same time)
+  --shard I/N      only the I-th of N parts of the cases (I = 1..N): several machines share the suite (GitHub, tests.yml)
+  --retry N        a failed case runs up to N more times; it passes when one of them does and is listed as unsteady
+  --known <file>   "<case> <reason>" per line (a * at the end of the name matches the rest): these cases cannot pass on this kind of machine (no
+                   graphics card ...). They still run and are listed, but do not fail the suite; one that passes is named, so the list stays true
+  --clean          the project of a case is deleted when the case is over (a whole suite needs more room than a rented machine has)
+  --report <dir>   results.json, the summary as Markdown and, for every failed case, its result file, the editor's log and the last picture
 
 Cases:
   template:<id>   generated for every hub template: the hub creates a fresh project, the editor opens it, presses Play
@@ -34,6 +41,7 @@ Environment (headless machines need a compositor, see Docs/Testing.md):
 Projects are made in ~/.cache/cq-build/regression. Game saves go to XDG_DATA_HOME (set it to keep tests away from
 your own saves).
 """
+import json
 import os
 import re
 import shlex
@@ -459,8 +467,76 @@ def all_cases():
     return [f"template:{t}" for t in hub_templates()] + [f"sample:{s}" for s in samples()] + named
 
 
+def option(args, name, default=None):
+    # Takes "--name value" out of the arguments
+    if name not in args:
+        return default
+    i = args.index(name)
+    value = args[i + 1]
+    del args[i:i + 2]
+    return value
+
+
+def known_failures(path):
+    rows = [l.split(None, 1) for l in open(path, encoding="utf-8").read().splitlines() if l.strip() and not l.startswith("#")]
+    return [(r[0], r[1] if len(r) > 1 else "") for r in rows]
+
+
+def known_reason(known, case):
+    for name, reason in known:
+        if case == name or (name.endswith("*") and case.startswith(name[:-1])):
+            return reason or "known"
+    return None
+
+
+def keep_evidence(folder, case):
+    # What is needed to understand a failure on a machine nobody can look at
+    name = re.sub(r"[^A-Za-z0-9_]", "_", case)
+    target = os.path.join(folder, name)
+    os.makedirs(target, exist_ok=True)
+    result = os.path.join(WORK, f"_Reg_{name}.txt.result.txt")
+    if os.path.exists(result):
+        shutil.copy(result, target)
+    for log in ("Conqueror.log", "ConquerorLauncher.log"):
+        if os.path.exists(os.path.join(BIN, log)):
+            with open(os.path.join(BIN, log), "rb") as f:
+                f.seek(max(0, os.path.getsize(os.path.join(BIN, log)) - 400000))
+                open(os.path.join(target, log), "wb").write(f.read())
+    pictures = []
+    for base, _, files in os.walk(os.path.join(WORK, "Reg_" + name)):
+        if "Assets" not in base and "Library" not in base:
+            pictures += [os.path.join(base, f) for f in files if f.endswith(".png") or (f.endswith(".txt") and "crash" in base)]
+    for p in sorted(pictures, key=os.path.getmtime)[-6:]:
+        shutil.copy(p, target)
+
+
+def write_report(folder, results, known):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "results.json"), "w", encoding="utf-8") as f:
+        json.dump([{"case": c, "ok": ok, "why": why, "seconds": round(secs, 1), "runs": runs} for c, ok, why, secs, runs in results], f, indent=1)
+    rows = [f"| {c} | {'known: ' + known_reason(known, c) if known_reason(known, c) else 'FAIL'} | {why.replace('|', '/')[:300]} | {secs:.0f} |"
+            for c, ok, why, secs, _ in results if ok is False]
+    unsteady = [c for c, ok, _, _, runs in results if ok and runs > 1]
+    passing = [c for c, ok, *_ in results if ok and known_reason(known, c)]
+    text = [f"{sum(1 for r in results if r[1])} passed, {len(rows)} failed, {sum(1 for r in results if r[1] is None)} skipped", ""]
+    if rows:
+        text += ["| Case | State | Reason | Seconds |", "|---|---|---|---|"] + rows + [""]
+    if unsteady:
+        text += ["Passed only when repeated: " + ", ".join(unsteady), ""]
+    if passing:
+        text += ["In the list of known failures, but they pass: " + ", ".join(passing), ""]
+    with open(os.path.join(folder, "summary.md"), "w", encoding="utf-8") as f:
+        f.write("\n".join(text))
+
+
 def main():
     args = sys.argv[1:]
+    shard, retry = option(args, "--shard"), int(option(args, "--retry", "0"))
+    known_file, report_dir = option(args, "--known"), option(args, "--report")
+    known = known_failures(known_file) if known_file else []
+    clean = "--clean" in args
+    if clean:
+        args.remove("--clean")
     if "--list" in args:
         print("\n".join(all_cases()))
         return
@@ -474,17 +550,39 @@ def main():
     for c in args or all_cases():
         matrix = None if "@" in c or c.startswith(("template:", "sample:")) else matrix_of(c)
         cases += [f"{c}@{v}" for v in matrix[1]] if matrix else [c]
+    if shard:
+        part, parts = (int(x) for x in shard.split("/"))
+        cases = [c for i, c in enumerate(cases) if i % parts == part - 1]
     results = []
     lock = threading.Lock()
 
-    def report(c, ok, why, secs):
+    def attempt(c, env=None):
+        # A case that is expected to fail on this machine is not repeated
+        for n in range(1 + (0 if known_reason(known, c) else retry)):
+            started = time.time()
+            try:
+                ok, why, secs = run_case(c, env)
+            except Exception as e:   # one broken case does not end the suite
+                ok, why, secs = False, f"{type(e).__name__}: {e}", time.time() - started
+            if ok is not False:
+                break
+            if report_dir:
+                keep_evidence(report_dir, c)
+        if clean:
+            for folder in ("", "_2"):
+                shutil.rmtree(os.path.join(WORK, "Reg_" + re.sub(r"[^A-Za-z0-9_]", "_", c) + folder), ignore_errors=True)
+        return ok, why, secs, n + 1
+
+    def report(c, ok, why, secs, runs=1):
         with lock:
-            results.append((c, ok, why))
+            results.append((c, ok, why, secs, runs))
+            if ok and runs > 1:
+                why = f"passed in run {runs}"
             print(f"{'SKIP' if ok is None else 'PASS' if ok else 'FAIL'}  {c:34s} {secs:6.1f} s  {why}", flush=True)
 
     if jobs == 1:
         for c in cases:
-            report(c, *run_case(c))
+            report(c, *attempt(c))
     else:
         # Every worker with its own game save folder (XDG_DATA_HOME); time-sensitive (# serial) tests alone at the
         # end
@@ -498,7 +596,7 @@ def main():
             try:
                 env = dict(os.environ, XDG_DATA_HOME=os.path.join(base, f"slot{slot}"))
                 os.makedirs(env["XDG_DATA_HOME"], exist_ok=True)
-                return run_case(c, env)
+                return attempt(c, env)
             finally:
                 with slot_lock:
                     slots.append(slot)
@@ -510,11 +608,15 @@ def main():
             for f in as_completed(futures):
                 report(futures[f], *f.result())
         for c in serial:
-            report(c, *run_case(c))
+            report(c, *attempt(c))
     restore_layout()
-    failed = [r for r in results if r[1] is False]
+    if report_dir:
+        write_report(report_dir, results, known)
+    expected = [r for r in results if r[1] is False and known_reason(known, r[0])]
+    failed = [r for r in results if r[1] is False and r not in expected]
     skipped = [r for r in results if r[1] is None]
-    print(f"\n{len(results) - len(failed) - len(skipped)} / {len(results) - len(skipped)} passed" + (f", {len(skipped)} skipped" if skipped else ""))
+    print(f"\n{len(results) - len(failed) - len(expected) - len(skipped)} / {len(results) - len(skipped)} passed" + (f", {len(skipped)} skipped" if skipped else "")
+          + (f", {len(expected)} known failures of this kind of machine" if expected else ""))
     sys.exit(1 if failed else 0)
 
 
