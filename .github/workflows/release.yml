@@ -313,7 +313,8 @@ jobs:
   module-macos:
     name: Mac player module (Apple Silicon + Intel)
     needs: editor-macos
-    runs-on: macos-15
+    # lipo and codesign work on both kinds of Mac; GitHub has too few Apple Silicon machines at times (28 Dec 2026: none in 35 minutes)
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
