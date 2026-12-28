@@ -5,3 +5,6 @@ script_gc_no_hitch no graphics card: the processor draws, a frame takes seconds
 status_indicator the test talks to the tray of a Linux desktop (D-Bus)
 project_loading_screen* Windows has a loading card of its own (WindowsSplash), which test runs leave out
 taa_sliding_target_board no graphics card: 16 samples per pixel for the reference picture take more than 40 minutes
+taau_nis_edge_stairs no graphics card: the pictures take more than the 20 minutes the test waits
+taau_sharpener_walk no graphics card: the processor rounds differently, the picture lies 0.065 pixels beside SSAA's (the test allows 0.06, a graphics card gives less)
+taau_sliding_post_trail no graphics card: the processor rounds differently, 3.2 % of the measured place are brighter (the test allows 2 %)

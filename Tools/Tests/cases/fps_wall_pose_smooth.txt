@@ -2,6 +2,8 @@
 # serial
 # Walking into the stack of boxes the gun never appears inside a box and never jumps in a single frame (the lowered
 # gun used to jump to the raised pose in one frame: a 60° leap)
+# The jump is counted per frame: at the three frames a second of a computer without a graphics card the gun turns further in one frame (29 degrees)
+fixed_step 60
 wait 40
 script set Player@FirstPersonShooter wallCheck bool true
 focus Game

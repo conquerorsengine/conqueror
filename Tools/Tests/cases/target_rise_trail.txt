@@ -8,6 +8,8 @@ wait 60
 focus Game
 play
 wait 30
+# A corner of the measured part shows the sky: the clouds may not be somewhere else in the second recording (they move by the real clock)
+render_setting Post.CloudWindSpeed 0
 entity move Player -10.2 0.9 -24.0
 wait 4
 script set Player@FirstPersonShooter yaw float 31
