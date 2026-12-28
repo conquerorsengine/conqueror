@@ -42,8 +42,7 @@ jobs:
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin"
           CQ_TEST_ANDROID=1 xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py build_prebuilt_android build_prebuilt_android_arm64 || { cat ~/.cache/cq-build/regression/_Reg_build_prebuilt_android*.result.txt | tail -40; exit 1; }
-      - name: Every shader links through the Vulkan path (lavapipe; reports first, does not fail the job yet)
-        continue-on-error: true
+      - name: Every shader links through the Vulkan path (lavapipe)
         timeout-minutes: 20
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin"
@@ -149,8 +148,7 @@ jobs:
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
           export CQ_REGRESSION_BIN="$PWD/build/bin"
           xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@opengl linux_smoke || { cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -40; grep -a -E "ERROR|error|CRITICAL|link error" build/bin/Conqueror.log | tail -40; exit 1; }
-      - name: Every shader links through the Vulkan path (lavapipe; reports first, does not fail the job yet)
-        continue-on-error: true
+      - name: Every shader links through the Vulkan path (lavapipe)
         timeout-minutes: 20
         run: |
           export CQ_REGRESSION_BIN="$PWD/build/bin"
@@ -489,8 +487,6 @@ jobs:
   windows-arm64:
     name: Windows on ARM (MSVC ARM64)
     runs-on: windows-11-arm
-    # The first ARM64 Windows builds happen here (no ARM64 Windows locally): it does not fail the workflow until it turns green
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - name: Fetch the DirectX Shader Compiler (ARM64; Direct3D 12 hardware ray tracing)
@@ -571,8 +567,6 @@ jobs:
   macos:
     name: macOS (Apple Silicon)
     runs-on: macos-15
-    # macOS port is not finished yet: the job reports problems without failing the workflow
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - name: Install dependencies
