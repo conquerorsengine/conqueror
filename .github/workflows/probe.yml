@@ -1,0 +1,38 @@
+name: Windows on ARM, the 0.60 program and the software device
+on: { push: { branches: ['ci/probe*'] } }
+jobs:
+  build:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+      - run: |
+          cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+          cmake --build build --config Release --parallel 4 -- '/clp:ErrorsOnly;Summary' /v:minimal
+      - shell: bash
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          PYEXE=$(grep -m1 -E '^_?Python3_EXECUTABLE:' build/CMakeCache.txt | cut -d= -f2- || true)
+          [ -n "$PYEXE" ] || { echo "Python3_EXECUTABLE not in build/CMakeCache.txt"; grep -i python build/CMakeCache.txt | head -20; exit 1; }
+          PYV=$("$PYEXE" -c "import platform; print(platform.python_version())")
+          echo "Python of the build: $PYEXE $PYV"
+          curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%rc*}/python-$PYV-embed-arm64.zip" || curl -fL -o embed.zip "https://www.python.org/ftp/python/${PYV%%[a-z]*}/python-$PYV-embed-arm64.zip"
+          python -c "import sys, zipfile; zipfile.ZipFile('embed.zip').extractall(sys.argv[1])" $BIN
+          rm -f $BIN/python.exe $BIN/pythonw.exe
+          # The Visual C++ runtime next to the executables (app-local): a Windows without the "Visual C++ Redistributable" says "VCRUNTIME140.dll was not found"
+          CRT=$(find "/c/Program Files/Microsoft Visual Studio" -type d -name "Microsoft.VC14*.CRT" -path "*arm64*" 2>/dev/null | grep -v -i onecore | tail -1 || true)
+          [ -n "$CRT" ] || { echo "the ARM64 Visual C++ runtime folder was not found"; exit 1; }
+          echo "Visual C++ runtime from: $CRT"
+          cp "$CRT"/*.dll $BIN/
+          test -f $BIN/vcruntime140.dll && test -f $BIN/vcruntime140_1.dll && test -f $BIN/msvcp140.dll
+          # Every DLL the executables import must be in the folder or belong to Windows: a missing one stops the release
+          python Tools/Release/check_imports.py $BIN
+          rm -f $BIN/*.pdb; 7z a -mx1 "$RUNNER_TEMP/bin.zip" "./$BIN/*" > /dev/null; ls -la "$RUNNER_TEMP/bin.zip"
+      - uses: actions/upload-artifact@v4
+        with: { name: arm64-bin, path: "${{ runner.temp }}/bin.zip", retention-days: 2, compression-level: 0 }
+      - shell: bash
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          git fetch -q --depth 1 origin 0be0756e5 2>/dev/null || git fetch -q --depth 1 origin tag v0.59.18; mkdir old; git archive v0.59.18 Engine/src/Shaders 2>/dev/null | tar x -C old || git archive FETCH_HEAD Engine/src/Shaders | tar x -C old
+          set -f; bash probe/warpvar.sh "$PWD/$BIN" 50 "$PWD/old/Engine/src/Shaders" new oldgrid=Include/GridFragment.glsl oldblur=Include/SSAOBlurFragment.glsl oldtaa=Include/TAA*.glsl,PostProcess/TAA*.cqsh
