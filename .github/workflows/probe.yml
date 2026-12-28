@@ -1,0 +1,23 @@
+name: Probe published ARM player
+on: { push: { branches: ["ci/probe22"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  arm:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: ./Tools/Tests/ci/windows_dumps.ps1
+      - shell: bash
+        run: |
+          set +e; mkdir m out && curl -fsSL -o m.zip $REL/conquerorsengine-0.59.17-windows-arm64.zip && (cd m && 7z x -y ../m.zip > /dev/null); B=$(dirname "$(find m -name conquerorsruntime.exe | head -1)"); ls -la "$B" | head -40
+          python Tools/Tests/player_run.py --runtime "$B/conquerorsruntime.exe" --renderer d3d11 --out out/as_published; echo "exit $?"; ls -la C:/cqdumps
+          export CQ_REGRESSION_BIN="$PWD/$B" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=4
+          python -u Tools/Tests/regression.py --report out/editor windows_smoke
+          . Tools/Tests/ci/fetch_warp.sh "$B" arm64; set +e
+          python Tools/Tests/player_run.py --runtime "$B/conquerorsruntime.exe" --renderer d3d11 --out out/new_warp; echo "exit $?"
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe22, path: out, retention-days: 7, if-no-files-found: ignore }
