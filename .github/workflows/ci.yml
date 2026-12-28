@@ -829,7 +829,7 @@ jobs:
           prepare: |
             # cdn.netbsd.org answers 503 at times: the first of the project's servers that has the packages
             for m in https://cdn.netbsd.org/pub/pkgsrc https://archive.netbsd.org/pub/pkgsrc-archive https://ftp.jaist.ac.jp/pub/pkgsrc; do
-              P="$m/packages/NetBSD/x86_64/11.0/All"; ftp -o /dev/null "$P/pkg_summary.gz" && break
+              P="$m/packages/NetBSD/x86_64/11.0/All"; ftp -q 40 -o /dev/null "$P/pkg_summary.gz" && break
             done
             echo "packages from $P"
             export PKG_PATH="$P"; /usr/sbin/pkg_add pkgin || true
@@ -837,9 +837,16 @@ jobs:
             pkgin -y update
             pkgin -y install cmake ninja-build
             # The VM image has no X11 sets: native X11 (/usr/X11R7) comes from the release's xbase + xcomp sets
+            # the X libraries: a whole file with the right checksum from the first mirror that has it
+            cd /var/tmp
             for set in xbase xcomp; do
-              ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /
+              for m in https://cdn.netbsd.org/pub/NetBSD https://ftp.uni-erlangen.de/netbsd https://mirror.planetunix.net/pub/NetBSD https://archive.netbsd.org/pub/NetBSD-archive https://ftp.jaist.ac.jp/pub/NetBSD; do
+                S="$m/NetBSD-$(uname -r)/$(uname -m)/binary/sets"
+                ftp -q 40 -o SHA512 "$S/SHA512" && ftp -q 40 -o $set.tar.xz "$S/$set.tar.xz" && [ "$(cksum -a SHA512 $set.tar.xz)" = "$(grep "($set.tar.xz)" SHA512)" ] && echo "$set from $m" && break
+              done
+              tar -xJpf $set.tar.xz -C / && rm $set.tar.xz
             done
+            cd - > /dev/null
           run: |
             cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
             cmake --build build --target ConquerorsRuntime
