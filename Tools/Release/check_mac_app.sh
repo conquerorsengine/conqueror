@@ -27,4 +27,7 @@ WRITTEN=$(find "$APP" -newer "$START" | head)
 [ -z "$WRITTEN" ] || { echo "the Launcher wrote into its own bundle:"; echo "$WRITTEN"; exit 1; }
 codesign --verify --strict --verbose=2 "$APP"
 "$APP/Contents/Resources/engine/bin/cqs" --help > /dev/null 2>&1 || [ $? -lt 126 ] || { echo "cqs does not start"; exit 1; }
+# The player of the package runs a game from another folder (a copy: a game writes its log beside the program)
+cp -R "$APP/Contents/Resources/engine" "$HOME_DIR/engine"
+python3 "$(dirname "$0")/../Tests/player_run.py" --runtime "$HOME_DIR/engine/bin/conquerorsruntime" --out "$HOME_DIR/player"
 echo "ok: $APP starts"

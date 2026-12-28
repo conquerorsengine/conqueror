@@ -59,6 +59,11 @@ jobs:
           bash Tools/Release/make_linux_packages.sh stage $VER x86_64 dist
           # Installed, started and removed again on Ubuntu, Debian and Fedora (again when a download server did not answer)
           for i in 1 2 3; do bash Tools/Release/check_linux_packages.sh dist/conquerorsengine-$VER-linux-x86_64 && exit 0; sleep 60; done; exit 1
+      - name: The player of the package runs a game from another folder (OpenGL and Vulkan, software)
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
+          PLAYER=$(find stage -name conquerorsruntime -type f | head -1)
+          for r in opengl vulkan; do python3 Tools/Tests/player_run.py --runtime "$PLAYER" --renderer $r --expect $r --out out/player-$r -- xvfb-run -a -s "-screen 0 1280x720x24"; done
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux, path: dist, retention-days: 3 }
 
@@ -93,6 +98,11 @@ jobs:
           bash Tools/Release/make_linux_packages.sh stage $VER aarch64 dist
           # Installed, started and removed again on Ubuntu, Debian and Fedora (again when a download server did not answer)
           for i in 1 2 3; do bash Tools/Release/check_linux_packages.sh dist/conquerorsengine-$VER-linux-aarch64 && exit 0; sleep 60; done; exit 1
+      - name: The player of the package runs a game from another folder (OpenGL and Vulkan, software)
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
+          PLAYER=$(find stage -name conquerorsruntime -type f | head -1)
+          for r in opengl vulkan; do python3 Tools/Tests/player_run.py --runtime "$PLAYER" --renderer $r --expect $r --out out/player-$r -- xvfb-run -a -s "-screen 0 1280x720x24"; done
       - uses: actions/upload-artifact@v4
         with: { name: dist-linux-arm64, path: dist, retention-days: 3 }
 
@@ -168,6 +178,14 @@ jobs:
           # Git Bash turns an argument that starts with / into a Windows path (/DAppVersion=... looked like a second script file)
           export MSYS2_ARG_CONV_EXCL="*"
           "$ISCC" "/DAppVersion=$VER" "/DSourceDir=$(cygpath -w "$PWD/stage")" "/DOutputDir=$(cygpath -w "$PWD/dist")" "/DIconFile=$(cygpath -w "$PWD/Resources/Logo/AppIcon/Conqueror.ico")" Tools/Release/windows.iss
+      - name: The player of the package runs a game from another folder
+        shell: bash
+        run: python Tools/Tests/player_run.py --runtime stage/bin/conquerorsruntime.exe --renderer d3d11 --expect "Direct3D 11" --out out/player
+      - name: Windows Defender finds nothing in the package and the installer
+        shell: pwsh
+        run: |
+          ./Tools/Tests/ci/windows_virus_scan.ps1 stage/bin; if ($LASTEXITCODE) { exit 1 }
+          ./Tools/Tests/ci/windows_virus_scan.ps1 dist
       - uses: actions/upload-artifact@v4
         with: { name: dist-windows, path: dist, retention-days: 3 }
 
@@ -226,6 +244,15 @@ jobs:
           mkdir -p player/bin && cp $BIN/conquerorsruntime.exe player/bin/ && cp $BIN/*.dll $BIN/*.pyd $BIN/python*.zip $BIN/python*._pth player/bin/
           cp -r $BIN/ShaderCache player/bin/ShaderCache
           python Tools/Release/package.py module windows-arm64 --host any --out dist --add player=player/windows-arm64
+      - name: The player of the package runs a game from another folder
+        # 0.59.17 went out with a player that crashed at the start of every game on Windows on ARM
+        shell: bash
+        run: |
+          python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('stage')" "$(ls dist/conquerorsengine-*-windows-arm64.zip | head -1)"
+          python Tools/Tests/player_run.py --runtime stage/bin/conquerorsruntime.exe --renderer d3d11 --expect "Direct3D 11" --out out/player
+      - name: Windows Defender finds nothing in the package
+        shell: pwsh
+        run: ./Tools/Tests/ci/windows_virus_scan.ps1 stage/bin
       - uses: actions/upload-artifact@v4
         with: { name: dist-windows-arm64, path: dist, retention-days: 3 }
 

@@ -96,6 +96,14 @@ namespace Conqueror
 
     static void GLFWErrorCallback(int error, const char* description)
     {
+#if defined(GLFW_FEATURE_UNAVAILABLE)
+        // This window system has no such thing (on Wayland a program does not place its windows): not an error of the game
+        if (error == GLFW_FEATURE_UNAVAILABLE)
+        {
+            CQ_CORE_TRACE("GLFW: {0}", description ? description : "");
+            return;
+        }
+#endif
         CQ_CORE_ERROR("GLFW Error ({0}): {1}", error, description);
         // The log is asynchronous: so the window creation errors show before a crash too
         std::fprintf(stderr, "GLFW Error (%d): %s\n", error, description ? description : "");
