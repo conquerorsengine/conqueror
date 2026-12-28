@@ -62,6 +62,7 @@ uniform sampler2D u_Depth;           // as in ExactHist.cqsh
 uniform sampler2D u_ExactRange;
 uniform sampler2D u_ExactWide;
 uniform sampler2D u_MotionTiles;
+uniform int u_CameraStill = 0;
 uniform mat4 u_InvViewProjNow;
 uniform vec2 u_ProjZ;
 uniform vec2 u_InTexel;
@@ -69,6 +70,91 @@ uniform vec2 u_OutTexel;
 uniform vec2 u_JitterUV;
 #include "Include/Vignette.glsl"
 #include "Include/RawFrames.glsl"
+
+// Where a slowly sliding object touches the ground (the flat foot of a far target, a third of a sample tall) the depth cannot tell its samples from the ground's, and most frames have none of
+// it: drawn from what each frame had there, the foot came and went. Its share of the pixel is the same in every frame for a pixel that slides along with it. So such a pixel gets the motion of
+// the object's nearest sample in the last frames, each put where the object has moved it since, and TAAU gathers the samples of a whole jitter cycle along that way (its u_ExactFar, a 3)
+const float kSlideSlow = 0.75;   // internal pixels a frame: a faster one has moved too far within the cycle
+const float kSlideLeast = 0.1;   // ... a slower one counts as still, as in TAAUFragment.glsl (a hand that breathes on a pistol)
+const float kSlideEven = 0.1;    // internal pixels a frame: the most its motion may change within the last frames
+const float kSlideNear = 1.0;    // internal pixels: a pixel farther than this from all of its samples has nothing of it
+
+// One sample of an earlier frame: the nearest one of the object at the distance own gives the motion, and all of them must move alike
+void SlideSample(float far, vec2 v, vec2 from, float own, float most, float zoom, vec2 inSize, inout float least, inout vec2 slide, inout bool even)
+{
+    if (abs(far + own) > most || v.x > 5000.0)
+        return;
+    vec2 px = v * inSize, d = from + px * zoom, other = (v - slide) * inSize;
+    even = even && (least == kSlideNear * kSlideNear || dot(other, other) < kSlideEven * kSlideEven);
+    if (dot(px, px) < kSlideSlow * kSlideSlow && dot(d, d) < least)
+    {
+        least = dot(d, d);
+        slide = v;
+    }
+}
+
+bool RawSlide(float own, out vec2 slide)
+{
+    slide = vec2(0.0);
+    vec2 inSize = 1.0 / u_InTexel, here = v_UV * inSize;
+    ivec2 last = ivec2(inSize) - 1;
+    float least = kSlideNear * kSlideNear;
+    // (such a pixel is not clipped to this frame's samples: only where the light has been the same in all of the last frames, which start anew when it changes, and nothing transparent lay over
+    // it. Beside the pistol the muzzle flame stayed in the picture after it had gone out)
+    bool even = u_RawCount >= kRawFrames;
+    vec2 texel = 1.0 / vec2(textureSize(u_RawFrames, 0));
+    float most = 0.03 * own + 0.05;
+    // Only where it stands on something: this frame's samples show a still surface at the same distance beside it. A hand on a pistol touches another moving object, and all of both was drawn this way
+    if (even)
+    {
+        ivec2 at = clamp(ivec2(floor(here + u_RawPlace[0].xy)), ivec2(1), last - 1) + ivec2(u_RawPlace[0].zw);
+        vec4 a = textureGather(u_RawFrames, vec2(at) * texel, 3), b = textureGather(u_RawFrames, vec2(at + 1) * texel, 3);
+        vec2 e = vec2(texelFetch(u_RawFrames, at + ivec2(-1, 1), 0).a, texelFetch(u_RawFrames, at + ivec2(1, -1), 0).a);
+        float highest = max(max(max(a.x, a.y), max(a.z, a.w)), max(max(max(b.x, b.y), max(b.z, b.w)), max(e.x, e.y)));
+        if (highest < 0.0)   // (nothing but objects)
+            return false;
+        even = any(lessThan(abs(a - own), vec4(most))) || any(lessThan(abs(b - own), vec4(most))) || any(lessThan(abs(e - own), vec2(most)));
+        if (!even)   // (the distance of a sample in reach of a moving shadow lies elsewhere: RawShadowFar)
+        {
+            vec4 ax = textureGather(u_RawVelocity, vec2(at) * texel, 0), ay = textureGather(u_RawVelocity, vec2(at) * texel, 1);
+            vec4 bx = textureGather(u_RawVelocity, vec2(at + 1) * texel, 0), by = textureGather(u_RawVelocity, vec2(at + 1) * texel, 1);
+            vec2 e0 = texelFetch(u_RawVelocity, at + ivec2(-1, 1), 0).xy, e1 = texelFetch(u_RawVelocity, at + ivec2(1, -1), 0).xy;
+            even = any(lessThan(abs(ay * step(vec4(kRawShadow), ax) - own), vec4(most))) || any(lessThan(abs(by * step(vec4(kRawShadow), bx) - own), vec4(most)))
+                || any(lessThan(abs(vec2(e0.y, e1.y) * step(vec2(kRawShadow), vec2(e0.x, e1.x)) - own), vec2(most)));
+        }
+    }
+    for (int k = 0; k < kRawFrames && even; ++k)
+    {
+        if (u_RawZoom[k].z == 0.0)
+            continue;
+        // The 3x3's distances first (two gathers hold seven of them): most pixels have no object at their own distance there and need no more
+        ivec2 c = clamp(ivec2(floor(here + u_RawPlace[k].xy)), ivec2(1), last - 1), at = c + ivec2(u_RawPlace[k].zw);
+        vec4 a = textureGather(u_RawFrames, vec2(at) * texel, 3), b = textureGather(u_RawFrames, vec2(at + 1) * texel, 3);
+        vec2 e = vec2(texelFetch(u_RawFrames, at + ivec2(-1, 1), 0).a, texelFetch(u_RawFrames, at + ivec2(1, -1), 0).a);
+        float covered = dot(vec4(greaterThan(a, vec4(0.0))) * vec4(lessThan(a, vec4(2.0 * kRawCovered))) + vec4(greaterThan(b, vec4(0.0))) * vec4(lessThan(b, vec4(2.0 * kRawCovered))), vec4(1.0))
+                      + dot(vec2(greaterThan(e, vec2(0.0))) * vec2(lessThan(e, vec2(2.0 * kRawCovered))), vec2(1.0));
+        even = covered == 0.0;
+        if (!even || (all(greaterThan(abs(a + own), vec4(most))) && all(greaterThan(abs(b + own), vec4(most))) && all(greaterThan(abs(e + own), vec2(most)))))
+            continue;
+        // (their motions asked for at once too: read one after the other, the few pixels at a target's foot kept the whole pass waiting 0.16 ms)
+        vec4 ax = textureGather(u_RawVelocity, vec2(at) * texel, 0), ay = textureGather(u_RawVelocity, vec2(at) * texel, 1);
+        vec4 bx = textureGather(u_RawVelocity, vec2(at + 1) * texel, 0), by = textureGather(u_RawVelocity, vec2(at + 1) * texel, 1);
+        vec2 e0 = texelFetch(u_RawVelocity, at + ivec2(-1, 1), 0).xy, e1 = texelFetch(u_RawVelocity, at + ivec2(1, -1), 0).xy;
+        vec2 from = vec2(c) + 0.5 - u_RawPlace[k].xy - here;
+        float zoom = u_RawZoom[k].y;
+        SlideSample(a.w, vec2(ax.w, ay.w), from + vec2(-1.0, -1.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(a.z, vec2(ax.z, ay.z), from + vec2(0.0, -1.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(e.y, e1, from + vec2(1.0, -1.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(a.x, vec2(ax.x, ay.x), from + vec2(-1.0, 0.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(a.y, vec2(ax.y, ay.y), from, own, most, zoom, inSize, least, slide, even);
+        SlideSample(b.z, vec2(bx.z, by.z), from + vec2(1.0, 0.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(e.x, e0, from + vec2(-1.0, 1.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(b.x, vec2(bx.x, by.x), from + vec2(0.0, 1.0), own, most, zoom, inSize, least, slide, even);
+        SlideSample(b.y, vec2(bx.y, by.y), from + vec2(1.0, 1.0), own, most, zoom, inSize, least, slide, even);
+    }
+    // (only at an even pace: each sample is put where its own frame's motion takes it)
+    return least < kSlideNear * kSlideNear && even && dot(slide * inSize, slide * inSize) > kSlideLeast * kSlideLeast;
+}
 
 void main()
 {
@@ -79,6 +165,13 @@ void main()
     vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
     vec3 raw;
     if (!RawColor(r, !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02), raw))
-        discard;
+    {
+        vec2 slide;
+        // (a step in the distance inside the pixel is the outline of something in front of the rest, as the swaying pistol's: nothing touches the ground there, and the exact depth knows its share)
+        if (u_CameraStill == 0 || r.x > 1e29 || r.y > r.x * 1.03 || !RawSlide(r.x, slide))
+            discard;
+        FragColor = vec4(slide, 0.0, 3.0);
+        return;
+    }
     FragColor = vec4(raw, g_Moves ? 29.0 : 13.0);   // + 16: of an object that moves (TAAUFragment.glsl)
 }

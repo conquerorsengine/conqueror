@@ -372,6 +372,7 @@ uniform int u_StillCells = 0;
 uniform int u_StillPhase = 0;
 // The history's alpha below its whole numbers: the rest of the accumulated weight's half steps. A standing frame counts 0.06 to 1: without the rest most of them would not count at all
 const float kStateFraction = 0.48;
+const float kSlideCap = 9.0;     // the samples a pixel on a sliding object's foot gathers: those of one jitter cycle (half a sample a frame)
 // An edge with one surface beside it on each side: two pixels away there is only the nearer one, and only the farther one opposite. Not a line narrower than that (the gap between two cubes far
 // away, a thin pole), which has the same surface on both sides
 bool OneSurfaceEachSide(ivec2 p, vec2 range)
@@ -627,6 +628,15 @@ void ResolveTAAU()
         base = ivec2(whole + floor(vec2(stillCell) / float(u_StillCells) + u_JitterUV * inSize + 1.0 / 1024.0));
         stillCell = ivec2(stillCell.x * 3 + 1, stillCell.y + u_StillPhase * u_StillCells);
     }
+    // Where a slowly sliding object touches the ground: the pixel goes along with it (ExactHistMoves.cqsh, RawSlide), gathers its samples like a still one and is not clipped to this frame's
+    bool slides = false;
+#if defined(CQ_TAAU_QUIET) && !defined(CQ_TAAU_NO_OBJECT)
+    if (u_CameraStill == 1 && u_StillMoves == 1)
+    {
+        float mark = texelFetch(u_ExactFar, ivec2(gl_FragCoord.xy), 0).a;
+        slides = mark > 2.5 && mark < 3.5;
+    }
+#endif
     vec3 sum = vec3(0.0);
     float wsum = 0.0;
     float wmax = 0.0;
@@ -710,7 +720,7 @@ void ResolveTAAU()
         else if (max(abs(d.x), abs(d.y)) < 0.5)
             inBoxSurface = true;
 #endif
-        float wn = u_StillCells == 0 ? w : x < 0 ? stillRow.x : x == 0 ? stillRow.y : stillRow.z;
+        float wn = u_StillCells == 0 || slides ? w : x < 0 ? stillRow.x : x == 0 ? stillRow.y : stillRow.z;
         sumN += c * c * wn;
         wsumN += wn;
         vec3 yc = RGBToYCoCg(c);
@@ -923,6 +933,12 @@ void ResolveTAAU()
             vec4 mv = texelFetch(u_Velocity, movTex, 0);
             microObject = mv.x < 5000.0 && mv.z > 0.75 && length(mv.xy * inSize) < 0.1;
         }
+    }
+    if (slides)
+    {
+        velocity = texelFetch(u_ExactFar, ivec2(gl_FragCoord.xy), 0).xy;
+        exactObject = true;
+        microObject = true;
     }
     if (microObject)
     {
@@ -1310,7 +1326,7 @@ void ResolveTAAU()
     // (SSAA and native TAA show it sharp). The pixel of the previous exact depth with the largest share of the surface is the post's
     // previous place; for a still post it is its own pixel (the same history as before)
     bool missedTrack = false;
-    if ((moverMissed || missedNear) && !reactive && u_HasExactPrev == 1)
+    if ((moverMissed || missedNear) && !slides && !reactive && u_HasExactPrev == 1)
     {
         float zN = u_ProjZ.y / erAll.x - u_ProjZ.x;
         vec4 mw = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, zN, 1.0);
@@ -1443,7 +1459,7 @@ void ResolveTAAU()
     // lines (the field-of-view hold, the still camera's margin and the flicker hold kept them; ads_fire_trail's TAA + NIS 1.5 -> 0.5 pixels
     // off per frame)
     // A thin object the exact depth still shows here (a post the internal samples missed in this jitter phase) has not left
-    bool moverLeft = movedBefore && !moving && !objectNear && !objectVelocity && !vacated && !exThin && !missedTrack;
+    bool moverLeft = movedBefore && !moving && !objectNear && !objectVelocity && !vacated && !exThin && !missedTrack && !slides;
     float slowTrust = (moving || reactive || objectVelocity || moverLeft || shadowChanged || u_CameraStill == 1 || young || !historyDepthOk || !onClosestSurface || exactRecon) ? 0.0 : (1.0 - smoothstep(1.5, 3.0, speedPx)) * (1.0 - smoothstep(0.003, 0.006, viewTurn));
     // While the camera is still: when the history was clipped to this low-resolution 3x3's range every frame, the detail
     // accumulated at the output resolution was erased (the upscaling stayed blurry). The box widens by a small margin (a large
@@ -1456,7 +1472,7 @@ void ResolveTAAU()
     // difference stayed inside the widened box, so a target's post sliding 0.16 pixels a frame left a 3-4 pixel dark trail behind it (SSAA has
     // none). The accumulation restarts there and the history is clipped without the margin and the flicker hold
     bool departed = false;
-    if (settle && u_HasExact == 1 && u_HasExactPrev == 1 && erAll.x < 1e29 && erAll.y <= erAll.x * 1.02 + 0.02)
+    if (settle && !slides && u_HasExact == 1 && u_HasExactPrev == 1 && erAll.x < 1e29 && erAll.y <= erAll.x * 1.02 + 0.02)
     {
         vec2 pr = texelFetch(u_ExactPrevRange, clamp(outPix, ivec2(0), textureSize(u_ExactPrevRange, 0) - 1), 0).rg;
         // The surface behind must be the same in both frames: the previous exact depth may be one drawn with another view (while the
@@ -1503,7 +1519,7 @@ void ResolveTAAU()
     // 3x3 that the variance clip treats as an outlier, so the accumulated value was clamped to the floor (the post jumped from 50 to 90 every
     // 8 frames and came back slowly: distant target posts flickered even with the camera still, steady with SSAA). The silhouette of a large
     // object (the object itself on one side) is clamped as before
-    bool thinHold = (settle && exThin && !vacated && !reactive) || missedTrack;
+    bool thinHold = (settle && (exThin || slides) && !vacated && !reactive) || missedTrack;
     if ((!hold || departed) && !verifiedHistory && !thinHold)
     {
         vec3 pad = (settle && !departed && !moverLeft) ? vec3(0.06, 0.03, 0.03) : vec3(0.0);
@@ -1593,7 +1609,7 @@ void ResolveTAAU()
         if (u_CameraStill == 1 && u_HasExact == 1 && u_StillCells > 0 && erAll.x < 1e29 && erAll.y > erAll.x * 1.02 + 0.02 && OneSurfaceEachSide(outPix, erAll))
             sumN += StillShares(erAll, inPos, base, stillCell, inMax);
         // (the weights of one frame can add up to less than nothing where only samples at the rim came: the history gets the sum, not a mean)
-        float cap = skyNear ? u_AccCapSky : u_AccCap;
+        float cap = slides ? kSlideCap : skyNear ? u_AccCapSky : u_AccCap;
         float kept = min(accBefore, cap);
         if (u_SettleReset == 1 && wsumN > 0.2)
             kept = min(kept, 0.6);
