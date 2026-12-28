@@ -6,7 +6,8 @@ name: Release
 # conqueror-release.json (size, SHA-256). The archives are made with Tools/Release/package.py, the manifest with make_manifest.py.
 on:
   push:
-    # ci/release-*: a trial (everything is built and packaged, nothing is published; the files stay as workflow artifacts)
+    # ci/release-*: a trial (everything is built and packaged, nothing is published; the files stay as workflow artifacts).
+    # ci/release-v1.2.3: the trial of that version. When it is green, the tag v1.2.3 on the same commit publishes its files, nothing is built again
     branches: [main, "ci/release-*"]
     tags: ["v*"]
   workflow_dispatch:
@@ -22,13 +23,32 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 env:
-  CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && (contains(github.ref_name, '-') && 'prerelease' || 'official') || 'conquerorx' }}
+  CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && (contains(github.ref_name, '-') && 'prerelease' || 'official') || startsWith(github.ref, 'refs/heads/ci/release-v') && 'official' || 'conquerorx' }}
 
 jobs:
+  # A tag: the green trial run of the same version and commit, when there is one
+  trial:
+    name: Files of the trial run
+    runs-on: ubuntu-24.04
+    outputs: { run: "${{ steps.find.outputs.run }}" }
+    steps:
+      - name: Find
+        id: find
+        if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=ci/release-$GITHUB_REF_NAME&head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          echo "Trial run: ${RUN:-none, everything is built here}"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
   editor-linux:
     name: Editor + Linux player (x86_64)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -69,6 +89,8 @@ jobs:
 
   editor-linux-arm64:
     name: Editor + Linux player (ARM64)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -108,6 +130,8 @@ jobs:
 
   editor-windows:
     name: Editor + Windows player (x64)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v5
@@ -191,6 +215,8 @@ jobs:
 
   editor-windows-arm64:
     name: Editor + Windows player (ARM64)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     # 0.59.2 left this package out: the editor died inside Microsoft's software renderer (WARP) of this runner (the SSAO pass). 0.59.3: SSAO has a
     # one-set shader without the outer loop; this job proves the editor opens from the Launcher and stays open here before anything ships.
     runs-on: windows-11-arm
@@ -259,6 +285,8 @@ jobs:
 
   editor-macos:
     name: Editor + Mac player (${{ matrix.name }})
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -308,6 +336,8 @@ jobs:
 
   embedded-linux:
     name: Embedded Linux player (ARM64, Wayland, OpenGL ES)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -331,6 +361,8 @@ jobs:
 
   web:
     name: Web player module
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -349,6 +381,8 @@ jobs:
 
   android:
     name: Android player module
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -384,6 +418,8 @@ jobs:
 
   linux-extra:
     name: Linux ${{ matrix.arch }} player (module linux-extra)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -421,6 +457,8 @@ jobs:
 
   hurd:
     name: GNU/Hurd player (module hurd)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -461,6 +499,8 @@ jobs:
 
   freebsd:
     name: FreeBSD player (module bsd)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -494,6 +534,8 @@ jobs:
 
   openbsd:
     name: OpenBSD player (module bsd)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -526,6 +568,8 @@ jobs:
 
   netbsd:
     name: NetBSD player (module bsd)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
@@ -563,6 +607,8 @@ jobs:
 
   harmonyos:
     name: HarmonyOS PC / tablet module (editor + player libraries, HAP project)
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     env:
       OHOS_SDK_URL: https://repo.huaweicloud.com/openharmony/os/6.0-Release/ohos-sdk-windows_linux-public.tar.gz
@@ -601,6 +647,8 @@ jobs:
 
   languages:
     name: Language modules (${{ matrix.host }})
+    needs: trial
+    if: ${{ needs.trial.outputs.run == '' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -638,16 +686,18 @@ jobs:
 
   publish:
     name: Publish (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'ConquerorX' }})
-    needs: [editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, module-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    needs: [trial, editor-linux, editor-linux-arm64, editor-windows, editor-windows-arm64, editor-macos, module-macos, harmonyos, embedded-linux, web, android, languages, linux-extra, hurd, freebsd, openbsd, netbsd]
+    # (every job has to be green: one that found no machine is "cancelled", what needs it "skipped")
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.trial.outputs.run != '' || !contains(needs.*.result, 'skipped')) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
-        with: { path: dist, pattern: dist-*, merge-multiple: true }
+        with: { path: dist, pattern: dist-*, merge-multiple: true, run-id: "${{ needs.trial.outputs.run || github.run_id }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
-        with: { path: raw-linux-extra, pattern: raw-linux-extra-*, merge-multiple: true }
+        with: { path: raw-linux-extra, pattern: raw-linux-extra-*, merge-multiple: true, run-id: "${{ needs.trial.outputs.run || github.run_id }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
-        with: { path: raw-bsd, pattern: raw-bsd-*, merge-multiple: true }
+        with: { path: raw-bsd, pattern: raw-bsd-*, merge-multiple: true, run-id: "${{ needs.trial.outputs.run || github.run_id }}", github-token: "${{ github.token }}" }
       - name: Multi-player modules
         run: |
           python3 Tools/Release/package.py module linux-extra --host any --out dist --add raw-linux-extra/player=player
