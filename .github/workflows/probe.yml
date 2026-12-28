@@ -1,0 +1,39 @@
+name: Probe Windows on ARM
+on: { push: { branches: ["ci/probe7"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  windows:
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { part: [grid, crunch, crash] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Dumps by Windows itself, state of the virus scanner, debuggers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\cqdumps | Out-Null
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'; New-Item -Force $k | Out-Null
+          Set-ItemProperty $k DumpFolder C:\cqdumps; Set-ItemProperty $k DumpType 1 -Type DWord; Set-ItemProperty $k DumpCount 20 -Type DWord
+          Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting' | Format-List Disabled,DontShowUI
+          Get-Service WerSvc | Format-List Status,StartType
+          Get-MpComputerStatus | Format-List AMServiceEnabled,RealTimeProtectionEnabled,AntivirusEnabled
+          Get-ChildItem 'C:\Program Files*\Windows Kits\10\Debuggers\*\cdb.exe' -ErrorAction SilentlyContinue | ForEach-Object FullName
+      - name: Run
+        shell: bash
+        run: |
+          mkdir m && curl -fsSL -o m.zip $REL/conquerorsengine-0.59.17-windows-arm64.zip && (cd m && 7z x -y ../m.zip > /dev/null)
+          B=$(dirname "$(find $PWD/m -iname "conquerorsengine.exe" | head -1)"); echo "$B"; ls "$B" | head -20
+          export CQ_REGRESSION_BIN="$(cygpath -m "$B")" CQ_PROCESS_TIMEOUT=180 CQ_AUTOMATION_SLOWER=2 CQ_SYSTEM_DUMPS=C:/cqdumps PYTHONUTF8=1
+          case ${{ matrix.part }} in
+            grid) CQ_TEST_RENDERERS="d3d12 d3d11" python -u Tools/Tests/regression.py --report out/grid viewport_grid_every_api;;
+            crunch) python -u Tools/Tests/regression.py --report out/crunch crunch_build; CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --report out/crunch12 crunch_build;;
+            crash) python -u Tools/Tests/ci/crash_report.py "$CQ_REGRESSION_BIN" out/crash;;
+          esac || true
+          ls -la "$B"/*.exe; ls -la /c/cqdumps
+      - name: What the virus scanner did
+        if: always()
+        shell: pwsh
+        run: Get-MpThreatDetection | Format-List; Get-MpThreat | Format-List ThreatName,Resources
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe7-${{ matrix.part }}", path: out, retention-days: 7, if-no-files-found: ignore }

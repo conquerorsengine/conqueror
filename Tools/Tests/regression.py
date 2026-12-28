@@ -46,6 +46,7 @@ your own saves).
 """
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -99,17 +100,91 @@ def exe(*names):
     return os.path.join(BIN, names[0])
 
 
+def cdb_path():
+    # The debugger of the Windows SDK for this computer's own processor
+    import glob
+    for kind in (["arm64"] if platform.machine().upper() == "ARM64" else []) + ["x64"]:
+        for found in glob.glob(rf"C:\Program Files*\Windows Kits\10\Debuggers\{kind}\cdb.exe"):
+            return found
+    return None
+
+
+def process_tree(pid):
+    # [(pid, command line)] of the process and everything it started
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                                  "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.Name) $($_.CommandLine)\" }"],
+                                 capture_output=True, text=True, errors="replace", timeout=60).stdout
+        else:
+            out = subprocess.run(["ps", "-axww", "-o", "pid=,ppid=,args="], capture_output=True, text=True, errors="replace", timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return [(pid, "?")]
+    rows = [(int(f[0]), int(f[1]), f[2]) for f in (l.split(None, 2) for l in out.splitlines()) if len(f) == 3 and f[0].isdigit() and f[1].isdigit()]
+    tree, todo = [], [pid]
+    while todo:
+        parent = todo.pop(0)
+        tree += [(p, text) for p, _, text in rows if p == parent and p not in {t[0] for t in tree}]
+        todo += [p for p, pp, _ in rows if pp == parent and p != parent and p not in {t[0] for t in tree}]
+    return tree or [(pid, "?")]
+
+
+def hang_report(tree):
+    # What a program that no longer goes on is doing: every process it started and, for the engine's own, the call stack of every thread
+    lines = ["--- the processes at the time limit:"] + [f"  {p}  {text[:300]}" for p, text in tree]
+    for pid, text in tree:
+        if not re.search(r"conquerors(engine|launcher|runtime)", text, re.I) or re.match(r"\S*(bash|sh|timeout|mutter|dbus-run-session)\s", text):
+            continue
+        if os.name == "nt":
+            cdb = cdb_path()
+            cmd = [cdb, "-pv", "-p", str(pid), "-y", BIN, "-c", ".lines -e; ~*kn 40; qd"] if cdb else None
+        elif sys.platform == "darwin":
+            cmd = ["sample", str(pid), "2", "-mayDie"]
+        else:
+            cmd = ["gdb", "-p", str(pid), "-batch", "-nx", "-ex", "set pagination off", "-ex", "thread apply all bt 30"] if shutil.which("gdb") else None
+        if not cmd:
+            continue
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=240, check=False).stdout or ""
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out = f"({e})"
+        keep = [l for l in out.splitlines() if l.strip() and not l.startswith(("ModLoad", "[New LWP", "warning:"))]
+        lines += [f"--- the threads of {pid}:"] + keep[:400]
+    return "\n".join(lines)
+
+
+def end_tree(tree):
+    # Also what the program started: a child that goes on holds the files the next case needs
+    for pid, _ in reversed(tree):
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=60, check=False)
+            else:
+                os.kill(pid, 9)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
 def run(cmd, env=None, cwd=None):
     # In a parallel run (-j) every worker's environment (its own game save folder) comes from
     # run_case
-    # CQ_PROCESS_TIMEOUT (seconds, default none): a hung program is killed so one case cannot stop the whole run (CI)
+    # CQ_PROCESS_TIMEOUT (seconds, default none): a hung program is ended so one case cannot stop the whole run (CI), after a report of what it was
+    # doing
     limit = float(os.environ.get("CQ_PROCESS_TIMEOUT", "0")) or None
+    p = subprocess.Popen(cmd, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace")
     try:
-        p = subprocess.run(cmd, env=env, cwd=cwd, capture_output=True, text=True, check=False, timeout=limit)
-    except subprocess.TimeoutExpired as e:
-        out = (e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")) + "\nPROCESS TIMEOUT after %ss" % limit
-        return 124, out
-    return p.returncode, (p.stdout or "") + (p.stderr or "")
+        out, err = p.communicate(timeout=limit)
+        return p.returncode, (out or "") + (err or "")
+    except subprocess.TimeoutExpired:
+        tree = process_tree(p.pid)
+        report = hang_report(tree)
+        end_tree(tree)
+        p.kill()
+        try:
+            out, err = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            out, err = "", ""
+        return 124, (out or "") + (err or "") + "\nPROCESS TIMEOUT after %ss\n" % limit + report
 
 
 def samples():
@@ -214,8 +289,7 @@ PRINT_LOCK = threading.Lock()
 
 
 def symbolized_offsets(report):
-    import glob
-    cdb = (glob.glob(r"C:\Program Files*\Windows Kits\10\Debuggers\x64\cdb.exe") or [None])[0]
+    cdb = cdb_path()
     if not cdb:
         return ["(no cdb for the report)"]
     text = "\n".join(tail_lines(report, 200))
@@ -233,8 +307,7 @@ def symbolized_offsets(report):
 
 
 def symbolized_dump(dump):
-    import glob
-    cdb = (glob.glob(r"C:\Program Files*\Windows Kits\10\Debuggers\x64\cdb.exe") or [None])[0]
+    cdb = cdb_path()
     if not cdb:
         return ["(no cdb for the minidump)"]
     try:
@@ -262,13 +335,13 @@ def death_report(script, code, out, project=None):
     lines = [f"=== the editor ended before its automation finished: {os.path.basename(script)}",
              f"exit code: {code} (0x{code & 0xFFFFFFFF:08X})"]
     if out and out.strip():
-        lines += ["--- process output (end):"] + out.strip().splitlines()[-150:]
+        lines += ["--- process output (end):"] + out.strip().splitlines()[-(150 if code != 124 else 500):]
     local = os.environ.get("LOCALAPPDATA")
     if local:
         trace = os.path.join(local, "ConquerorsEngine", "Logs", "ConquerorStartup.log")
         lines += [f"--- {trace}:"] + tail_lines(trace, 40)
     lines += ["--- Conqueror.log (end):"] + tail_lines(os.path.join(BIN, "Conqueror.log"), 40)
-    for dumps in ([os.path.join(project, "crash_dumps")] if project else []) + ([os.path.join(local, "ConquerorsEngine", "crash_dumps")] if local else []) + [os.path.join(BIN, "crash_dumps")]:
+    for dumps in ([os.path.join(project, "crash_dumps")] if project else []) + ([os.path.join(local, "ConquerorsEngine", "crash_dumps")] if local else []) + [os.path.join(BIN, "crash_dumps")] + ([os.environ["CQ_SYSTEM_DUMPS"]] if os.environ.get("CQ_SYSTEM_DUMPS") else []):
         if os.path.isdir(dumps):
             found = sorted(os.listdir(dumps), key=lambda f: os.path.getmtime(os.path.join(dumps, f)))[-5:]
             lines += [f"--- {dumps}: " + ", ".join(found)]
