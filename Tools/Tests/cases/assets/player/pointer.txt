@@ -1,8 +1,17 @@
 wait_until 60000 game mode project
 wait 30
+# The slider lies in the middle of the window, whose size differs from system to system (twice: a maximized window is restored first)
+app_window_size 1000 600
+wait 60
+app_window_size 1000 600
+wait 60
+game expect_window 1000 600
 game report
 screenshot {work}/pointer0.png
-drag 600 342 680 342 30
+# (a place on the ground first)
+move 500 500
+wait 10
+drag 460 300 540 300 30
 wait 40
 screenshot {work}/pointer1.png
 game expect_entity "Bounds Found" present
