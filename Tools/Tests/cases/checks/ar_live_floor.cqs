@@ -22,7 +22,7 @@ func Close(a, b, by) { return MathAbs(a - b) < by; }
 // Every object placed so far (their numbers count up) against the mark of the last step: where it stands now and how big it is
 var names = ["Lounge Chair 1", "Floor Plant 2"];
 if (step == 1) { names = []; }
-if (step > 4) { names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Lounge Chair 4", "Ottoman 5", "Ottoman 6", "Side Table 7", "Side Table 8", "Floor Plant 9", "Floor Plant 10", "Shelves 11", "Shelves 12", "Vase 13", "Vase 14"]; }
+if (step > 4) { names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Ottoman 4", "Side Table 5", "Floor Plant 6", "Shelves 7", "Vase 8", "Vase 9"]; }
 func Moved(name, dx, dy, by)
 {
     var e = FindEntity("Placed " + name);
@@ -64,18 +64,16 @@ if (step == 1)
 }
 if (step == 2)
 {
-    // The plant came first (number 1) when the bed was seen; it waits there for a floor
-    ok = Close(height, 0.5, 0.03) && GetScriptField(i, "placedCount") == 1 && count == 1;
-    var plant = FindEntity("Placed Floor Plant 1");
-    if (plant != null) { EntitySetName(plant, "Placed Floor Plant 2"); }
+    // The plant of the first tap has not come: nothing has been seen where it shall go. The tap for the chair takes its place, the plant is tapped again
+    ok = Close(height, 0.5, 0.03) && GetScriptField(i, "placedCount") == 0 && count == 1;
     Tap("Lounge Chair", 1.0, -2.2);
-    var chair = FindEntity("Placed Lounge Chair 2");
-    if (chair != null) { EntitySetName(chair, "Placed Lounge Chair 1"); }
-    ok = ok && Close(Height("Lounge Chair 1"), 0.5, 0.03);
+    Tap("Floor Plant", -1.0, -2.2);
+    InvokeMethod(i, "SelectItem", "Ottoman");
+    ok = ok && GetScriptField(i, "placedCount") == 1 && Close(Height("Lounge Chair 1"), 0.5, 0.03);
 }
 if (step == 3)
 {
-    text = Moved("Lounge Chair 1", 0.0, 0.0, 0.01) + Moved("Floor Plant 2", 0.0, -0.5, 0.03);
+    text = Moved("Lounge Chair 1", 0.0, 0.0, 0.01) + (Close(Height("Floor Plant 2"), 0.0, 0.03) ? "" : "plant " + Height("Floor Plant 2"));
     ok = Close(height, 0.0, 0.03) && text == "" && count >= 2;
 }
 if (step == 4)
@@ -86,13 +84,16 @@ if (step == 4)
     {
         Tap(item, -1.5 + x, -2.8);
         ok = ok && Close(Height(item + " " + GetScriptField(i, "placedCount")), 0.0, 0.03);
+        // On the bed only the vase: a tap with a piece of furniture places nothing there
+        var before = GetScriptField(i, "placedCount");
         Tap(item, 0.45 + x, -2.6);
-        ok = ok && Close(Height(item + " " + GetScriptField(i, "placedCount")), 0.5, 0.03);
+        if (item == "Vase") { ok = ok && Close(Height(item + " " + GetScriptField(i, "placedCount")), 0.5, 0.03); }
+        else { ok = ok && GetScriptField(i, "placedCount") == before; }
         x += 0.25;
     }
     text = "placed " + GetScriptField(i, "placedCount");
-    ok = ok && GetScriptField(i, "placedCount") == 14;
-    names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Lounge Chair 4", "Ottoman 5", "Ottoman 6", "Side Table 7", "Side Table 8", "Floor Plant 9", "Floor Plant 10", "Shelves 11", "Shelves 12", "Vase 13", "Vase 14"];
+    ok = ok && GetScriptField(i, "placedCount") == 9;
+    names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Ottoman 4", "Side Table 5", "Floor Plant 6", "Shelves 7", "Vase 8", "Vase 9"];
 }
 if (step == 5) { ok = Still(0.0, 0.0, 0.01) && Close(height, 0.0, 0.03) && StringContains(labels, "2:Floor") && !StringContains(labels, "3:Floor"); }
 if (step == 6) { ok = Still(0.0, 0.03, 0.012) && Close(height, 0.03, 0.012); }
@@ -102,6 +103,18 @@ if (step == 9)
 {
     var light = ARGetLightEstimate();
     ok = Still(0.0, 0.0, 0.005) && light != null && light.intensity < 0.45 && light.r > light.b;
+}
+// A wall the device found stands across the floor: nothing goes behind it (a mirror shows a floor there), in front of it everything can stand
+if (step == 11)
+{
+    InvokeMethod(i, "SelectItem", "Ottoman");
+    var eye = {x: -0.4, y: 1.5, z: 0.0};
+    func Way(x, y, z) { var l = MathSqrt(x * x + y * y + z * z); return {x: x / l, y: y / l, z: z / l}; }
+    InvokeMethod(i, "TapPlane", {origin: eye, direction: Way(0.0, -1.5, -3.2)});
+    ok = GetScriptField(i, "placedCount") == 9;
+    InvokeMethod(i, "TapPlane", {origin: eye, direction: Way(0.0, -1.5, -2.0)});
+    ok = ok && GetScriptField(i, "placedCount") == 10;
+    text = "placed " + GetScriptField(i, "placedCount");
 }
 // The test looks whether the chair is hidden; it must not have moved meanwhile
 if (step == 10) { ok = Still(0.0, 0.0, 0.005) && ARGetTrackingFailure() == "ExcessiveMotion"; }

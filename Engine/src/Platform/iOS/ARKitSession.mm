@@ -344,6 +344,31 @@ namespace Conqueror::ARKitBridge
 
     float CameraFovY() { return s_CamValid ? s_FovY : 0.0f; }
 
+    void CameraFrame(const std::function<void(const Frame&)>& use)
+    {
+        ARFrame* frame = s_Session ? s_Session.currentFrame : nil;
+        CVPixelBufferRef pb = frame ? frame.capturedImage : nullptr;
+        if (!pb || CVPixelBufferGetPlaneCount(pb) < 1 || frame.camera.trackingState != ARTrackingStateNormal)
+            return;
+        CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+        Frame out;
+        out.Pixels = (const uint8_t*)CVPixelBufferGetBaseAddressOfPlane(pb, 0);
+        out.Width = (int)CVPixelBufferGetWidthOfPlane(pb, 0);
+        out.Height = (int)CVPixelBufferGetHeightOfPlane(pb, 0);
+        out.RowBytes = (int)CVPixelBufferGetBytesPerRowOfPlane(pb, 0);
+        // The matrix is for camera.imageResolution, the size of this picture
+        const matrix_float3x3 k = frame.camera.intrinsics;
+        out.Focal = { k.columns[0].x, k.columns[1].y };
+        out.Center = { k.columns[2].x, k.columns[2].y };
+        const matrix_float4x4 m = frame.camera.transform;
+        for (int c = 0; c < 3; ++c)
+            out.Orientation[c] = { m.columns[c].x, m.columns[c].y, m.columns[c].z };
+        out.Position = { m.columns[3].x, m.columns[3].y, m.columns[3].z };
+        if (out.Pixels && out.Width >= 160 && out.Height >= 120)
+            use(out);
+        CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+    }
+
     uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation)
     {
         if (!s_Running || !s_Session || !s_CamValid)

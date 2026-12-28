@@ -1,0 +1,9 @@
+# User (28 December, Galaxy A24, a photo): things can be put everywhere, even into the mirror of a wardrobe, and the floor is only found as a small crooked piece of
+# the carpet. A room is drawn for the camera search (a carpet, a wardrobe with a mirror, a bed, a low box; XR/ARFloorTest.cpp), once with the picture upright and
+# once with a carpet that has little pattern: the height within 3 cm, most of the carpet, less than 1 % of the mirror, nothing past the wall or under the bed
+timeout 120
+wait 10
+script_errors mark
+ar_floor_selftest
+script_errors expect 0
+quit

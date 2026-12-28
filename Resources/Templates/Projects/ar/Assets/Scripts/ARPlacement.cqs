@@ -8,7 +8,7 @@ using nativebridge;
 // under the cursor. UI:
 // instructions on top, the session state on the left, the catalog at the bottom; PLANES on / off, RESET (session +
 // objects).
-// Live camera (ARCore / ARKit): everything can stand on every surface, the floor as well as a table. An object has its final size at once and keeps it. Every
+// Live camera (ARCore / ARKit): furniture stands on the floor, the vase also on a table; walls and mirrors take nothing. An object has its final size at once and keeps it. Every
 // object has an anchor, so it stays where it was put when the device corrects its idea of the room, and a soft shadow under it. The room's light in the
 // camera picture dims and tints the light on the objects.
 script ARPlacement : ConquerorScript
@@ -37,6 +37,7 @@ script ARPlacement : ConquerorScript
     private var camera = -1;
     private var sun = -1;
     private float lost = 0.0;               // live camera: how long the tracking has been lost (s)
+    private float refused = 0.0;            // live camera: how long the text still says where the item can go (s)
     private var waiting = null;             // live camera: a tap on a spot where no surface is known yet {ray, time}
     private float lookAgain = 0.0;          // live camera: seconds until the spots without a surface are looked at again (4 times a second)
     private bool lookNow = false;
@@ -100,10 +101,27 @@ script ARPlacement : ConquerorScript
         if (live)
         {
             var hit = InvokeMethod(session, "RaycastLive", o.x, o.y, o.z, d.x, d.y, d.z);
-            if (hit != null) { hit.ray = ray; }
+            if (hit == null || !Suits(selectedItem, hit)) { return null; }
+            hit.ray = ray;
             return hit;
         }
         return InvokeMethod(session, "RaycastPlanes", o.x, o.y, o.z, d.x, d.y, d.z);
+    }
+
+    // Live camera: can the item stand there? Only the vase is small enough for a table
+    func Suits(item, hit) { return hit.stands == "Floor" || (hit.stands == "Raised" && item == "Vase"); }
+
+    // Live camera: the surface at a place of the room, seen from the camera; null if the item cannot stand there
+    func GroundAt(item, x, y, z)
+    {
+        var eye = EntityGetWorldPosition(camera);
+        var dx = x - eye.x;
+        var dy = y - eye.y;
+        var dz = z - eye.z;
+        var l = MathSqrt(dx * dx + dy * dy + dz * dz);
+        if (l < 0.01) { return null; }
+        var hit = InvokeMethod(session, "RaycastLive", eye.x, eye.y, eye.z, dx / l, dy / l, dz / l);
+        return hit != null && Suits(item, hit) ? hit : null;
     }
 
     // The placed object under the cursor (by its visual bounds), the nearest
@@ -356,12 +374,13 @@ script ARPlacement : ConquerorScript
         }
     }
 
-    // It was put where nothing had been seen yet, on the floor carried on. When the surface there is seen and lies somewhere else, it goes onto it instead of
-    // hanging in the air
+    // It was put where nothing had been seen yet, on the floor carried on. When the surface there is seen and lies a little higher or lower, it goes onto it
     func MakeSure(p)
     {
-        var hit = PlaneHit(p.unsure);
-        if (hit == null || hit.found != true) { return; }
+        var o = p.unsure.origin;
+        var d = p.unsure.direction;
+        var hit = InvokeMethod(session, "RaycastLive", o.x, o.y, o.z, d.x, d.y, d.z);
+        if (hit == null || hit.found != true || !Suits(p.item, hit)) { return; }
         p.unsure = null;
         p.key = hit.key;
         if (MathAbs(hit.y - p.home.y) < 0.06) { return; }
@@ -369,25 +388,32 @@ script ARPlacement : ConquerorScript
         Anchor(p);
     }
 
-    // Along the surface under the finger, also from the floor onto a table and back
+    // Along the floor under the finger, the vase also from the floor onto a table and back. Where it cannot stand it stays at the last place it could
     func DragLive(p, ray, dt)
     {
         if (ray == null) { return; }
-        var hit = PlaneHit(ray);
-        if (hit != null && MathAbs(hit.y - p.home.y) > 0.03)
+        if (p.item == "Vase")
         {
-            p.key = hit.key;
-            p.home.y += (hit.y - p.home.y) * (1.0 - MathExp(-12.0 * dt));
+            var o = ray.origin;
+            var d = ray.direction;
+            var under = InvokeMethod(session, "RaycastLive", o.x, o.y, o.z, d.x, d.y, d.z);
+            if (under != null && under.stands != "")
+            {
+                p.key = under.key;
+                if (MathAbs(under.y - p.home.y) > 0.03) { p.home.y += (under.y - p.home.y) * (1.0 - MathExp(-12.0 * dt)); }
+            }
         }
-        else if (hit != null) { p.key = hit.key; }
         var g = PlaneAtHeight(ray, p.home.y);
         if (g == null) { return; }
-        var eye = EntityGetWorldPosition(camera);
         var x = g.x + dragOffset.x;
         var z = g.z + dragOffset.z;
-        var far = MathSqrt((x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z));
-        var reach = GetScriptField(session, "reach");
-        if (far > reach) { x = eye.x + (x - eye.x) * reach / far; z = eye.z + (z - eye.z) * reach / far; }
+        // Along a wall it slides
+        if (GroundAt(p.item, x, p.home.y, z) == null)
+        {
+            if (GroundAt(p.item, x, p.home.y, p.home.z) != null) { z = p.home.z; }
+            else if (GroundAt(p.item, p.home.x, p.home.y, z) != null) { x = p.home.x; }
+            else { refused = 1.0; return; }
+        }
         p.home = {x: x, y: p.home.y, z: z};
         p.unsure = null;
         EntitySetWorldPosition(p.e, x, p.home.y, z);
@@ -398,8 +424,12 @@ script ARPlacement : ConquerorScript
     {
         if (waiting == null) { return; }
         waiting.time -= dt;
+        refused = MathMax(refused, 0.1);
+        var now = selectedItem;
+        selectedItem = waiting.item;
         var hit = lost > 0.0 || !lookNow ? null : PlaneHit(waiting.ray);
         if (hit != null) { Place(hit); }
+        selectedItem = now;
         if (hit != null || waiting.time <= 0.0) { waiting = null; }
     }
 
@@ -420,13 +450,16 @@ script ARPlacement : ConquerorScript
         if (state == "Waiting for camera permission") { return "ALLOW THE CAMERA TO SEE YOUR ROOM"; }
         if (state == "Initializing") { return "STARTING THE AR SESSION..."; }
         if (state == "Limited") { return "TRACKING LIMITED  -  MOVE THE DEVICE MORE SLOWLY"; }
-        if (planes == 0 && placed.Count == 0) { return "MOVE YOUR DEVICE SLOWLY TO FIND SURFACES"; }
+        if (live && GetScriptField(session, "floorFound") != true) { return "MOVE THE DEVICE SLOWLY OVER THE FLOOR"; }
+        if (planes == 0 && placed.Count == 0 && !live) { return "MOVE YOUR DEVICE SLOWLY TO FIND SURFACES"; }
+        if (live && refused > 0.0) { return selectedItem == "Vase" ? "THE VASE STANDS ON THE FLOOR OR ON A TABLE" : "THE " + StringToUpper(selectedItem) + " STANDS ON THE FLOOR  -  TAP THE DOTS"; }
         if (dragging) { return "DRAG ALONG THE SURFACE  -  RELEASE TO DROP"; }
         if (sel >= 0)
         {
             if (touch) { return "DRAG TO MOVE     PINCH TO RESIZE     TWIST TO ROTATE"; }
             return "DRAG TO MOVE     WHEEL TO RESIZE     SHIFT + WHEEL TO ROTATE     DEL TO REMOVE";
         }
+        if (live) { return selectedItem == "Vase" ? "TAP THE FLOOR OR A TABLE TO PLACE THE VASE" : "TAP THE FLOOR TO PLACE THE " + StringToUpper(selectedItem); }
         if (placed.Count == 0) { return "TAP A SURFACE TO PLACE THE " + StringToUpper(selectedItem); }
         return "TAP A SURFACE TO PLACE     TAP AN OBJECT TO SELECT IT";
     }
@@ -436,7 +469,7 @@ script ARPlacement : ConquerorScript
         var state = session >= 0 ? GetScriptField(session, "trackingState") : "Tracking";
         var planes = session >= 0 ? GetScriptField(session, "planeCount") : 0;
         SetText("InstructionText", Instruction());
-        var scanning = state != "Tracking" || (planes == 0 && placed.Count == 0);
+        var scanning = state != "Tracking" || (live ? GetScriptField(session, "floorFound") != true : planes == 0 && placed.Count == 0);
         UISetVisible("ScanIcon", scanning);
         if (scanning) { UISetPosition("ScanIcon", -560 + MathSin(clock * 2.4) * 18.0, -70); UISetRotation("ScanIcon", MathSin(clock * 2.4) * 10.0); }
         SetText("StatusText", "AR SESSION  " + StringToUpper(state) + "     PLANES  " + planes + "     OBJECTS  " + placed.Count);
@@ -463,6 +496,7 @@ script ARPlacement : ConquerorScript
             lookNow = lookAgain <= 0.0;
             if (lookNow) { lookAgain = 0.25; }
             UpdateWaiting(dt);
+            refused = MathMax(0.0, refused - dt);
         }
         foreach (var ev in UIGetEvents())
         {
@@ -584,7 +618,7 @@ script ARPlacement : ConquerorScript
         var hit = PlaneHit(ray);
         waiting = null;
         if (hit != null) { Place(hit); return; }
-        if (live) { waiting = {ray: ray, time: 5.0}; }
+        if (live) { waiting = {ray: ray, time: 5.0, item: selectedItem}; refused = 5.0; }
         Select(-1);
     }
 

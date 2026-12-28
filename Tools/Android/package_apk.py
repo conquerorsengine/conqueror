@@ -259,6 +259,63 @@ def make_tv_banner(icon, out):
     write_png(out, w, h, bytes(px))
 
 
+def icon_look(path):
+    """What the icon is: ("tile", colour of its edge) for a filled square, also with round corners; ("shape", a background it can be seen on) for a logo"""
+    img = read_png_rgba(path)
+    if not img:
+        return "tile", "#1c2438"
+    w, h, data = img
+    at = lambda x, y: data[(y * w + x) * 4:(y * w + x) * 4 + 4]
+    edge = []
+    for i in range(33):
+        x, y = w // 4 + i * (w // 2) // 32, h // 4 + i * (h // 2) // 32
+        edge += [at(x, 1), at(x, h - 2), at(1, y), at(w - 2, y)]
+    filled = [c for c in edge if c[3] > 200]
+    if len(filled) > 0.9 * len(edge):
+        return "tile", "#%02x%02x%02x" % tuple(sum(c[k] for c in filled) // len(filled) for k in range(3))
+    seen = [c for c in (at(x, y) for y in range(0, h, max(h // 64, 1)) for x in range(0, w, max(w // 64, 1))) if c[3] > 128]
+    bright = sum(0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2] for c in seen) / max(len(seen), 1)
+    return "shape", "#1c2438" if bright > 160 else "#ffffff"
+
+
+def write_icon_resources(res, icon):
+    """The launcher icon as an adaptive icon (without one Android puts it small into a white box, in the launcher and on the launch screen) and the launch
+    screen's picture: the icon in its own shape"""
+    kind, colour = icon_look(icon)
+    for folder in ("mipmap-xxxhdpi", "mipmap-anydpi-v26", "drawable-nodpi", "drawable", "values"):
+        (res / folder).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(icon, res / "mipmap-xxxhdpi" / "ic_launcher.png")
+    shutil.copyfile(icon, res / "drawable-nodpi" / "cq_icon.png")
+    # The launcher shows the middle 72 of the layer's 108 dp: a tile fills them, a logo stays inside the circle of 66 dp
+    (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/cq_icon_background"/>
+    <foreground><inset android:drawable="@drawable/cq_icon" android:inset="{'16.6%' if kind == 'tile' else '27%'}"/></foreground>
+</adaptive-icon>
+""", encoding="utf-8")
+    # The launch screen's picture is 288 dp wide, what lies in the circle of 192 dp is seen
+    (res / "drawable" / "cq_splash.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/cq_icon" android:inset="27%"/>
+""", encoding="utf-8")
+    return colour, "#000000" if kind == "tile" else colour
+
+
+def write_theme(res, parent, icon, splash_background):
+    """The app's theme: the system's launch screen (Android 12 and newer always shows one) and the window before the first frame have the same background"""
+    head = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+    base = (f'    <style name="CqApp" parent="{parent}">\n'
+            '        <item name="android:windowBackground">@color/cq_splash_background</item>\n')
+    for folder in ("values", "values-v31"):
+        (res / folder).mkdir(parents=True, exist_ok=True)
+    (res / "values" / "cq_theme.xml").write_text(head + (f'    <color name="cq_icon_background">{icon}</color>\n' if icon else "") +
+                                                 f'    <color name="cq_splash_background">{splash_background}</color>\n' + base + "    </style>\n</resources>\n",
+                                                 encoding="utf-8")
+    (res / "values-v31" / "cq_theme.xml").write_text(head + base +
+        '        <item name="android:windowSplashScreenBackground">@color/cq_splash_background</item>\n'
+        f'        <item name="android:windowSplashScreenAnimatedIcon">{"@drawable/cq_splash" if icon else "@android:color/transparent"}</item>\n'
+        "    </style>\n</resources>\n", encoding="utf-8")
+
+
 def openxr_loader(abi, cache_dir):
     """libopenxr_loader.so for <abi> (the Khronos Android loader; Apache-2.0)"""
     vendored = ENGINE_ROOT / "External" / "openxr" / "android" / abi / "libopenxr_loader.so"
@@ -414,9 +471,6 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
                      '        <activity android:name="com.google.ar.core.InstallActivity" android:configChanges="keyboardHidden|orientation|screenSize"\n'
                      '            android:excludeFromRecents="true" android:exported="false" android:launchMode="singleTop"\n'
                      '            android:theme="@android:style/Theme.Material.Light.Dialog.Alert"/>\n')
-    # In a car the system bars cannot be hidden: with a non-fullscreen theme and a target SDK without the
-    # edge-to-edge enforcement the window goes into the area between the bars
-    theme = "@android:style/Theme.DeviceDefault.NoActionBar" if automotive else "@android:style/Theme.NoTitleBar.Fullscreen"
     target_sdk = AUTOMOTIVE_TARGET_SDK if automotive else TARGET_SDK
     icon_attr = ' android:icon="@mipmap/ic_launcher"' if icon else ""
     if banner:
@@ -455,7 +509,7 @@ def manifest_xml(package, label, version_code, version_name, orientation, automo
 {app_meta}        <activity android:name="android.app.NativeActivity" android:exported="true"
             android:configChanges="{config_changes}"
             android:screenOrientation="{orientation}" android:launchMode="singleTask"
-            android:theme="{theme}"{resizable}>
+            android:theme="@style/CqApp"{resizable}>
             <meta-data android:name="android.app.lib_name" android:value="conqueror"/>
 {layout}            <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -570,16 +624,18 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="cq_apk_") as tmp:
         tmp = Path(tmp)
-        # Launcher icon: res/mipmap-xxxhdpi/ic_launcher.png (Android scales it for the other densities)
+        # Launcher icon and launch screen
         icon = Path(args.icon) if args.icon else None
         res_flags = []
         has_icon = bool(icon and icon.is_file())
+        icon_background, splash_background = None, "#000000"
         if has_icon:
-            mip = tmp / "res" / "mipmap-xxxhdpi"
-            mip.mkdir(parents=True)
-            shutil.copyfile(icon, mip / "ic_launcher.png")
+            icon_background, splash_background = write_icon_resources(tmp / "res", icon)
         elif args.icon:
             log(f"icon not found: {args.icon} (APK without a launcher icon)")
+        # In a car the system bars cannot be hidden: with a non-fullscreen theme and a target SDK without the edge-to-edge enforcement the window goes into the
+        # area between the bars
+        write_theme(tmp / "res", "android:Theme.DeviceDefault.NoActionBar" if args.automotive else "android:Theme.NoTitleBar.Fullscreen", icon_background, splash_background)
         # The Android TV banner (the TV launcher shows it instead of the icon)
         has_banner = False
         if args.tv:
@@ -590,9 +646,8 @@ def main():
             else:
                 make_tv_banner(icon if has_icon else None, drawable / "banner.png")
             has_banner = True
-        if has_icon or has_banner:
-            run([aapt2, "compile", "--dir", tmp / "res", "-o", tmp / "res.zip"])
-            res_flags = ["-R", tmp / "res.zip", "--auto-add-overlay"]
+        run([aapt2, "compile", "--dir", tmp / "res", "-o", tmp / "res.zip"])
+        res_flags = ["-R", tmp / "res.zip", "--auto-add-overlay"]
         # ARCore: the AAR's resources (the install activity's layout and texts) are linked, the R class is
         # generated
         arcore_dir = None

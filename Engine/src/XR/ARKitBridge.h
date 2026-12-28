@@ -2,6 +2,7 @@
 
 #include "XR/ARCore.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,16 @@ namespace Conqueror::ARKitBridge
         ARCore::LightEstimate Light;
     };
     void Update(std::string& state, std::string& error, std::string& failure, std::vector<ARCore::Plane>& planes, Room& room);
+    // The current camera picture (its Y plane, only valid during the call) with the camera's own pose; nothing is called without one
+    struct Frame
+    {
+        const uint8_t* Pixels = nullptr;
+        int Width = 0, Height = 0, RowBytes = 0;
+        glm::vec2 Focal{ 0.0f }, Center{ 0.0f };   // pixels
+        glm::vec3 Position{ 0.0f };
+        glm::mat3 Orientation{ 1.0f };             // x right, y up in the picture, looking along -z
+    };
+    void CameraFrame(const std::function<void(const Frame&)>& use);
     uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation);
     ARCore::AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation);
     void RemoveAnchor(uint64_t anchor);

@@ -64,6 +64,9 @@ namespace Conqueror
             float Distance = 0.0f;
             bool Floor = false;       // RaycastSurface: it is the floor of the room
             bool Found = true;        // RaycastSurface: something was found at this very place, not only the floor carried on
+            // RaycastSurface: what can stand there. Floor: the floor of the room as the camera pictures show it. Raised: a table, a bed, a box. None: nothing is known
+            // there, or the place lies behind a wall or in a mirror
+            enum class Ground : int { None = 0, Floor, Raised } Stands = Ground::None;
         };
 
         // Project setting (XR Plug-in Management > ARCore) and Android
@@ -111,6 +114,7 @@ namespace Conqueror
             std::vector<Plane> Planes;
             std::vector<glm::vec4> Points;       // feature points, w: confidence
             std::vector<int32_t> PointIds;       // their numbers, empty: numbered from 0
+            std::string Picture;                 // a file: what the camera sees from here (FovY from top to bottom)
             LightEstimate Light;
             glm::vec3 Correction{ 0.0f };        // the device's correction of its position since the anchors were made
         };

@@ -1,4 +1,5 @@
 #include "ARCore.h"
+#include "ARFloor.h"
 #include "ARSurfaces.h"
 
 #include "Core/Logging/Log.h"
@@ -8,6 +9,7 @@
 #include "Renderer/RHI/Texture.h"
 
 #include <glad/glad.h>
+#include <stb_image.h>
 #endif
 
 #include <algorithm>
@@ -41,6 +43,10 @@ namespace Conqueror::ARCore
         std::string s_Failure;
         std::vector<Plane> s_Planes;
         SurfaceMap s_Surfaces;
+        FloorFinder s_Finder;          // the floor in the camera pictures
+        Floor s_Floor;                 // what both together say
+        uint32_t s_FinderVersion = 0;
+        uint64_t s_SurfacesVersion = 0;
         LightEstimate s_Light;
         uint64_t s_PlanesVersion = 0, s_PlanesSignature = 0;
         std::chrono::steady_clock::time_point s_LastUpdate{};
@@ -49,11 +55,81 @@ namespace Conqueror::ARCore
         {
             s_Planes.clear();
             s_Surfaces.Reset();
+            s_Finder.Reset();
+            const uint64_t version = s_Floor.Version + 1;
+            s_Floor = {};
+            s_Floor.Version = version;
             s_Light = {};
             s_Failure.clear();
             ++s_PlanesVersion;
             s_PlanesSignature = 0;
             s_LastUpdate = {};
+        }
+
+        double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+        // A picture of the camera for the floor search. shrink() makes it: it is only called when the device has moved enough for a new one
+        template<typename Shrink>
+        void AddPicture(const glm::vec3& position, const glm::mat3& orientation, Shrink&& shrink)
+        {
+            const double time = Now();
+            if (!s_Finder.Wants(position, PictureRotation(orientation), time))
+                return;
+            const Floor& floor = s_Surfaces.GetFloor();
+            GreyPicture picture = shrink(time);
+            if (!picture.Pixels.empty())
+                s_Finder.Add(std::move(picture), floor.Known ? &floor.Height : nullptr);
+        }
+
+        // The planes and feature points give the floor's height, the camera pictures its shape. A lower floor that only the pictures show is the floor
+        void JoinFloor()
+        {
+            const Floor& points = s_Surfaces.GetFloor();
+            const FloorFinder::Result& seen = s_Finder.Update();
+            const bool shape = seen.HeightKnown && seen.Area > 0.25f, lower = shape && points.Known && seen.Height < points.Height - 0.2f;
+            s_Floor.Known = points.Known || shape;
+            s_Floor.Estimated = points.Known ? points.Estimated : true;
+            s_Floor.Height = points.Known && !lower ? points.Height : seen.Height;
+            const bool take = shape && std::abs(seen.Height - s_Floor.Height) < 0.12f;
+            if (take ? seen.Version != s_FinderVersion : points.Version != s_SurfacesVersion)
+            {
+                s_FinderVersion = take ? seen.Version : 0;
+                s_SurfacesVersion = take ? 0 : points.Version;
+                s_Floor.Outline = take ? seen.Outline : points.Outline;
+                s_Floor.Area = take ? seen.Area : points.Area;
+                ++s_Floor.Version;
+            }
+        }
+
+        // A wall the device found stands between the camera and this place
+        bool BehindWall(const glm::vec3& origin, const glm::vec3& point)
+        {
+            for (const Plane& plane : s_Planes)
+            {
+                if (plane.Type != 2 || plane.Polygon.size() < 3)
+                    continue;
+                const glm::vec3 normal = plane.Rotation * glm::vec3(0.0f, 1.0f, 0.0f), way = point - origin;
+                const float slope = glm::dot(way, normal);
+                if (std::abs(slope) < 1e-4f)
+                    continue;
+                const float t = glm::dot(plane.Position - origin, normal) / slope;
+                if (t <= 0.0f || (1.0f - t) * glm::length(way) < 0.08f)
+                    continue;
+                // The found part of the wall reaches down to the floor, also where the device has not seen it
+                const glm::vec3 across = glm::normalize(glm::cross(normal, glm::vec3(0.0f, 1.0f, 0.0f)) + glm::vec3(1e-6f, 0.0f, 0.0f)), cut = origin + way * t;
+                float low = 1e9f, high = -1e9f, top = -1e9f;
+                for (const glm::vec2& v : plane.Polygon)
+                {
+                    const glm::vec3 p = plane.Position + plane.Rotation * glm::vec3(v.x, 0.0f, v.y);
+                    low = std::min(low, glm::dot(p, across));
+                    high = std::max(high, glm::dot(p, across));
+                    top = std::max(top, p.y);
+                }
+                const float side = glm::dot(cut, across);
+                if (side > low - 0.02f && side < high + 0.02f && cut.y < top + 0.02f)
+                    return true;
+            }
+            return false;
         }
 
         // The part all devices share, after a new frame: which plane is the floor, did a plane change, the light without flicker
@@ -64,6 +140,10 @@ namespace Conqueror::ARCore
                                                                                 : std::clamp(std::chrono::duration<float>(now - s_LastUpdate).count(), 0.0f, 0.25f);
             s_LastUpdate = now;
             s_Surfaces.Update(s_Planes, camera, seconds);
+            JoinFloor();
+            for (Plane& plane : s_Planes)
+                if (plane.Type == 0 && s_Floor.Known)
+                    plane.Label = std::abs(plane.Position.y - s_Floor.Height) < 0.08f ? SurfaceLabel::Floor : plane.Label == SurfaceLabel::Floor ? SurfaceLabel::Raised : plane.Label;
             uint64_t signature = 1469598103934665603ull;
             const auto mix = [&signature](uint64_t v) { signature = (signature ^ v) * 1099511628211ull; };
             const auto place = [&mix](float v) { mix((uint64_t)(int64_t)std::lround(v * 500.0f)); };   // 2 mm
@@ -117,19 +197,46 @@ namespace Conqueror::ARCore
     const std::string& GetTrackingFailure() { return s_Failure; }
     const std::vector<Plane>& GetPlanes() { return s_Planes; }
     uint64_t PlanesVersion() { return s_PlanesVersion; }
-    const Floor& GetFloor() { return s_Surfaces.GetFloor(); }
+    const Floor& GetFloor() { return s_Floor; }
     const LightEstimate& GetLightEstimate() { return s_Light; }
     bool RaycastSurface(const glm::vec3& origin, const glm::vec3& direction, float reach, HitResult& out)
     {
-        SurfaceHit hit;
-        if (!IsRunning() || glm::dot(direction, direction) < 1e-8f || !s_Surfaces.Hit(s_Planes, origin, glm::normalize(direction), reach, hit))
+        using Ground = HitResult::Ground;
+        if (!IsRunning() || glm::dot(direction, direction) < 1e-8f)
             return false;
-        out.Point = hit.Point;
+        const glm::vec3 way = glm::normalize(direction);
+        SurfaceHit hit;
+        const bool met = s_Surfaces.Hit(s_Planes, origin, way, reach, hit);
+        // Where the ray meets the floor
+        const FloorFinder::Result& seen = s_Finder.Get();
+        glm::vec3 floor(0.0f);
+        bool onFloor = false, sure = false;
+        if (s_Floor.Known && way.y < -0.02f && s_Floor.Height < origin.y - 0.2f)
+        {
+            floor = origin + way * ((s_Floor.Height - origin.y) / way.y);
+            if (glm::distance(glm::vec2(floor.x, floor.z), glm::vec2(origin.x, origin.z)) <= reach && !BehindWall(origin, floor))
+            {
+                sure = FloorFinder::Inside(seen, floor.x, floor.z);
+                onFloor = sure || FloorFinder::Allows(seen, origin, floor.x, floor.z);
+                // Before the pictures have said anything about this place: a plane of the device. Without pictures (a device that gives none) the feature points
+                for (const Plane& plane : s_Planes)
+                    onFloor = onFloor || (plane.Type == 0 && (!plane.Estimated || !seen.HeightKnown) && plane.Label == SurfaceLabel::Floor && !FloorFinder::Blocked(seen, floor.x, floor.z) &&
+                                          InsidePlane(plane, floor.x, floor.z));
+            }
+        }
+        // Something higher stands in the way of the ray: a found plane, or many points where the pictures do not show the floor
+        const bool raised = met && !hit.Floor && hit.Local && hit.Point.y > s_Floor.Height + 0.05f && (hit.PlaneId != 0 || (!sure && hit.Support > 1.5f)) &&
+                            !BehindWall(origin, hit.Point);
+        if (!met && !onFloor)
+            return false;
+        out = {};
+        out.Point = onFloor && !raised ? floor : hit.Point;
         out.Normal = { 0.0f, 1.0f, 0.0f };
-        out.PlaneId = hit.PlaneId;
-        out.Distance = glm::distance(hit.Point, origin);
-        out.Floor = hit.Floor;
-        out.Found = hit.Local;
+        out.PlaneId = onFloor && !raised && !hit.Floor ? 0 : hit.PlaneId;
+        out.Distance = glm::distance(out.Point, origin);
+        out.Floor = !raised && (onFloor || hit.Floor);
+        out.Found = raised || sure || (met && hit.Local);
+        out.Stands = raised ? Ground::Raised : onFloor ? Ground::Floor : Ground::None;
         return true;
     }
 
@@ -159,6 +266,11 @@ namespace Conqueror::ARCore
             return;
         if (!room.Points.empty())
             s_Surfaces.AddPoints(&room.Points[0].x, room.Ids.data(), (int)room.Points.size(), position);
+        ARKitBridge::CameraFrame([](const ARKitBridge::Frame& frame) {
+            AddPicture(frame.Position, frame.Orientation, [&frame](double time) {
+                return ShrinkPicture(frame.Pixels, frame.Width, frame.Height, frame.RowBytes, 1, frame.Focal, frame.Center, frame.Position, frame.Orientation, time);
+            });
+        });
         AfterUpdate(position, room.Light);
     }
     uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation) { return ARKitBridge::CreateAnchor(position, rotation); }
@@ -238,6 +350,18 @@ namespace Conqueror::ARCore
             if (!s_Device->Points.empty())
                 s_Surfaces.AddPoints(&s_Device->Points[0].x, s_Device->PointIds.size() == s_Device->Points.size() ? s_Device->PointIds.data() : nullptr,
                                      (int)s_Device->Points.size(), s_Device->CameraPosition);
+            if (!s_Device->Picture.empty())
+                AddPicture(s_Device->CameraPosition, glm::mat3_cast(s_Device->CameraRotation), [](double time) {
+                    int width = 0, height = 0, channels = 0;
+                    stbi_uc* pixels = stbi_load(s_Device->Picture.c_str(), &width, &height, &channels, 1);
+                    if (!pixels)
+                        return GreyPicture{};
+                    const float focal = 0.5f * (float)height / std::tan(glm::radians(s_Device->FovY) * 0.5f);
+                    GreyPicture picture = ShrinkPicture(pixels, width, height, width, 1, glm::vec2(focal), 0.5f * glm::vec2((float)width - 1.0f, (float)height - 1.0f),
+                                                        s_Device->CameraPosition, glm::mat3_cast(s_Device->CameraRotation), time);
+                    stbi_image_free(pixels);
+                    return picture;
+                });
             AfterUpdate(s_Device->CameraPosition, s_Device->Light);
         }
         if (!s_Test)
@@ -331,7 +455,7 @@ namespace Conqueror::ARCore
         // ------------------------------------------------------------ ARCore C API (our own declarations for interop;
         // Google's header is not in the repository). The types are opaque, the enums int32_t (arcore_c_api.h AR_DEFINE_ENUM)
         struct ArSession; struct ArConfig; struct ArFrame; struct ArCamera; struct ArPose; struct ArTrackable; struct ArTrackableList;
-        struct ArHitResult; struct ArHitResultList; struct ArAnchor; struct ArPointCloud; struct ArLightEstimate;
+        struct ArHitResult; struct ArHitResultList; struct ArAnchor; struct ArPointCloud; struct ArLightEstimate; struct ArImage; struct ArCameraIntrinsics;
         using ArStatus = int32_t;
         constexpr int32_t AR_SUCCESS = 0, AR_ERROR_SESSION_PAUSED = -3, AR_ERROR_CAMERA_PERMISSION_NOT_GRANTED = -9;
         constexpr int32_t AR_AVAILABILITY_UNKNOWN_CHECKING = 1, AR_AVAILABILITY_SUPPORTED_NOT_INSTALLED = 201,
@@ -413,7 +537,20 @@ namespace Conqueror::ARCore
             X(void, ArLightEstimate_destroy, (ArLightEstimate*)) \
             X(void, ArFrame_getLightEstimate, (const ArSession*, const ArFrame*, ArLightEstimate*)) \
             X(void, ArLightEstimate_getState, (const ArSession*, const ArLightEstimate*, int32_t*)) \
-            X(void, ArLightEstimate_getColorCorrection, (const ArSession*, const ArLightEstimate*, float*))
+            X(void, ArLightEstimate_getColorCorrection, (const ArSession*, const ArLightEstimate*, float*)) \
+            X(void, ArCamera_getPose, (const ArSession*, const ArCamera*, ArPose*)) \
+            X(void, ArCamera_getImageIntrinsics, (const ArSession*, const ArCamera*, ArCameraIntrinsics*)) \
+            X(void, ArCameraIntrinsics_create, (const ArSession*, ArCameraIntrinsics**)) \
+            X(void, ArCameraIntrinsics_destroy, (ArCameraIntrinsics*)) \
+            X(void, ArCameraIntrinsics_getFocalLength, (const ArSession*, const ArCameraIntrinsics*, float*, float*)) \
+            X(void, ArCameraIntrinsics_getPrincipalPoint, (const ArSession*, const ArCameraIntrinsics*, float*, float*)) \
+            X(ArStatus, ArFrame_acquireCameraImage, (ArSession*, ArFrame*, ArImage**)) \
+            X(void, ArImage_getWidth, (const ArSession*, const ArImage*, int32_t*)) \
+            X(void, ArImage_getHeight, (const ArSession*, const ArImage*, int32_t*)) \
+            X(void, ArImage_getPlaneRowStride, (const ArSession*, const ArImage*, int32_t, int32_t*)) \
+            X(void, ArImage_getPlanePixelStride, (const ArSession*, const ArImage*, int32_t, int32_t*)) \
+            X(void, ArImage_getPlaneData, (const ArSession*, const ArImage*, int32_t, const uint8_t**, int32_t*)) \
+            X(void, ArImage_release, (ArImage*))
         struct Api
         {
             #define CQ_AR_MEMBER(ret, name, args) ret (*name) args = nullptr;
@@ -810,6 +947,43 @@ namespace Conqueror::ARCore
             s_Api.ArPointCloud_release(cloud);
         }
 
+        // The camera picture (its Y plane) and the pose of the camera itself: which part of it is the floor?
+        void UpdatePicture(const ArCamera* camera)
+        {
+            float raw[7];
+            glm::vec3 position(0.0f);
+            glm::quat rotation(1.0f, 0.0f, 0.0f, 0.0f);
+            s_Api.ArCamera_getPose(s_Session, camera, s_Pose);
+            s_Api.ArPose_getPoseRaw(s_Session, s_Pose, raw);
+            ReadPose(raw, position, rotation);
+            const glm::mat3 orientation = glm::mat3_cast(rotation);
+            AddPicture(position, orientation, [&](double time) {
+                GreyPicture picture;
+                ArImage* image = nullptr;
+                if (s_Api.ArFrame_acquireCameraImage(s_Session, s_Frame, &image) != AR_SUCCESS || !image)
+                    return picture;
+                int32_t width = 0, height = 0, row = 0, pixel = 0, length = 0;
+                const uint8_t* data = nullptr;
+                s_Api.ArImage_getWidth(s_Session, image, &width);
+                s_Api.ArImage_getHeight(s_Session, image, &height);
+                s_Api.ArImage_getPlaneRowStride(s_Session, image, 0, &row);
+                s_Api.ArImage_getPlanePixelStride(s_Session, image, 0, &pixel);
+                s_Api.ArImage_getPlaneData(s_Session, image, 0, &data, &length);
+                glm::vec2 focal(0.0f), center(0.0f);
+                ArCameraIntrinsics* intrinsics = nullptr;
+                s_Api.ArCameraIntrinsics_create(s_Session, &intrinsics);
+                s_Api.ArCamera_getImageIntrinsics(s_Session, camera, intrinsics);
+                s_Api.ArCameraIntrinsics_getFocalLength(s_Session, intrinsics, &focal.x, &focal.y);
+                s_Api.ArCameraIntrinsics_getPrincipalPoint(s_Session, intrinsics, &center.x, &center.y);
+                s_Api.ArCameraIntrinsics_destroy(intrinsics);
+                if (data && width >= 160 && height >= 120 && pixel >= 1 && row >= width * pixel && focal.x > 1.0f && focal.y > 1.0f &&
+                    (int64_t)length >= (int64_t)row * (height - 1) + (int64_t)(width - 1) * pixel + 1)
+                    picture = ShrinkPicture(data, width, height, row, pixel, focal, center, position, orientation, time);
+                s_Api.ArImage_release(image);
+                return picture;
+            });
+        }
+
         LightEstimate ReadLight()
         {
             LightEstimate light;
@@ -993,13 +1167,14 @@ namespace Conqueror::ARCore
             static const char* const kReasons[] = { "", "BadState", "InsufficientLight", "ExcessiveMotion", "InsufficientFeatures", "CameraUnavailable" };
             s_Failure = reason >= 0 && reason < 6 ? kReasons[reason] : "";
         }
-        s_Api.ArCamera_release(camera);
         if (tracking == AR_TRACKING_STATE_TRACKING)   // otherwise the planes of the last good frame stay
         {
             UpdatePlanes();
             UpdatePoints();
+            UpdatePicture(camera);
             AfterUpdate(s_CamPos, ReadLight());
         }
+        s_Api.ArCamera_release(camera);
     }
 
     uint64_t CreateAnchor(const glm::vec3& position, const glm::quat& rotation)

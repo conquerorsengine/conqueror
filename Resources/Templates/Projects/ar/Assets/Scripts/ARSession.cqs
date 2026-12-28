@@ -7,8 +7,8 @@ using nativebridge;
 // the camera roams (like ARCore / ARKit). Placement casts rays with RaycastPlanes only into the found planes. When the
 // device shakes quickly the tracking becomes "Limited" and detection stops.
 // On a phone with ARCore / ARKit (XR Plug-in Management) the room is the real one: the simulated room is hidden and the camera picture is the
-// background. Every horizontal surface that was found is shown with its outline, the pieces of the floor (ARGetFloor) as one. Anything can stand on any of
-// them; the floor goes on past the part that has been seen so far (ARRaycastSurface).
+// background. Dots show the floor (ARGetFloor) and the raised surfaces found so far. ARRaycastSurface says what can stand at a place: furniture on the floor,
+// small things on a table too, nothing on a wall or in a mirror.
 script ARSession : ConquerorScript
 {
     public int raysPerFrame = 14;
@@ -37,10 +37,11 @@ script ARSession : ConquerorScript
     private int emitTick = 0;
     private bool real = false;              // the live camera (ARCore / ARKit)
     private var floorView = -1;             // live camera: the found part of the floor
-    private var floorLines = [];            // ... and its outlines
     private int floorVersion = -1;
+    private bool floorEmpty = true;
+    private float dotAlpha = 0.8;
     private int planesVersion = -1;
-    private var raised = [];                // live camera: surfaces above the floor {id, y, poly, view, line}
+    private var raised = [];                // live camera: surfaces above the floor {y, view}
     private float shown = 0.0;              // 0..1, the surfaces fade in and out
 
     func Start()
@@ -209,58 +210,26 @@ script ARSession : ConquerorScript
         return e;
     }
 
-    func OutlineView(name, points)
-    {
-        var e = CreateEntity(name);
-        EntityAddComponent(e, "LineRenderer");
-        EntitySetComponentField(e, "LineRenderer", "UseWorldSpace", false);
-        EntitySetComponentField(e, "LineRenderer", "Loop", true);
-        EntitySetComponentField(e, "LineRenderer", "StartWidth", 0.006);
-        EntitySetComponentField(e, "LineRenderer", "EndWidth", 0.006);
-        EntitySetComponentField(e, "LineRenderer", "Emissive", 1.0);
-        var line = [];
-        foreach (var p in points) { line.Add({x: p.x, y: 0.0, z: p.z}); }
-        EntitySetComponentField(e, "LineRenderer", "Positions", line);
-        SetLineAlpha(e, 0.0);
-        return e;
-    }
-
-    func SetLineAlpha(e, a)
-    {
-        var c = {r: 1, g: 1, b: 1, a: a};
-        EntitySetComponentField(e, "LineRenderer", "StartColor", c);
-        EntitySetComponentField(e, "LineRenderer", "EndColor", c);
-    }
-
     func BuildFloor(outline)
     {
         if (floorView < 0) { floorView = SurfaceView("AR Floor"); }
-        MeshSetPolygon(floorView, outline);
-        foreach (var l in floorLines) { EntityDestroy(l); }
-        floorLines = [];
-        foreach (var points in outline) { floorLines.Add(OutlineView("AR Floor Outline", points)); }
+        floorEmpty = !MeshSetPolygon(floorView, outline);
         ShowFloor();
     }
 
     func ShowFloor()
     {
         if (floorView < 0) { return; }
-        var on = shown > 0.004 && floorFound;
+        var on = shown > 0.004 && floorFound && !floorEmpty;
         EntitySetActive(floorView, on);
-        foreach (var l in floorLines) { EntitySetActive(l, on); }
         if (!on) { return; }
         EntitySetPosition(floorView, 0, floorHeight + 0.004, 0);
-        EntitySetColor(floorView, {r: 1, g: 1, b: 1, a: 0.35 * shown});
-        foreach (var l in floorLines)
-        {
-            EntitySetPosition(l, 0, floorHeight + 0.006, 0);
-            SetLineAlpha(l, 0.9 * shown);
-        }
+        EntitySetColor(floorView, {r: 1, g: 1, b: 1, a: dotAlpha * shown});
     }
 
     func BuildRaised()
     {
-        foreach (var r in raised) { EntityDestroy(r.view); EntityDestroy(r.line); }
+        foreach (var r in raised) { EntityDestroy(r.view); }
         raised = [];
         planeCount = 0;
         foreach (var p in ARGetPlanes())
@@ -268,9 +237,9 @@ script ARSession : ConquerorScript
             if (p.type != "Horizontal" || p.boundary.Count < 3) { continue; }
             planeCount++;
             if (p.label == "Floor") { continue; }       // drawn in one piece by BuildFloor
-            var r = {id: "" + p.id, y: p.position.y, poly: p.boundary, view: SurfaceView("AR Surface " + p.id), line: -1};
+            if (floorFound && p.position.y < floorHeight + 0.08) { continue; }       // seen in a shiny floor
+            var r = {y: p.position.y, view: SurfaceView("AR Surface " + p.id)};
             MeshSetPolygon(r.view, [p.boundary]);
-            r.line = OutlineView("AR Surface Outline", p.boundary);
             raised.Add(r);
         }
         ShowRaised();
@@ -282,12 +251,9 @@ script ARSession : ConquerorScript
         foreach (var r in raised)
         {
             EntitySetActive(r.view, on);
-            EntitySetActive(r.line, on);
             if (!on) { continue; }
             EntitySetPosition(r.view, 0, r.y + 0.004, 0);
-            EntitySetColor(r.view, {r: 1, g: 1, b: 1, a: 0.35 * shown});
-            EntitySetPosition(r.line, 0, r.y + 0.006, 0);
-            SetLineAlpha(r.line, 0.9 * shown);
+            EntitySetColor(r.view, {r: 1, g: 1, b: 1, a: dotAlpha * 0.6 * shown});
         }
     }
 
@@ -323,12 +289,13 @@ script ARSession : ConquerorScript
         }
     }
 
-    // Live camera: a ray to the surface it meets, {point, key, y, found} or null. found = false: nothing was seen there yet, the floor goes on
+    // Live camera: a ray to the surface it meets, {point, key, y, found, stands} or null. found = false: nothing was seen there yet, the floor goes on.
+    // stands: "Floor", "Raised" (a table, a bed) or "" (nothing can stand there: behind a wall, in a mirror, not looked at yet)
     func RaycastLive(ox, oy, oz, dx, dy, dz)
     {
         var hit = ARRaycastSurface(ox, oy, oz, dx, dy, dz, reach);
         if (hit == null) { return null; }
-        return {point: hit.point, key: hit.floor ? "floor" : "surface", y: hit.point.y, found: hit.found};
+        return {point: hit.point, key: hit.floor ? "floor" : "surface", y: hit.point.y, found: hit.found, stands: hit.stands};
     }
 
     // The simulated room, its lamps and the effects made for a whole drawn room turn off. What is left to draw are a few objects over the

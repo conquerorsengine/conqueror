@@ -1847,7 +1847,7 @@ namespace Conqueror::CQS
             m->Entries["distance"] = Value::MakeFloat(hit.Distance);
             return Value::MakeObject(m);
         }, 2);
-        // ARRaycastSurface(x, y, z, dx, dy, dz, reach = 8) -> {point, normal, plane, distance, floor, found} | null (a ray of the world, e.g. ScreenPointToRay)
+        // ARRaycastSurface(x, y, z, dx, dy, dz, reach = 8) -> {point, normal, plane, distance, floor, found, stands} | null (a ray of the world, e.g. ScreenPointToRay)
         vm->DefineNative("ARRaycastSurface", [](int argc, Value* args) -> Value {
             ARCore::HitResult hit;
             if (!ARCore::RaycastSurface({ Num(argc, args, 0), Num(argc, args, 1), Num(argc, args, 2) }, { Num(argc, args, 3), Num(argc, args, 4), Num(argc, args, 5) },
@@ -1860,6 +1860,8 @@ namespace Conqueror::CQS
             m->Entries["distance"] = Value::MakeFloat(hit.Distance);
             m->Entries["floor"] = Value::MakeBool(hit.Floor);
             m->Entries["found"] = Value::MakeBool(hit.Found);
+            constexpr const char* kStands[] = { "", "Floor", "Raised" };
+            m->Entries["stands"] = Value::MakeString(kStands[(int)hit.Stands]);
             return Value::MakeObject(m);
         }, -1);
         // XRHaptic(hand, amplitude 0..1, seconds): controller vibration

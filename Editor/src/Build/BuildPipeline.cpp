@@ -1611,7 +1611,7 @@ namespace Conqueror::Editor
                     cmd += " --key-alias \"" + ap.KeyAlias + "\"";
                 // Launcher icon: the project's icon or the engine icon
                 const fs::path icon = !o.Config.Player.Icon.empty() ? o.ProjectDir / o.Config.Player.Icon
-                                                                     : root / "Resources" / "Logo" / "AppIcon" / "conqueror_256.png";
+                                                                     : root / "Resources" / "Logo" / "AppIcon" / "conqueror_512.png";
                 if (fs::exists(icon, ec) && quoted(icon.string()))
                     cmd += " --icon \"" + icon.string() + "\"";
             }

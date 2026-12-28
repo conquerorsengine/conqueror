@@ -121,8 +121,8 @@ colour while the first scene loads behind them. *Splash Logo* (a project `.png`)
 
 The window and taskbar icon is the project's *Default Icon*, or the engine icon when it is empty. Windows executables
 carry the engine icon as a resource, Linux and FreeBSD builds include `<Product>.png` next to the game (the window's
-application id is the product name, so a desktop entry with that name shows the icon), and APKs get it as the launcher
-icon. The engine logo and icons are vector based: `Resources/Logo/*.svg` (made by `Tools/Branding/make_logo_svg.py`)
+application id is the product name, so a desktop entry with that name shows the icon). APKs get it as an adaptive launcher
+icon and on the launch screen: a square icon fills the launcher's shape, a logo with a transparent background stands on white, or on a dark blue if it is bright. The engine logo and icons are vector based: `Resources/Logo/*.svg` (made by `Tools/Branding/make_logo_svg.py`)
 and `Resources/Logo/AppIcon` (`Tools/Branding/make_icons.py`).
 
 ## Platform settings

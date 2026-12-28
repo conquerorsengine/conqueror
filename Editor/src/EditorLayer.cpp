@@ -3,6 +3,7 @@
     #define GLFW_INCLUDE_NONE
 #endif
 #include "XR/ARCore.h"
+#include "XR/ARFloor.h"
 #include "Renderer/SceneDepth.h"
 #include "Scene/GodotNodes.h"
 #include "Core/Utils/ShellCompat.h"
@@ -8059,7 +8060,8 @@ namespace Conqueror::Editor
         // the anchors run as on a phone.  on | off | state <state> [<failure>] | camera <x> <y> <z> [<pitch> <yaw>] [<fov>]
         // | plane <id> <up | down> <y> <x0> <z0> <x1> <z1> | remove <id> | points <y> <x0> <z0> <x1> <z1> <count> | light <intensity> [<r> <g> <b>]
         // | correct <x> <y> <z> (the device corrects its position: the anchors move by it) | frame <file> (one picture of a recorded room: a line
-        // "camera <x> <y> <z> <qx> <qy> <qz> <qw> <fov>" and a line "point <number> <x> <y> <z> <confidence>" for every feature point)
+        // "camera <x> <y> <z> <qx> <qy> <qz> <qw> <fov>" a line "point <number> <x> <y> <z> <confidence>" for every feature
+        // point and a line "picture <file>": what the camera sees) | picture <file> | wall <id> <x0> <z0> <x1> <z1> <y0> <y1>
         Automation::RegisterCommand("ar_device", [](const Args& a, std::string& err) {
             const auto value = [&a](size_t i, float otherwise) { return a.size() > i ? std::stof(a[i]) : otherwise; };
             const std::string what = a.size() > 1 ? a[1] : "";
@@ -8138,16 +8140,45 @@ namespace Conqueror::Editor
                         device->PointIds.push_back(id);
                         device->Points.push_back(p);
                     }
+                    else if (word == "picture")
+                        file >> std::quoted(device->Picture);
                 }
+            }
+            else if (what == "picture" && a.size() > 2)
+                device->Picture = a[2] == "none" ? "" : a[2];
+            else if (what == "wall" && a.size() > 8)
+            {
+                ARCore::Plane plane;
+                plane.Id = (uint64_t)std::stoull(a[2]);
+                plane.Type = 2;
+                const glm::vec3 from(value(3, 0.0f), value(7, 0.0f), value(4, 0.0f)), to(value(5, 0.0f), value(8, 0.0f), value(6, 0.0f)), along(to.x - from.x, 0.0f, to.z - from.z);
+                const float hx = glm::length(along) * 0.5f, hz = std::abs(to.y - from.y) * 0.5f;
+                plane.Position = (from + to) * 0.5f;
+                const glm::vec3 x = glm::normalize(along), y = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), x);     // the wall's normal
+                plane.Rotation = glm::quat_cast(glm::mat3(x, y, glm::cross(x, y)));
+                plane.ExtentX = hx * 2.0f;
+                plane.ExtentZ = hz * 2.0f;
+                plane.Polygon = { { -hx, -hz }, { hx, -hz }, { hx, hz }, { -hx, hz } };
+                std::erase_if(device->Planes, [&plane](const ARCore::Plane& p) { return p.Id == plane.Id; });
+                device->Planes.push_back(plane);
             }
             else if (what == "correct" && a.size() > 4)
                 device->Correction = { value(2, 0.0f), value(3, 0.0f), value(4, 0.0f) };
             else
             {
-                err = "ar_device on | off | state | camera | plane | remove | points | light | correct | frame";
+                err = "ar_device on | off | state | camera | plane | wall | remove | points | light | correct | frame | picture";
                 return false;
             }
             return true;
+        });
+        // ar_floor_selftest: the floor search of the AR functions in a drawn room (XR/ARFloorTest.cpp)
+        Automation::RegisterCommand("ar_floor_selftest", [](const Args&, std::string& err) {
+            std::string report;
+            const bool ok = ARCore::FloorSelfTest(report);
+            CQ_CORE_INFO("ar_floor_selftest:\n{0}", report);
+            if (!ok)
+                err = report;
+            return ok;
         });
         // viewport_region: the same statistic on the Viewport (scene view) image
         Automation::RegisterCommand("viewport_region", [this, regionProbe](const Args& a, std::string& err) {
