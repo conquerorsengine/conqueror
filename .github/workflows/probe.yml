@@ -1,0 +1,22 @@
+name: Probe Wayland session
+on: { push: { branches: ["ci/probe24"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  wayland:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y mutter dbus libgtk-3-0t64 libegl1 libgles2 libgl1-mesa-dri mesa-vulkan-drivers libwayland-client0 libwayland-cursor0 libwayland-egl1 libdecor-0-0
+      - run: |
+          set +e; mkdir m out; curl -fsSL "$REL/conquerorsengine-0.59.17-linux-x86_64.tar.gz" | tar xz -C m; B=$(dirname "$(find m -name conquerorsruntime -type f | head -1)"); B=$(realpath $B)
+          mutter --version
+          session() { env -u DISPLAY XDG_SESSION_TYPE=wayland XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1920x1080 -- "$@"; }
+          export CQ_REGRESSION_BIN=$B CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=4
+          session python3 -u Tools/Tests/regression.py --retry 1 --report out/wayland linux_smoke player_window_size game_window 2>&1 | grep -v "libmutter-\(Message\|WARNING\)" | tail -60
+          grep -a -i "wayland\|x11\|Graphics backend" $B/Conqueror.log | head
+          session python3 Tools/Tests/player_run.py --runtime $B/conquerorsruntime --out out/player 2>&1 | tail -15
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe24, path: out, retention-days: 7, if-no-files-found: ignore }
