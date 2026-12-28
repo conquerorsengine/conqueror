@@ -9,8 +9,6 @@ random_seed 7
 wait 30
 focus Game
 render_setting Post.AntiAliasing 0
-play
-wait 20
 create_primitive Cube Wall -1 1 -1.4
 entity create Puff 0 1 0
 comp add Puff ParticleSystemComponent
@@ -22,6 +20,8 @@ comp set Puff ParticleSystemComponent StartColorA 1 0.8 0 1
 comp set Puff ParticleSystemComponent StartColorB 1 0.8 0 1
 comp set Puff ParticleSystemComponent MaxParticles 1
 comp set Puff ParticleSystemComponent RateOverTime 30
+# (started last: the first particle came with the default speed otherwise, and on a slow machine it had moved by the time of the picture)
+play
 wait 90
 screenshot_frames {work}/pse_{matrix}/soft 1
 wait 5
