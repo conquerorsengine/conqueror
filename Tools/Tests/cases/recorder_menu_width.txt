@@ -1,0 +1,15 @@
+# template: fps
+# The user's image of 28 December: the Recorder settings (the small arrow beside Record) were as narrow as their title: "Output Resol...",
+# "Max Duratio...", "Fixed Time St..." and fields a few pixels wide. The menu has a width measured from its longest texts now. Old build: the menu
+# 126 x 260, its fields 24 pixels wide
+timeout 200
+wait 60
+click_item "##recopts"
+wait 10
+screenshot {work}/recorder_menu.png
+expect_item_size "##Popup_3c8b511b" 320 330
+expect_item_size "##value" 180 18 "##Popup_3c8b511b"
+key Escape
+wait 5
+expect_popup none
+quit

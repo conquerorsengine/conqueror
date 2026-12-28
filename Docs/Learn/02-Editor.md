@@ -69,9 +69,13 @@ effects (particles, water, sky) in edit mode as well.
 | Format | MP4, WebM, GIF or a PNG sequence. The video formats need ffmpeg (`Tools/FFmpeg/fetch-ffmpeg` downloads it); without it the Recorder writes a PNG sequence |
 | Output Resolution | The view's size, a preset or a size of your own, for videos and PNG sequences. Another shape is fitted with black bars |
 | Resolution Scale | With the view's size: 25 % to 100 % of it |
+| Frame Rate | 24, 30, 60 or 120 pictures per second |
+| Quality | 0 to 1: a higher value gives a better picture and a bigger file |
 | Record Audio | The game's sound goes into the video; beside a PNG sequence it is `audio.wav` |
 | Fixed Time Step | The game advances exactly one video frame per picture: smooth even when the computer is too slow. Without sound |
 
+| Max Duration (s) | The recording stops by itself after this time; 0 = no limit |
+| Start With Play, Stop With Play | The recording begins when you press Play and ends when you stop |
 The files are in the project's `Recordings` folder.
 
 ## Prefabs
