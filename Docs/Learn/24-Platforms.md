@@ -225,6 +225,9 @@ code for every location, and the window close callback (`ohos.permission.PREPARE
 does the same (the first build compiles the player with Emscripten). `Tools/Web/serve.py <site> --open` serves it locally with the right
 MIME types and COOP / COEP headers (Build And Run starts it).
 
+The editor finds these tools in its own installation. An editor you compiled yourself in a folder outside the source tree finds the source tree
+through that folder's `CMakeCache.txt`; `CQ_ENGINE_SOURCE_DIR` names another one. The same goes for Android, iOS and the cross builds.
+
 * Graphics: WebGL 2 (OpenGL ES 3.0 level). Desktop OpenGL functions WebGL lacks are stubbed (a one-time warning per function); compute
   shader effects (NIS, CMAA 2, FSR 2) and multisample-texture effects (SRAA) are not selectable on such GPUs (also macOS OpenGL 4.1).
 * Threads: off by default (the player runs everything on the browser's main thread and works on any host); with Player Settings >
