@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <memory>
 
 namespace Conqueror::Editor::LoadingScreen
@@ -116,26 +117,31 @@ namespace Conqueror::Editor::LoadingScreen
             return "...";
         }
 
-        // Splash window: an OpenGL context shared with the main window (textures, the ImGui font atlas shared). No title bar (no
+        // Splash window: with OpenGL a context shared with the main window (textures, the ImGui font atlas shared); Vulkan and Metal show the card's picture in a
+        // window without a context (an opaque one of the card's size; the main window stood there empty and still while a project opened). No title bar (no
         // close / minimise / maximise buttons either). On Wayland, since the client cannot centre the window, the window covers the
         // work area, is fully transparent and passes clicks through to the windows below: only the card in the middle shows on
         // screen. On other systems it is the card's size, in the middle of the screen, always on top
         void CreateSplash()
         {
             State& s = S();
-            if (RendererAPI::GetBackend() != RendererAPI::Backend::OpenGL)
-                return;
+            const bool ownContext = RendererAPI::GetBackend() == RendererAPI::Backend::OpenGL;
+#if defined(CQ_PLATFORM_WINDOWS)
+            if (!ownContext)
+                return;   // Windows has a card of its own (WindowsSplash)
+#endif
             GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
             bool wayland = false;
 #if defined(GLFW_PLATFORM_WAYLAND)
-            wayland = glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
+            wayland = ownContext && glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
 #endif
             const float fs = BaseFontSize();
             const int cardW = (int)kCardW, cardH = (int)CardH(kCardW, fs);
             int wx = 0, wy = 0, ww = 0, wh = 0;
             if (GLFWmonitor* mon = glfwGetPrimaryMonitor())
                 glfwGetMonitorWorkarea(mon, &wx, &wy, &ww, &wh);
-            int w = cardW + 2 * (int)kShadow, h = cardH + 2 * (int)kShadow;
+            const int shadow = ownContext ? (int)kShadow : 0;
+            int w = cardW + 2 * shadow, h = cardH + 2 * shadow;
             if (wayland && ww > 0 && wh > 0)
             {
                 w = ww;
@@ -145,12 +151,14 @@ namespace Conqueror::Editor::LoadingScreen
             glfwWindowHint(GLFW_DECORATED, GLFW_FALSE);
             glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
             glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_TRUE);
-            glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_TRUE);
+            glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, ownContext ? GLFW_TRUE : GLFW_FALSE);
+            if (!ownContext)
+                glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
             glfwWindowHint(GLFW_MAXIMIZED, wayland ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, wayland ? GLFW_TRUE : GLFW_FALSE);
             glfwWindowHint(GLFW_FLOATING, wayland ? GLFW_FALSE : GLFW_TRUE);
-            s.Splash = glfwCreateWindow(w, h, "Conqueror's Engine", nullptr, main);
-            if (!s.Splash)
+            s.Splash = glfwCreateWindow(w, h, "Conqueror's Engine", nullptr, ownContext ? main : nullptr);
+            if (!s.Splash && ownContext)
             {
                 glfwWindowHint(GLFW_TRANSPARENT_FRAMEBUFFER, GLFW_FALSE);
                 glfwWindowHint(GLFW_MAXIMIZED, GLFW_FALSE);
@@ -166,12 +174,14 @@ namespace Conqueror::Editor::LoadingScreen
             glfwWindowHint(GLFW_MAXIMIZED, GLFW_FALSE);
             glfwWindowHint(GLFW_MOUSE_PASSTHROUGH, GLFW_FALSE);
             glfwWindowHint(GLFW_FLOATING, GLFW_FALSE);
+            if (!ownContext)
+                glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
             if (!s.Splash)
             {
                 CQ_CORE_WARN("[Loading] Could not open the splash window; the editor opens without it");
                 return;
             }
-            s.Transparent = glfwGetWindowAttrib(s.Splash, GLFW_TRANSPARENT_FRAMEBUFFER) == GLFW_TRUE;
+            s.Transparent = ownContext && glfwGetWindowAttrib(s.Splash, GLFW_TRANSPARENT_FRAMEBUFFER) == GLFW_TRUE;
             s.FullArea = wayland && s.Transparent;
             if (!s.Transparent)
             {
@@ -185,10 +195,13 @@ namespace Conqueror::Editor::LoadingScreen
             if (!wayland && ww > 0 && wh > 0)
                 glfwSetWindowPos(s.Splash, wx + (ww - w) / 2, wy + (wh - h) / 2);
             glfwShowWindow(s.Splash);
-            GLFWwindow* previous = glfwGetCurrentContext();
-            glfwMakeContextCurrent(s.Splash);
-            glfwSwapInterval(0);   // so loading does not wait for vsync
-            glfwMakeContextCurrent(previous);
+            if (ownContext)
+            {
+                GLFWwindow* previous = glfwGetCurrentContext();
+                glfwMakeContextCurrent(s.Splash);
+                glfwSwapInterval(0);   // so loading does not wait for vsync
+                glfwMakeContextCurrent(previous);
+            }
             s.Decorated = glfwGetWindowAttrib(s.Splash, GLFW_DECORATED) == GLFW_TRUE;
             glfwGetWindowSize(s.Splash, &s.SplashW, &s.SplashH);
             CQ_CORE_INFO("[Loading] Splash window {0}x{1} ({2})", s.SplashW, s.SplashH,
@@ -293,12 +306,13 @@ namespace Conqueror::Editor::LoadingScreen
 
             // In a transparent window the outside of the card is fully transparent; otherwise the
             // card's colour
-            if (s.Transparent)
-                imgui->EndInto(s.Splash, 0.0f, 0.0f, 0.0f, 0.0f);
-            else
-                imgui->EndInto(s.Splash, 22.0f / 255.0f, 24.0f / 255.0f, 29.0f / 255.0f, 1.0f);
-            s.LastDraw = std::chrono::steady_clock::now();
-            ++s.Draws;
+            const bool onScreen = s.Transparent ? imgui->EndInto(s.Splash, 0.0f, 0.0f, 0.0f, 0.0f)
+                                               : imgui->EndInto(s.Splash, 22.0f / 255.0f, 24.0f / 255.0f, 29.0f / 255.0f, 1.0f);
+            if (onScreen)
+            {
+                s.LastDraw = std::chrono::steady_clock::now();
+                ++s.Draws;
+            }
         }
     }
 
@@ -354,6 +368,12 @@ namespace Conqueror::Editor::LoadingScreen
             Draw();
         });
         Draw();
+        // Vulkan and Metal: a new window hands out its first picture a moment later (never waited for elsewhere: loading does not stop for the card)
+        for (int i = 0; i < 40 && s.Splash && s.Draws == 0; ++i)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            Draw();
+        }
         CQ_CORE_INFO("[Loading] Opening '{0}'", projectName);
         StartupTrace::Mark("loading: opening project " + projectName);
         if (!StartupTrace::PreviousProblem().empty())
@@ -393,6 +413,7 @@ namespace Conqueror::Editor::LoadingScreen
         GLFWwindow* main = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
         if (glfwGetCurrentContext() == s.Splash)
             glfwMakeContextCurrent(main);
+        Application::Get().GetImGuiLayer()->ForgetWindow(s.Splash);
         glfwDestroyWindow(s.Splash);
         s.Splash = nullptr;
         CQ_CORE_INFO("[Loading] Splash window closed");

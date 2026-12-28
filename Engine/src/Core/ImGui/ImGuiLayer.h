@@ -44,10 +44,11 @@ namespace Conqueror
         static const std::vector<std::string>& GetLayoutJumps();
         static void ClearLayoutJumps();
         // Splash window (270): on the next Begin ImGui's display size becomes this (instead of the main window's); EndInto
-        // draws the frame into that window (an OpenGL context shared with the main context) and shows it, then returns to the
-        // main context
+        // draws the frame into that window and shows it (OpenGL: a context of its own shared with the main one; the other graphics APIs show a texture in
+        // it). false: the window was not ready and keeps its picture. ForgetWindow: before that window is destroyed
         static void OverrideNextDisplaySize(float width, float height, float fbScaleX, float fbScaleY);
-        void EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA);
+        bool EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA);
+        void ForgetWindow(void* nativeWindow);
 
     private:
         void LoadFonts();

@@ -9,6 +9,7 @@
 #include "Core/Automation/Automation.h"
 #include "Core/Utils/FileSystem.h"
 #include "Core/Utils/Platform.h"
+#include "Renderer/RHI/GraphicsContext.h"
 #include "Renderer/RHI/RendererAPI.h"
 
 #include <glad/glad.h>
@@ -251,11 +252,61 @@ namespace Conqueror
         s_OverrideScale = ImVec2(fbScaleX, fbScaleY);
     }
 
-    void ImGuiLayer::EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA)
+    namespace
+    {
+        // The picture EndInto draws for a window without a context of its own
+        GLuint s_IntoTexture = 0, s_IntoFramebuffer = 0;
+        int s_IntoWidth = 0, s_IntoHeight = 0;
+
+        void DropIntoPicture()
+        {
+            if (s_IntoFramebuffer)
+                glDeleteFramebuffers(1, &s_IntoFramebuffer);
+            if (s_IntoTexture)
+                glDeleteTextures(1, &s_IntoTexture);
+            s_IntoFramebuffer = s_IntoTexture = 0;
+            s_IntoWidth = s_IntoHeight = 0;
+        }
+    }
+
+    bool ImGuiLayer::EndInto(void* nativeWindow, float clearR, float clearG, float clearB, float clearA)
     {
         KeepNavCursorForNavigationKeys();
         ImGui::Render();
         GLFWwindow* target = static_cast<GLFWwindow*>(nativeWindow);
+        if (GraphicsContext* graphics = Application::Get().GetWindow().GetGraphicsContext(); graphics && !graphics->HasWindowContexts())
+        {
+            int width = 0, height = 0;
+            glfwGetFramebufferSize(target, &width, &height);
+            if (width <= 0 || height <= 0)
+                return false;
+            if (width != s_IntoWidth || height != s_IntoHeight)
+            {
+                DropIntoPicture();
+                glGenTextures(1, &s_IntoTexture);
+                glBindTexture(GL_TEXTURE_2D, s_IntoTexture);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glBindTexture(GL_TEXTURE_2D, 0);
+                glGenFramebuffers(1, &s_IntoFramebuffer);
+                glBindFramebuffer(GL_FRAMEBUFFER, s_IntoFramebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_IntoTexture, 0);
+                s_IntoWidth = width;
+                s_IntoHeight = height;
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, s_IntoFramebuffer);
+            glViewport(0, 0, width, height);
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(clearR, clearG, clearB, clearA);
+            glClear(GL_COLOR_BUFFER_BIT);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            const bool shown = graphics->ShowInWindow(target, s_IntoTexture, nullptr);
+            glFinish();   // handed to the screen now: the main window's next frame may be seconds away
+            OpenGLShader::ForgetCurrentProgram();
+            return shown;
+        }
         GLFWwindow* previous = glfwGetCurrentContext();
         glfwMakeContextCurrent(target);
         int fbw = 0, fbh = 0;
@@ -271,6 +322,16 @@ namespace Conqueror
         OpenGLShader::ForgetCurrentProgram();
         if (ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
             ImGui::UpdatePlatformWindows();
+        return true;
+    }
+
+    void ImGuiLayer::ForgetWindow(void* nativeWindow)
+    {
+        if (GraphicsContext* graphics = Application::Get().GetWindow().GetGraphicsContext(); graphics && !graphics->HasWindowContexts())
+        {
+            DropIntoPicture();
+            graphics->ReleaseWindow(static_cast<GLFWwindow*>(nativeWindow));
+        }
     }
 
     void ImGuiLayer::Begin()

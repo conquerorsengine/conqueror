@@ -1,0 +1,15 @@
+# template: basic3d
+# setup: python3 -I {dir}/assets/installs/fake_player_module.py {bin} create windows-arm64 windows-arm64 conquerorsruntime.exe
+# teardown: python3 -I {dir}/assets/installs/fake_player_module.py {bin} remove windows-arm64
+# A game for Windows on ARM: the player is conquerorsruntime.exe there too. Build compared the platform's name with "Windows" only and looked for a program
+# without .exe ("Player executable not found"), so neither a PC with Windows on ARM nor one with the "Windows Build Support (ARM64)" module could build a game
+wait 30
+build output Builds/PrebuiltWindowsArm64
+build platform "Windows ARM64"
+build start
+wait_until 600000 build expect_done
+build expect_success
+build expect_log "Using the prebuilt Windows ARM64 player of the windows-arm64 module"
+bundle expect_file "Builds/PrebuiltWindowsArm64/Reg_build_prebuilt_windows_arm64.exe"
+bundle expect_file "Builds/PrebuiltWindowsArm64/fake.dll"
+quit

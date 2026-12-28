@@ -2064,7 +2064,7 @@ namespace Conqueror
         // timing race in the driver after new textures are first used on the GPU. Waiting right after the rebuild (before drawing)
         // does not prevent it at all, and waiting only on the first frame is not enough (4 of 5 runs broken); waiting in the first 3
         // frames prevents it completely. It runs only in frames where a target was rebuilt and on a real OpenGL driver (the
-        // translation layers have no glFinish, and need none): the speed of ordinary frames, Hyper-Z and the image do not change
+        // translation layers need none): the speed of ordinary frames, Hyper-Z and the image do not change
         if (m_OpaqueSyncFrames > 0)
             --m_OpaqueSyncFrames;
         if (m_SyncAfterRebuild > 0)

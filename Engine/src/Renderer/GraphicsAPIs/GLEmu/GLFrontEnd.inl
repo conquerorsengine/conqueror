@@ -2408,6 +2408,13 @@
             DispatchComputeGL(0, 0, 0, c.S.Compute.DispatchIndirect, (int64_t)offset);
         }
 
+        // Everything recorded so far is submitted (the pictures of further windows with it) and has ended when this returns
+        void APIENTRY FinishEntry()
+        {
+            if (Live())
+                FlushAndWaitGL();
+        }
+
         void APIENTRY MemoryBarrierEntry(GLbitfield barriers)
         {
             if (Live())
@@ -2845,7 +2852,7 @@
             CQ_VKGL_FN(NamedFramebufferReadBuffer, NamedFramebufferReadBuffer), CQ_VKGL_FN(BlitNamedFramebuffer, BlitNamedFramebuffer),
             CQ_VKGL_FN(CopyImageSubData, CopyImageSubDataEntry), CQ_VKGL_FN(ClearBufferfv, ClearBufferfvEntry), CQ_VKGL_FN(GetBooleani_v, GetBooleani_v),
             CQ_VKGL_FN(BindImageTexture, BindImageTexture), CQ_VKGL_FN(DispatchCompute, DispatchComputeEntry),
-            CQ_VKGL_FN(DispatchComputeIndirect, DispatchComputeIndirectEntry), CQ_VKGL_FN(MemoryBarrier, MemoryBarrierEntry),
+            CQ_VKGL_FN(DispatchComputeIndirect, DispatchComputeIndirectEntry), CQ_VKGL_FN(MemoryBarrier, MemoryBarrierEntry), CQ_VKGL_FN(Finish, FinishEntry),
             CQ_VKGL_FN(TextureBarrier, TextureBarrierEntry), CQ_VKGL_FN(TextureBarrierNV, TextureBarrierEntry),
             CQ_VKGL_FN(NamedBufferStorage, NamedBufferStorage), CQ_VKGL_FN(BufferStorage, BufferStorage),
             CQ_VKGL_FN(ClearNamedBufferData, ClearNamedBufferData), CQ_VKGL_FN(ClearBufferData, ClearBufferData),

@@ -1,8 +1,11 @@
 # template: archviz
+# matrix: CQ_RENDERER=opengl vulkan
 # 270: a loading window while a project opens (like Unity's splash, with our own image): a card, a progress bar, the scene item / model
 # / texture being loaded, the project name, the logo and the version in a separate window without a title bar or buttons. While Archviz
 # loads, the card is redrawn several times and reaches 100 %; the editor window is hidden during loading, and the splash window closes
 # when its first settled frame is shown
+# Vulkan and Metal had no such window: the editor window stood there empty and still until the project was open (the card is a texture shown in a window without
+# a context, GraphicsContext::ShowInWindow; one picture only while glFinish did nothing on the translated graphics APIs)
 wait_until 60000 layout_settled
 wait 5
 loading_screen expect 3

@@ -1123,7 +1123,7 @@ namespace Conqueror::Editor
 
         // 2) The player (runtime) binary
         step(0.08f, "Locating the player executable");
-        const bool targetWindows = platform == "Windows";
+        const bool targetWindows = platform.rfind("Windows", 0) == 0;   // "Windows" and "Windows ARM64"
         fs::path playerBinDir = o.EngineBinDir;     // the player and the DLLs / dylibs
         fs::path playerLibDir;                      // Linux / FreeBSD shared libraries (lib/)
         // 47: the precompiled player of the platform module installed from the Hub (the user installs no toolchain, nothing
