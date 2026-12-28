@@ -2189,7 +2189,8 @@ void ResolveTAA()
     CQ_BRANCH if (shadowCarried)
         feedback = max(feedback, 0.95);
     vec3 frameColour = RGBToYCoCg(current);
-#if !defined(CQ_TAA_CAMERA_STILL) || !CQ_TAA_CAMERA_STILL
+    // (CQ_SMALL_FRAMES, ShaderCompiler.cpp: a software device that cannot run a program this big; there a gap is resolved like every other pixel)
+#if (!defined(CQ_TAA_CAMERA_STILL) || !CQ_TAA_CAMERA_STILL) && !defined(CQ_SMALL_FRAMES)
     CQ_BRANCH if (u_CameraStill == 0 && u_HasCoverageHistory == 1 && u_HistoryValid == 1 && u_HistoryCarry == 0 && u_Variant == 0 && closestDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore
         && !offsetBand)
     {
@@ -2207,7 +2208,7 @@ void ResolveTAA()
         CoverageOut.gba = gapStore;
     }
 #endif
-#if !defined(CQ_TAA_CAMERA_STILL) || CQ_TAA_CAMERA_STILL
+#if (!defined(CQ_TAA_CAMERA_STILL) || CQ_TAA_CAMERA_STILL) && !defined(CQ_SMALL_FRAMES)
     // A standing camera keeps the record as the motion left it: from the first frame it moves again the gap is known. (Measured on while it stood, the programs differed: the one near moving objects has no
     // register left for that, and the first frames of the next motion showed it)
     CQ_BRANCH if (u_CameraStill == 1 && u_HasCoverageHistory == 1 && closestDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore && !offsetBand)
@@ -2770,10 +2771,12 @@ void ResolvePlain()
     // (against the sky, or beside a moving object, the axis samples were not looked at: what lies behind still ends the record of a gap at an edge)
     gapSeen = gapSeen == 0 && seesFar ? -1 : gapSeen;
     bool gapKnown = coverageBefore.a > 0.25 && coverageBefore.g < 0.01;
+#if !defined(CQ_SMALL_FRAMES)
     CQ_BRANCH if (gapSeen <= 0 && gapKnown && GapWide(gapW))
         gapStore = vec3(0.0, 1.0, min(coverageBefore.a + 1.0, 32.0));
     else if (((gapSeen > 0 && coverageBefore.g < 0.01) || (gapKnown && (gapSeen == 0 || GapGoesOn(gapSeen == -1, gapW)))) && !sky && ageBefore > 3.0 && !disoccluded && !edgeDisoccluded && !revealedPD && !nearShadow && !shadowChanged && !shadowShift)
         ResolveGap(prevUV, seen, gapSlide, rawHistory, frameColour, history, feedback, gapStore);
+#endif
     vec3 result = mix(frameColour, history, feedback);
     CoverageOut = vec4(mix(narrowCoverage / max(u_FilterWSum.y, 1e-4), coverageBefore.r, feedback), gapStore);
     float shadowKept = shadowNow;

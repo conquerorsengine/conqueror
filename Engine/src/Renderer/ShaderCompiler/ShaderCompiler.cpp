@@ -260,6 +260,28 @@ namespace Conqueror
             return s_ExplicitLod == 1;
         }
 
+        // Windows on ARM without a graphics driver (a virtual machine): the software device that comes with Windows writes wrong machine code for a pixel shader whose variables do
+        // not fit into a small stack frame (D3D12Core.cpp: "str s0,[x28]", the stack pointer is missing) and ends the program. TAA's program for thin gaps
+        // (Include/TAAFragment.glsl, ResolveGap) is over that size: there the gaps are resolved like every other pixel. CQ_SMALL_FRAMES=0 / 1 sets it (tests)
+        int s_SmallFrames = -1;
+        bool SmallFrames()
+        {
+            if (s_SmallFrames < 0)
+            {
+                if (const char* set = std::getenv("CQ_SMALL_FRAMES"); set && (set[0] == '0' || set[0] == '1'))
+                    return (s_SmallFrames = set[0] - '0') == 1;
+                #if defined(_M_ARM64) || (defined(_WIN32) && defined(__aarch64__))
+                const char* renderer = glad_glGetString ? reinterpret_cast<const char*>(glGetString(GL_RENDERER)) : nullptr;
+                if (!renderer)
+                    return false;
+                s_SmallFrames = std::strstr(renderer, "Microsoft Basic Render") ? 1 : 0;
+                #else
+                s_SmallFrames = 0;
+                #endif
+            }
+            return s_SmallFrames == 1;
+        }
+
         // The graphics cards made by Apple limit a negative texture bias (Include/BiasedTexture.glsl, CQ_BIAS_BY_AXES). The card's own name decides, on every API: Metal's
         // vendor is Apple with an AMD or Intel card too, a browser tells the card only when asked for it. CQ_BIAS_BY_AXES=0 / 1 sets it (tests)
         int s_BiasByAxes = -1;
@@ -388,6 +410,8 @@ namespace Conqueror
                 // The translation layers over Direct3D: explicit LOD in the TAA loops (ExplicitLod)
                 if (ExplicitLod())
                     s_Preamble += "#define CQ_EXPLICIT_LOD 1\n";
+                if (SmallFrames())
+                    s_Preamble += "#define CQ_SMALL_FRAMES 1\n";
                 if (BiasByAxes())
                     s_Preamble += "#define CQ_BIAS_BY_AXES 1\n";
                 s_Preamble += Slots2DDefine();
@@ -644,7 +668,7 @@ namespace Conqueror
                            (profile.UniformBindingLayouts ? "b" : "") + (TextureBudget16() ? "t16" : "") + (Slots2D() < 31 ? "s" + std::to_string(Slots2D()) : std::string()) +
                            // and the explicit-LOD prefix: an output compiled on OpenGL / Vulkan (no prefix) was reused on Direct3D 11, FXC could not
                            // unroll the TAA's loops (error X3511) and the TAA program did not link (the Windows editor under Wine after a Vulkan run)
-                           (ExplicitLod() ? "xl" : "") + (BiasByAxes() ? "ba" : "") + "-v" +
+                           (ExplicitLod() ? "xl" : "") + (BiasByAxes() ? "ba" : "") + (SmallFrames() ? "sf" : "") + "-v" +
                            std::to_string(kCacheVersion));
         for (const auto& [stage, src] : sources)
             h = Fnv1a(std::string(StageName(stage)) + "\n" + src, h);

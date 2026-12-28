@@ -224,13 +224,14 @@ jobs:
       - uses: actions/checkout@v5
       - name: Fetch the DirectX Shader Compiler (Direct3D 12 hardware ray tracing needs dxcompiler.dll + dxil.dll next to the editor and the player)
         shell: bash
-        run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+        run: command -v gh && bash Tools/DXC/fetch-dxc.sh dxc arm64
       - name: Build
         run: |
           cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
           cmake --build build --config Release --parallel 2 -- '/clp:ErrorsOnly;Summary' /v:minimal
       - name: Package
         shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           # Python (the executables are linked against python3NN.dll, the one of this runner): the official embeddable package of the SAME version next to
@@ -252,6 +253,11 @@ jobs:
           test -f $BIN/vcruntime140.dll && test -f $BIN/vcruntime140_1.dll && test -f $BIN/msvcp140.dll
           # Every DLL the executables import must be in the folder or belong to Windows: a missing one stops the release
           python Tools/Release/check_imports.py $BIN
+          # The software device of this runner draws with shorter TAA programs (CQ_SMALL_FRAMES, ShaderCompiler.cpp), so what it compiles here is not what a real graphics card
+          # needs: the compiled programs of the x64 package come first (the same bytecode on every processor)
+          mkdir -p $BIN/ShaderCache/dxbc
+          for i in $(seq 140); do rm -rf x64; gh run download "${X64_RUN:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n dist-windows -D x64 && break; echo "the x64 package is not ready"; sleep 20; done
+          python -c "import glob, os, shutil, sys, zipfile; z = zipfile.ZipFile(glob.glob('x64/conquerorsengine-*-windows-x86_64.zip')[0]); n = [m for m in z.namelist() if '/ShaderCache/dxbc/' in m and not m.endswith('/')]; [shutil.copyfileobj(z.open(m), open(os.path.join(sys.argv[1], os.path.basename(m)), 'wb')) for m in n]; print(len(n), 'compiled programs from the x64 package'); assert len(n) > 100" $BIN/ShaderCache/dxbc
           bash Tools/Release/check_windows_start.sh $BIN
           # The editor the way a user opens it (from the Launcher): fills the shipped shader cache with everything it compiles, then the first start must be quick
           bash Tools/Release/check_launcher_opens_editor.sh $BIN
