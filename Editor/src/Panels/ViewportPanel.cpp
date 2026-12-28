@@ -614,6 +614,7 @@ namespace Conqueror::Editor
             // applied it and drew the hidden view every frame (in Play with the Game tab in front the scene was drawn twice, the
             // FPS halved)
             m_ViewportFocused = false;
+            EditorState::Get().SetViewportFocused(false);   // (a hidden Viewport does not take the tool keys: HandleKeyboardShortcuts)
             m_ViewportHovered = false;
             m_ImageHovered = false;
             m_ViewportSize = { 0.0f, 0.0f };

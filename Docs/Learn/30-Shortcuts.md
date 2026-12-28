@@ -25,15 +25,16 @@ Shortcuts do not fire while you type in a text field.
 
 | Shortcut | Tool |
 |----------|------|
-| Q | No tool (select only) |
-| W | Move |
-| E | Rotate |
-| R | Scale |
+| Q or Ctrl+1 | No tool (select only) |
+| W or Ctrl+2 | Move |
+| E or Ctrl+4 | Rotate |
+| R or Ctrl+3 | Scale |
 | T | Rect (2D) |
 | Y | Universal (move + rotate + scale) |
 | X | Switch the gizmo between Global and Local |
 
-Tool keys are ignored while the right mouse button is held (then W A S D Q E fly the camera).
+While the Scene view has focus, W A S D Q E move the camera, so Q W E R do not change the tool there. Click another panel first, or
+use Ctrl+1 to Ctrl+4, which work in the Scene view too. In the Visual Script window Ctrl+1 to Ctrl+9 set bookmarks instead.
 
 ## Scene view camera
 
