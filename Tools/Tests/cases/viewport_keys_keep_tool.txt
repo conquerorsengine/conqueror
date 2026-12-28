@@ -1,0 +1,58 @@
+# template: fps
+# While the Viewport had the keyboard, W A S D Q E moved its camera and Q W E R switched the ribbon's tool with the same key press (only a held right mouse button kept them apart). Now these
+# keys leave the tool alone there; with another panel focused they choose it as before. Ctrl+1 / 2 / 3 / 4 (Select, Move, Scale, Rotate as in Roblox Studio) work in both places.
+# Old build: the tool is rotate after E in the Viewport
+timeout 200
+wait 60
+focus Viewport
+wait 5
+key ctrl+2
+wait 3
+expect_tool move
+key E
+wait 3
+expect_tool move
+key R
+wait 3
+expect_tool move
+key Q
+wait 3
+expect_tool move
+key ctrl+4
+wait 3
+expect_tool rotate
+key shift+W
+wait 3
+expect_tool rotate
+key ctrl+3
+wait 3
+expect_tool scale
+key ctrl+1
+wait 3
+expect_tool select
+focus Hierarchy
+wait 5
+key W
+wait 3
+expect_tool move
+key E
+wait 3
+expect_tool rotate
+key R
+wait 3
+expect_tool scale
+key Q
+wait 3
+expect_tool select
+key ctrl+2
+wait 3
+expect_tool move
+# The Game tab in front of the Viewport: the hidden Viewport does not hold the keys
+focus Viewport
+wait 5
+focus Game
+wait 5
+key R
+wait 3
+expect_tool scale
+quit

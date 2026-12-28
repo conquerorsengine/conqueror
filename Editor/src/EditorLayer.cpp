@@ -2786,13 +2786,13 @@ namespace Conqueror::Editor
 
         auto toolsGroup = [&]() {
             auto g = BeginRibbonGroup("Tools", 3);
-            if (RibbonButton(ICON_FA_ARROW_POINTER, "Select", "Select / view tool (Q)", gizmo == -1)) setGizmo(-1);
+            if (RibbonButton(ICON_FA_ARROW_POINTER, "Select", "Select / view tool (Q or Ctrl+1)", gizmo == -1)) setGizmo(-1);
             ImGui::SameLine();
-            if (RibbonButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move", "Move (W)", gizmo == ImGuizmo::TRANSLATE)) setGizmo(ImGuizmo::TRANSLATE);
+            if (RibbonButton(ICON_FA_UP_DOWN_LEFT_RIGHT, "Move", "Move (W or Ctrl+2)", gizmo == ImGuizmo::TRANSLATE)) setGizmo(ImGuizmo::TRANSLATE);
             ImGui::SameLine();
-            if (RibbonButton(ICON_FA_ROTATE, "Rotate", "Rotate (E)", gizmo == ImGuizmo::ROTATE)) setGizmo(ImGuizmo::ROTATE);
+            if (RibbonButton(ICON_FA_ROTATE, "Rotate", "Rotate (E or Ctrl+4)", gizmo == ImGuizmo::ROTATE)) setGizmo(ImGuizmo::ROTATE);
             ImGui::SameLine();
-            if (RibbonButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Scale", "Scale (R)", gizmo == ImGuizmo::SCALE)) setGizmo(ImGuizmo::SCALE);
+            if (RibbonButton(ICON_FA_UP_RIGHT_AND_DOWN_LEFT_FROM_CENTER, "Scale", "Scale (R or Ctrl+3)", gizmo == ImGuizmo::SCALE)) setGizmo(ImGuizmo::SCALE);
             ImGui::SameLine();
             if (RibbonButton(ICON_FA_VECTOR_SQUARE, "Rect", "Rect tool (T): drag a 2D object to move it, drag its handles to resize it", gizmo == ViewportPanel::kGizmoRect)) setGizmo(ViewportPanel::kGizmoRect);
             ImGui::SameLine();
@@ -12039,6 +12039,15 @@ namespace Conqueror::Editor
             if (a[1] != now) { err = std::string("state is ") + now; return false; }
             return true;
         });
+        // expect_tool select|move|rotate|scale|rect|transform: the active tool of the ribbon's Tools group
+        Automation::RegisterCommand("expect_tool", [this](const Args& a, std::string& err) {
+            if (a.size() < 2 || !m_ViewportPanel) { err = "expect_tool select|move|rotate|scale|rect|transform"; return false; }
+            const int g = m_ViewportPanel->GetGizmoType();
+            const char* now = g == -1 ? "select" : g == ImGuizmo::TRANSLATE ? "move" : g == ImGuizmo::ROTATE ? "rotate" : g == ImGuizmo::SCALE ? "scale" : g == ViewportPanel::kGizmoRect ? "rect" : "transform";
+            Automation::Report(std::string("TOOL ") + now);
+            if (a[1] != now) { err = std::string("the tool is ") + now; return false; }
+            return true;
+        });
         // expect_gizmo_space global|local: the gizmo orientation (ribbon Snap & Space button, shortcut X)
         Automation::RegisterCommand("expect_gizmo_space", [](const Args& a, std::string& err) {
             if (a.size() < 2) { err = "expect_gizmo_space global|local"; return false; }
@@ -13401,6 +13410,10 @@ namespace Conqueror::Editor
                 if (std::strstr(w->Name, id))
                     panelOwnsKeys = true;
         const bool assetFocus = (m_ContentBrowserPanel && m_ContentBrowserPanel->IsFocused()) || panelOwnsKeys;
+        // Ctrl+1 - 9 are bookmarks in the Visual Script window
+        bool toolKeysTaken = panelOwnsKeys;
+        for (ImGuiWindow* w = GImGui->NavWindow; w && !toolKeysTaken; w = w->ParentWindow)
+            toolKeysTaken = std::strstr(w->Name, "###VisualScript") != nullptr;
 
         // Unity play shortcuts: Ctrl+P Play / Stop, Ctrl+Shift+P Pause / Resume, Ctrl+Alt+P Step (also while the game view is
         // focused)
@@ -13514,13 +13527,22 @@ namespace Conqueror::Editor
             if (m_ShowProfiler)
                 m_PendingFocusWindow = "###Profiler";
         }
+        else if (ctrl && !shift && !io.KeyAlt && !textActive && !toolKeysTaken && m_ViewportPanel && EditorState::Get().IsEditing()
+                 && (ImGui::IsKeyPressed(ImGuiKey_1, false) || ImGui::IsKeyPressed(ImGuiKey_2, false) || ImGui::IsKeyPressed(ImGuiKey_3, false) || ImGui::IsKeyPressed(ImGuiKey_4, false)))
+        {
+            // Roblox Studio: Ctrl+1 Select, Ctrl+2 Move, Ctrl+3 Scale, Ctrl+4 Rotate (a second way to the tools, also while the Viewport has the keyboard)
+            m_ViewportPanel->SetGizmoType(ImGui::IsKeyPressed(ImGuiKey_1, false) ? -1 : ImGui::IsKeyPressed(ImGuiKey_2, false) ? (int)ImGuizmo::TRANSLATE
+                                          : ImGui::IsKeyPressed(ImGuiKey_3, false) ? (int)ImGuizmo::SCALE : (int)ImGuizmo::ROTATE);
+        }
         else if (!ctrl && !io.KeyAlt && !textActive && m_ViewportPanel && !ImGui::IsMouseDown(ImGuiMouseButton_Right) && EditorState::Get().IsEditing())
         {
-            // Unity tool shortcuts (while flying with a right click WASD/QE are for the camera)
-            if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) m_ViewportPanel->SetGizmoType(-1);
-            else if (ImGui::IsKeyPressed(ImGuiKey_W, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::TRANSLATE);
-            else if (ImGui::IsKeyPressed(ImGuiKey_E, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::ROTATE);
-            else if (ImGui::IsKeyPressed(ImGuiKey_R, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::SCALE);
+            // Unity tool shortcuts. While the Viewport has the keyboard W A S D Q E move its camera: there Q W E R leave the tool alone (it changed with
+            // every step through the scene), Ctrl+1 - 4 below work everywhere
+            const bool cameraKeys = EditorState::Get().IsViewportFocused();
+            if (!cameraKeys && ImGui::IsKeyPressed(ImGuiKey_Q, false)) m_ViewportPanel->SetGizmoType(-1);
+            else if (!cameraKeys && ImGui::IsKeyPressed(ImGuiKey_W, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::TRANSLATE);
+            else if (!cameraKeys && ImGui::IsKeyPressed(ImGuiKey_E, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::ROTATE);
+            else if (!cameraKeys && ImGui::IsKeyPressed(ImGuiKey_R, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::SCALE);
             else if (ImGui::IsKeyPressed(ImGuiKey_T, false)) m_ViewportPanel->SetGizmoType(ViewportPanel::kGizmoRect);
             else if (ImGui::IsKeyPressed(ImGuiKey_Y, false)) m_ViewportPanel->SetGizmoType(ImGuizmo::UNIVERSAL);
             // Unity: X switches the handle rotation between Global and Local (the ribbon button's tooltip names it)

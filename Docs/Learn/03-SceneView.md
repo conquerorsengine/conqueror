@@ -33,12 +33,14 @@ The keys do not move the editor camera while the game runs, so W A S D go to the
 
 | Key | Tool | What it does |
 |-----|------|--------------|
-| Q | Select | Selects objects without a gizmo; with Collide on you can still drag objects by their body |
-| W | Move | Arrows move along one axis, the coloured squares along two axes, the centre over the surfaces (see Collide) |
-| E | Rotate | Rings rotate around one axis, the outer ring around the view direction |
-| R | Scale | Boxes scale along one axis, the centre box uniformly |
+| Q or Ctrl+1 | Select | Selects objects without a gizmo; with Collide on you can still drag objects by their body |
+| W or Ctrl+2 | Move | Arrows move along one axis, the coloured squares along two axes, the centre over the surfaces (see Collide) |
+| E or Ctrl+4 | Rotate | Rings rotate around one axis, the outer ring around the view direction |
+| R or Ctrl+3 | Scale | Boxes scale along one axis, the centre box uniformly |
 | T | Rect | 2D: drag the object to move it, drag its handles to resize it; on 3D objects it is the move gizmo |
 | Y | Transform | Move, rotate and scale handles together |
+
+W A S D Q E move the camera while the Scene view has focus, and Q W E R leave the tool alone there. Ctrl+1 to Ctrl+4 work everywhere.
 
 The colours are always the same: red X, green Y, blue Z. The arrows point along the positive axis.
 

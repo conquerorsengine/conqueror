@@ -38,7 +38,9 @@ The full Scene view guide (tools, Snap, Collide, draw modes, view options, the g
 | Shortcut | Action |
 |----------|--------|
 | Ctrl+P | Play / Stop |
-| Q / W / E / R / T / Y | No tool / Move / Rotate / Scale / Rect / Universal gizmo (when not flying) |
+| Q / W / E / R | No tool / Move / Rotate / Scale (while a panel other than the Scene view has focus) |
+| Ctrl+1 / 2 / 3 / 4 | No tool / Move / Scale / Rotate (also in the Scene view) |
+| T / Y | Rect / Universal gizmo |
 | X | Gizmo Global / Local |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / Cut / Paste entities |

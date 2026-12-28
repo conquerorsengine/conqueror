@@ -59,6 +59,7 @@ Descriptions are taken from the comments next to each command in the source (Tur
 | `expect_entity_order` | Usage: `expect_entity_order <name> <name> ...` |
 | `expect_game_maximized` | expect_game_maximized <true\|false>: is the Game view maximised (Maximize On Play + playing); the mouse lock and the flag are reported too |
 | `expect_gizmo_space` | expect_gizmo_space global\|local: the gizmo orientation (ribbon Snap & Space button, shortcut X) Usage: `expect_gizmo_space global\|local` |
+| `expect_tool` | expect_tool select\|move\|rotate\|scale\|rect\|transform: the active tool of the ribbon's Tools group Usage: `expect_tool select\|move\|rotate\|scale\|rect\|transform` |
 | `expect_item` | `expect_item <label> [window]` — fail unless the widget is visible. |
 | `expect_item_size` |  |
 | `expect_item_steady` |  |
