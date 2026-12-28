@@ -1,0 +1,7 @@
+# template: empty
+# matrix: CQ_RENDERER=opengl vulkan
+# A NaN in the colour history of an anti-aliasing method stays there and grows into a black or white patch; the shaders ask isnan() and isinf() for it. The
+# compiler of a graphics API may assume that such numbers do not exist and answer "no" (Metal's fast math)
+wait 30
+gpu expect_shader_math
+quit

@@ -1,0 +1,22 @@
+name: Probe Metal fast math
+on: { push: { branches: ["ci/probe19"] } }
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install ninja
+      - name: Build
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+      - name: Tests
+        run: |
+          set +e; export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=600 CQ_AUTOMATION_SLOWER=2 CQ_RENDERER=metal CQ_TEST_RENDERERS=metal; T="python3 -u Tools/Tests/regression.py"
+          echo "=== raw"; CQ_PROBE_RAW=1 $T --report out/raw shader_math; grep -h "SHADER MATH" build/bin/Conqueror.log
+          echo "=== bits"; $T --report out/bits shader_math plain_surfaces_lights_same_image; grep -h "SHADER MATH" build/bin/Conqueror.log
+          echo "=== raw, fast math off"; CQ_PROBE_RAW=1 CQ_PROBE_SAFE=1 $T --report out/safe shader_math plain_surfaces_lights_same_image; grep -h "SHADER MATH" build/bin/Conqueror.log
+          CQ_RENDERER=opengl CQ_TEST_RENDERERS=opengl $T --report out/gl shader_math
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe19, path: out, retention-days: 7, if-no-files-found: ignore }

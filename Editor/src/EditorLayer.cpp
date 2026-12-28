@@ -160,6 +160,7 @@
 #include "Core/Base/NativeDialog.h"
 #include <sstream>
 #include "Renderer/AntiAliasing.h"
+#include "Renderer/ShaderMathCheck.h"
 #include "Renderer/GraphicsAPIs/GLEmu/GLEmuCommon.h"
 #include "Renderer/RayTracing/RayTracingScene.h"
 #include "Renderer/RayTracing/RayTracedEffects.h"
@@ -9670,7 +9671,8 @@ namespace Conqueror::Editor
         });
         Automation::RegisterCommand("gpu", [this](const Args& a, std::string& err) {
             // gpu expect_backend <api> | gpu simulate <preset|off> | gpu expect_aa|expect_upscaler <name> available|unavailable [reason text] |
-            // gpu self_test [file] | gpu self_test_done | gpu expect_report <method> <PASS|FAIL|FALLBACK|UNAVAILABLE> | gpu report_has_no <status>
+            // gpu self_test [file] | gpu self_test_done | gpu expect_report <method> <PASS|FAIL|FALLBACK|UNAVAILABLE> | gpu report_has_no <status> |
+            // gpu compile_all_shaders [direct3d11] | gpu expect_shaders_ok | gpu expect_shader_math
             auto norm = [](std::string v) {
                 std::string out;
                 for (char c : v)
@@ -9852,6 +9854,14 @@ namespace Conqueror::Editor
                 if (!tooMuch.empty()) { err = "too many registers for Direct3D 11: " + tooMuch; return false; }
                 if (!unknown.empty()) { err = "could not be translated for Direct3D 11: " + unknown; return false; }
                 if (direct3D11 && !fit) { err = "no shader could be checked"; return false; }
+                return true;
+            }
+            if (sub == "expect_shader_math")
+            {
+                // gpu expect_shader_math: isnan() and isinf() of a shader answer right with this graphics API (ShaderMathCheck.h)
+                const std::string wrong = CheckShaderMath();
+                Automation::Report("SHADER MATH " + (wrong.empty() ? std::string("right") : wrong));
+                if (!wrong.empty()) { err = "wrong answers in a shader: " + wrong; return false; }
                 return true;
             }
             if (sub == "expect_shaders_ok")

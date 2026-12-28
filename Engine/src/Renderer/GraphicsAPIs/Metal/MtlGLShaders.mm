@@ -5,6 +5,7 @@
 
 #include "MtlGL.h"
 #include "Core/Logging/Log.h"
+#include "Renderer/GraphicsAPIs/GLEmu/GLSourceScan.h"
 
 #include <spirv_msl.hpp>
 
@@ -17,6 +18,28 @@ namespace Conqueror::MtlGL
 
     namespace
     {
+        // Metal compiles with "fast math" unless told otherwise: the compiler may assume that no number is NaN or infinite, and isnan() answers no. The
+        // question is asked of the bits instead (as for Direct3D, DxShaderTranslate.cpp); everything else keeps the fast code
+        std::string AskTheBits(const std::string& msl)
+        {
+            const bool nan = GLEmu::Scan::HasCall(msl, "isnan"), inf = GLEmu::Scan::HasCall(msl, "isinf");
+            static const std::string s_Using = "using namespace metal;\n";
+            const size_t at = msl.find(s_Using);
+            if ((!nan && !inf) || at == std::string::npos)
+                return msl;
+            std::string helpers;
+            for (const char* size : { "", "2", "3", "4" })
+            {
+                const std::string n = size;
+                helpers += "static inline __attribute__((always_inline)) bool" + n + " cq_isnan(float" + n + " x) { return (as_type<uint" + n + ">(x) & 0x7FFFFFFFu) > 0x7F800000u; }\n";
+                helpers += "static inline __attribute__((always_inline)) bool" + n + " cq_isinf(float" + n + " x) { return (as_type<uint" + n + ">(x) & 0x7FFFFFFFu) == 0x7F800000u; }\n";
+            }
+            std::string out = msl.substr(at + s_Using.size());
+            out = GLEmu::Scan::ReplaceCall(out, "isnan", "cq_isnan(");
+            out = GLEmu::Scan::ReplaceCall(out, "isinf", "cq_isinf(");
+            return msl.substr(0, at + s_Using.size()) + helpers + out;
+        }
+
         // The parameter name cannot be 'id': it shadowed Objective-C's id type (id<MTLLibrary> did not compile). stage: 0
         // vertex, 1 fragment, 2 compute. The Metal indices for storage images and blocks come from rp (assigned by
         // LinkProgram)
@@ -86,7 +109,7 @@ namespace Conqueror::MtlGL
                 for (const auto& as : res.acceleration_structures)
                     if (rp.AccelStructRegister >= 0)
                         comp.set_decoration(as.id, spv::DecorationBinding, (uint32_t)rp.AccelStructRegister);
-                msl = comp.compile();
+                msl = std::getenv("CQ_PROBE_RAW") ? comp.compile() : AskTheBits(comp.compile());
                 if (needsBufferSizes)
                     *needsBufferSizes = comp.needs_buffer_size_buffer();
                 for (const auto& ep : comp.get_entry_points_and_stages())
@@ -104,6 +127,7 @@ namespace Conqueror::MtlGL
                 std::ofstream(std::string(s_Dump) + "/prog" + std::to_string(programId) + (vertex ? ".vs.metal" : stage == 2 ? ".cs.metal" : ".fs.metal")) << msl;
             NSError* err = nil;
             MTLCompileOptions* opts = [MTLCompileOptions new];
+            if (std::getenv("CQ_PROBE_SAFE")) opts.fastMathEnabled = NO;
             if (stage == 2 && rp.AccelStructRegister >= 0)
                 if (@available(macOS 12.0, iOS 15.0, tvOS 15.0, *))
                     opts.languageVersion = MTLLanguageVersion2_4;
