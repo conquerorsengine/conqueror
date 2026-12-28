@@ -1,0 +1,25 @@
+name: Probe newer WARP on Windows on ARM
+on: { push: { branches: ["ci/probe12"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  windows:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: The editor with Direct3D 12, the software device of Windows and the newest one of Microsoft
+        shell: bash
+        run: |
+          mkdir m w out && curl -fsSL -o m.zip $REL/conquerorsengine-0.59.17-windows-arm64.zip && (cd m && 7z x -y ../m.zip > /dev/null)
+          curl -fsSL -o w.zip https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.23/microsoft.direct3d.warp.1.0.23.nupkg && (cd w && 7z x -y ../w.zip > /dev/null)
+          B=$(dirname "$(find $PWD/m -iname "conquerorsengine.exe" | head -1)"); D=$(find $PWD/w -ipath "*arm64/d3d10warp.dll" | head -1); echo "$D"
+          powershell -c "(Get-Item C:/Windows/System32/d3d10warp.dll).VersionInfo.FileVersion; (Get-Item '$(cygpath -m "$D")').VersionInfo.FileVersion; [Environment]::OSVersion.VersionString"
+          export CQ_REGRESSION_BIN="$(cygpath -m "$B")" CQ_PROCESS_TIMEOUT=400 CQ_AUTOMATION_SLOWER=2 PYTHONUTF8=1 CQ_TEST_RENDERERS="d3d12"
+          echo "=== the WARP of Windows"; python -u Tools/Tests/regression.py viewport_grid_every_api || true
+          cp "$D" "$B/"; echo "=== WARP 1.0.23"
+          python -u Tools/Tests/regression.py --report out/new viewport_grid_every_api aa_gbaa_every_api || true
+          CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --report out/new2 linux_smoke || true
+          cp "$B"/Conqueror.log out/ || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe12, path: out, retention-days: 7, if-no-files-found: ignore }
