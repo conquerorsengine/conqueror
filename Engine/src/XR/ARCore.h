@@ -32,6 +32,7 @@ namespace Conqueror
             std::vector<glm::vec2> Polygon;       // local XZ boundary
             SurfaceLabel Label = SurfaceLabel::Other;
             SurfaceLabel Hint = SurfaceLabel::Other;   // the device's own name for it (ARKit), Other if it has none
+            bool Estimated = false;               // the engine found it in the feature points, the device has no plane there yet
         };
 
         // The floor of the room: one surface at one height, however many planes the device found it in
@@ -61,6 +62,8 @@ namespace Conqueror
             glm::vec3 Normal{ 0.0f, 1.0f, 0.0f };
             uint64_t PlaneId = 0;
             float Distance = 0.0f;
+            bool Floor = false;       // RaycastSurface: it is the floor of the room
+            bool Found = true;        // RaycastSurface: something was found at this very place, not only the floor carried on
         };
 
         // Project setting (XR Plug-in Management > ARCore) and Android
@@ -87,6 +90,9 @@ namespace Conqueror
         CQ_API AnchorState AnchorPose(uint64_t anchor, glm::vec3& position, glm::quat& rotation);
         CQ_API void RemoveAnchor(uint64_t anchor);
         CQ_API bool Raycast(float pixelX, float pixelY, HitResult& out);   // screen pixels, top-left origin
+        // What a ray of the world meets: the surface something would stand on there. Raycast knows only the inside of the planes the device reports; this
+        // one also asks the feature points, so it answers seconds earlier and beside a plane's outline (XR/ARSurfaces.h). reach: how far the floor goes on (m)
+        CQ_API bool RaycastSurface(const glm::vec3& origin, const glm::vec3& direction, float reach, HitResult& out);
         // The camera image (sRGB RGBA8, cropped to the screen's aspect ratio): the scene's background; 0
         // if none
         CQ_API uint32_t BackgroundTexture();
@@ -104,6 +110,7 @@ namespace Conqueror
             float FovY = 50.0f;
             std::vector<Plane> Planes;
             std::vector<glm::vec4> Points;       // feature points, w: confidence
+            std::vector<int32_t> PointIds;       // their numbers, empty: numbered from 0
             LightEstimate Light;
             glm::vec3 Correction{ 0.0f };        // the device's correction of its position since the anchors were made
         };

@@ -7,8 +7,8 @@ using nativebridge;
 // the camera roams (like ARCore / ARKit). Placement casts rays with RaycastPlanes only into the found planes. When the
 // device shakes quickly the tracking becomes "Limited" and detection stops.
 // On a phone with ARCore / ARKit (XR Plug-in Management) the room is the real one: the simulated room is hidden and the camera picture is the
-// background. The engine says which of the found surfaces is the floor (ARGetFloor), so a bed or a table is not taken for it; furniture stands on
-// the floor, small things on raised surfaces too. The floor goes on past the part that has been seen so far.
+// background. Every horizontal surface that was found is shown with its outline, the pieces of the floor (ARGetFloor) as one. Anything can stand on any of
+// them; the floor goes on past the part that has been seen so far (ARRaycastSurface).
 script ARSession : ConquerorScript
 {
     public int raysPerFrame = 14;
@@ -41,9 +41,7 @@ script ARSession : ConquerorScript
     private int floorVersion = -1;
     private int planesVersion = -1;
     private var raised = [];                // live camera: surfaces above the floor {id, y, poly, view, line}
-    private bool showRaised = false;
-    private float floorShown = 0.0;         // 0..1, fades
-    private float raisedShown = 0.0;
+    private float shown = 0.0;              // 0..1, the surfaces fade in and out
 
     func Start()
     {
@@ -247,16 +245,16 @@ script ARSession : ConquerorScript
     func ShowFloor()
     {
         if (floorView < 0) { return; }
-        var on = floorShown > 0.004;
+        var on = shown > 0.004 && floorFound;
         EntitySetActive(floorView, on);
         foreach (var l in floorLines) { EntitySetActive(l, on); }
         if (!on) { return; }
         EntitySetPosition(floorView, 0, floorHeight + 0.004, 0);
-        EntitySetColor(floorView, {r: 1, g: 1, b: 1, a: 0.35 * floorShown});
+        EntitySetColor(floorView, {r: 1, g: 1, b: 1, a: 0.35 * shown});
         foreach (var l in floorLines)
         {
             EntitySetPosition(l, 0, floorHeight + 0.006, 0);
-            SetLineAlpha(l, 0.9 * floorShown);
+            SetLineAlpha(l, 0.9 * shown);
         }
     }
 
@@ -264,9 +262,12 @@ script ARSession : ConquerorScript
     {
         foreach (var r in raised) { EntityDestroy(r.view); EntityDestroy(r.line); }
         raised = [];
+        planeCount = 0;
         foreach (var p in ARGetPlanes())
         {
-            if (p.label != "Raised" || p.boundary.Count < 3) { continue; }
+            if (p.type != "Horizontal" || p.boundary.Count < 3) { continue; }
+            planeCount++;
+            if (p.label == "Floor") { continue; }       // drawn in one piece by BuildFloor
             var r = {id: "" + p.id, y: p.position.y, poly: p.boundary, view: SurfaceView("AR Surface " + p.id), line: -1};
             MeshSetPolygon(r.view, [p.boundary]);
             r.line = OutlineView("AR Surface Outline", p.boundary);
@@ -277,16 +278,16 @@ script ARSession : ConquerorScript
 
     func ShowRaised()
     {
-        var on = raisedShown > 0.004;
+        var on = shown > 0.004;
         foreach (var r in raised)
         {
             EntitySetActive(r.view, on);
             EntitySetActive(r.line, on);
             if (!on) { continue; }
             EntitySetPosition(r.view, 0, r.y + 0.004, 0);
-            EntitySetColor(r.view, {r: 0.55, g: 0.8, b: 1, a: 0.35 * raisedShown});
+            EntitySetColor(r.view, {r: 1, g: 1, b: 1, a: 0.35 * shown});
             EntitySetPosition(r.line, 0, r.y + 0.006, 0);
-            SetLineAlpha(r.line, 0.9 * raisedShown);
+            SetLineAlpha(r.line, 0.9 * shown);
         }
     }
 
@@ -312,49 +313,23 @@ script ARSession : ConquerorScript
             }
         }
         if (changed) { BuildRaised(); }
-        planeCount = (floorFound ? 1 : 0) + raised.Count;
-        // The surfaces are shown while something can be put on them, not while the tracking is lost (they would hang in the air)
-        var see = showPlanes && trackingState == "Tracking";
-        var before = floorShown;
-        floorShown = Fade(floorShown, see && floorFound ? 1.0 : 0.0, dt);
-        if (floorShown > 0.0 || before > 0.0) { ShowFloor(); }
-        before = raisedShown;
-        raisedShown = Fade(raisedShown, see && showRaised ? 1.0 : 0.0, dt);
-        if (raisedShown > 0.0 || before > 0.0) { ShowRaised(); }
+        // Not while the tracking is lost: they would hang in the air
+        var before = shown;
+        shown = Fade(shown, showPlanes && trackingState == "Tracking" ? 1.0 : 0.0, dt);
+        if (shown > 0.0 || before > 0.0)
+        {
+            ShowFloor();
+            ShowRaised();
+        }
     }
 
-    // Live camera: a ray to the floor or to a raised surface. {point, key, y, blocked} or null. blocked: a raised surface is in the way of
-    // something that belongs on the floor
-    func RaycastLive(ox, oy, oz, dx, dy, dz, onRaised)
+    // Live camera: a ray to the surface it meets, {point, key, y, found} or null. found = false: nothing was seen there yet, the floor goes on
+    func RaycastLive(ox, oy, oz, dx, dy, dz)
     {
-        var best = null;
-        var bestT = 1000.0;
-        if (dy > -0.00001) { return null; }
-        foreach (var r in raised)
-        {
-            var t = (r.y - oy) / dy;
-            if (t <= 0.0 || t >= bestT) { continue; }
-            var px = ox + dx * t;
-            var pz = oz + dz * t;
-            if (!InsidePolygon(r.poly, px, pz)) { continue; }
-            bestT = t;
-            best = {point: {x: px, y: r.y, z: pz}, key: r.id, y: r.y, blocked: !onRaised};
-        }
-        if (floorFound)
-        {
-            var t = (floorHeight - oy) / dy;
-            var ax = dx * t;
-            var az = dz * t;
-            if (t > 0.0 && t < bestT && ax * ax + az * az <= reach * reach)
-            {
-                best = {point: {x: ox + ax, y: floorHeight, z: oz + az}, key: "floor", y: floorHeight, blocked: false};
-            }
-        }
-        return best;
+        var hit = ARRaycastSurface(ox, oy, oz, dx, dy, dz, reach);
+        if (hit == null) { return null; }
+        return {point: hit.point, key: hit.floor ? "floor" : "surface", y: hit.point.y, found: hit.found};
     }
-
-    // The raised surfaces are shown only while something is chosen that can stand on them
-    func SetShowRaised(on) { showRaised = on; }
 
     // The simulated room, its lamps and the effects made for a whole drawn room turn off. What is left to draw are a few objects over the
     // camera picture: without HDR the picture goes straight to the screen, with multisampled edges (Unity's "HDR" off, Unreal's "Mobile

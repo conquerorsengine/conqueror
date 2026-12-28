@@ -1,8 +1,10 @@
 # template: ar
-# User (28 December, Galaxy A24): the AR app takes the bed for the floor, the furniture is far too big, "PLANES 0" while an object stands. The device is
-# played by ar_device. Every step has its check in ar_live_floor.cqs: 1 only the bed is seen; 2 feature points beside it lie lower: the floor is there, the
-# chair already placed moves down; 3 the floor's plane comes, the bed is a raised surface; 4 a mirror image under the floor; 5 a tap on the bed places no
-# chair but a vase; 6 the planes are gone, the floor stays; 7 the device corrects its position; 8 a dim warm room; 9 tracking lost: nothing is drawn at a wrong place; then found again
+# User (28 December, Galaxy A24): only the vase can be placed, the floor is found badly, the objects change their size when they are placed. The device is
+# played by ar_device. Every step has its check in ar_live_floor.cqs: 1 a tap before any surface is known places nothing yet; 2 only the bed is seen: a
+# chair goes onto it, the plant of the first tap comes by itself; 3 feature points beside the bed lie lower: the floor is there without a plane, the chair
+# stays on the bed, the plant stands on the floor now; 4 the floor's plane comes: every item can stand on the floor and on the bed, in its real size;
+# 5 a mirror image under the floor; 6 the device measures the floor 3 cm higher: what stands on it goes up, straight; 7 the planes are gone, everything
+# stays; 8 the device corrects its position; 9 a dim warm room; 10 tracking lost: nothing is drawn at a wrong place; then found again
 timeout 120
 cvar t.MaxFPS 60
 wait 20
@@ -14,6 +16,9 @@ ar_device on
 ar_device state Tracking
 ar_device camera 0 1.5 0 -32 0
 ar_device light 1.0
+wait 30
+run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+wait 20
 ar_device plane 1 up 0.5 0.35 -3.2 1.9 -1.6
 wait 60
 run_cqs_file "{dir}/checks/ar_live_floor.cqs"
@@ -27,6 +32,9 @@ ar_device plane 3 up -0.6 -1.4 -3.2 0.1 -1.4
 ar_device points -0.6 -1.4 -3.2 0.1 -1.4 60
 wait 60
 run_cqs_file "{dir}/checks/ar_live_floor.cqs"
+ar_device remove 3
+ar_device plane 2 up 0.03 -1.6 -3.4 0.3 -1.2
+wait 240
 run_cqs_file "{dir}/checks/ar_live_floor.cqs"
 ar_device remove all
 wait 60
@@ -53,6 +61,7 @@ entity expect_active LiveOK6 true
 entity expect_active LiveOK7 true
 entity expect_active LiveOK8 true
 entity expect_active LiveOK9 true
+entity expect_active LiveOK10 true
 script_errors expect 0
 stop
 quit

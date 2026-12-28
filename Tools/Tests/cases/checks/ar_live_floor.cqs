@@ -9,41 +9,102 @@ var floor = ARGetFloor(false);
 var height = floor != null ? floor.height : 99.0;
 var labels = "";
 foreach (var plane in ARGetPlanes()) { labels = labels + plane.id + ":" + plane.label + " "; }
-var chair = FindEntity("Placed Lounge Chair 1");
-var at = chair != null ? EntityGetPosition(chair) : null;
+var count = GetScriptField(s, "planeCount");
 var ok = false;
-// Straight down onto the floor beside the bed, and onto the bed
-func Down(x, z, raised) { return InvokeMethod(s, "RaycastLive", x, 1.5, z, 0.0, -1.0, 0.0, raised); }
+var text = "";
+// A tap straight down onto a spot of the room
+func Tap(item, x, z)
+{
+    InvokeMethod(i, "SelectItem", item);
+    InvokeMethod(i, "TapPlane", {origin: {x: x, y: 1.5, z: z}, direction: {x: 0.0, y: -1.0, z: 0.0}});
+}
+func Close(a, b, by) { return MathAbs(a - b) < by; }
+// Every object placed so far (their numbers count up) against the mark of the last step: where it stands now and how big it is
+var names = ["Lounge Chair 1", "Floor Plant 2"];
+if (step == 1) { names = []; }
+if (step > 4) { names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Lounge Chair 4", "Ottoman 5", "Ottoman 6", "Side Table 7", "Side Table 8", "Floor Plant 9", "Floor Plant 10", "Shelves 11", "Shelves 12", "Vase 13", "Vase 14"]; }
+func Moved(name, dx, dy, by)
+{
+    var e = FindEntity("Placed " + name);
+    var m = FindEntity("Mark " + name);
+    if (e == null || m == null) { return "missing " + name + " "; }
+    var a = EntityGetPosition(e);
+    var b = EntityGetPosition(m);
+    if (!Close(EntityGetScale(e).x, EntityGetScale(m).x, 0.0005)) { return "size of " + name + " " + EntityGetScale(m).x + " -> " + EntityGetScale(e).x + " "; }
+    if (!Close(a.x, b.x + dx, by) || !Close(a.y, b.y + dy, by) || !Close(a.z, b.z, by)) { return name + " moved by " + (a.x - b.x) + "," + (a.y - b.y) + "," + (a.z - b.z) + " "; }
+    return "";
+}
+func Mark(name)
+{
+    var e = FindEntity("Placed " + name);
+    if (e == null) { return; }
+    var m = FindEntity("Mark " + name);
+    if (m == null) { m = CreateEntity("Mark " + name); }
+    var a = EntityGetPosition(e);
+    var k = EntityGetScale(e);
+    EntitySetPosition(m, a.x, a.y, a.z);
+    EntitySetScale(m, k.x, k.y, k.z);
+}
+func Height(name) { var e = FindEntity("Placed " + name); return e != null ? EntityGetPosition(e).y : 99.0; }
+// The bed's objects stand still, those of the floor move by (dx, dy)
+func Still(dx, dy, by)
+{
+    foreach (var n in names)
+    {
+        var onBed = Close(EntityGetPosition(FindEntity("Mark " + n)).y, 0.5, 0.1);
+        text = text + Moved(n, dx, onBed ? 0.0 : dy, by);
+    }
+    return text == "";
+}
+
 if (step == 1)
 {
-    var hit = Down(1.0, -2.2, false);
-    if (hit != null && hit.blocked != true) { InvokeMethod(i, "Place", hit); }
-    ok = MathAbs(height - 0.5) < 0.03 && FindEntity("Placed Lounge Chair 1") != null;
+    Tap("Floor Plant", -1.0, -2.2);
+    ok = GetScriptField(i, "placedCount") == 0 && count == 0;
 }
-if (step == 2) { ok = MathAbs(height) < 0.03 && at != null && MathAbs(at.y) < 0.05; }
-if (step == 3) { ok = MathAbs(height) < 0.03 && StringContains(labels, "1:Raised") && StringContains(labels, "2:Floor"); }
-if (step == 4) { ok = MathAbs(height) < 0.03 && StringContains(labels, "2:Floor") && !StringContains(labels, "3:Floor"); }
-if (step == 5)
+if (step == 2)
 {
-    var bed = Down(1.0, -2.2, false);
-    InvokeMethod(i, "SelectItem", "Vase");
-    var hit = Down(1.0, -2.2, true);
-    if (hit != null) { InvokeMethod(i, "Place", hit); }
-    var vase = FindEntity("Placed Vase 2");
-    ok = bed != null && bed.blocked == true && vase != null && MathAbs(EntityGetPosition(vase).y - 0.5) < 0.05;
+    // The plant came first (number 1) when the bed was seen; it waits there for a floor
+    ok = Close(height, 0.5, 0.03) && GetScriptField(i, "placedCount") == 1 && count == 1;
+    var plant = FindEntity("Placed Floor Plant 1");
+    if (plant != null) { EntitySetName(plant, "Placed Floor Plant 2"); }
+    Tap("Lounge Chair", 1.0, -2.2);
+    var chair = FindEntity("Placed Lounge Chair 2");
+    if (chair != null) { EntitySetName(chair, "Placed Lounge Chair 1"); }
+    ok = ok && Close(Height("Lounge Chair 1"), 0.5, 0.03);
 }
-if (step == 6) { ok = MathAbs(height) < 0.03 && GetScriptField(s, "floorFound") == true; var mark = CreateEntity("LiveX"); EntitySetPosition(mark, at.x, at.y, at.z); }
-if (step == 7) { var before = EntityGetPosition(FindEntity("LiveX")); ok = MathAbs(at.x - before.x - 0.12) < 0.01 && MathAbs(at.y - before.y) < 0.01; }
-if (step == 8)
+if (step == 3)
 {
-    var light = ARGetLightEstimate();
-    ok = light != null && light.intensity < 0.45 && light.r > light.b;
+    text = Moved("Lounge Chair 1", 0.0, 0.0, 0.01) + Moved("Floor Plant 2", 0.0, -0.5, 0.03);
+    ok = Close(height, 0.0, 0.03) && text == "" && count >= 2;
 }
+if (step == 4)
+{
+    ok = Close(height, 0.0, 0.03) && StringContains(labels, "1:Raised") && StringContains(labels, "2:Floor") && count == 2;
+    var x = 0.0;
+    foreach (var item in ["Lounge Chair", "Ottoman", "Side Table", "Floor Plant", "Shelves", "Vase"])
+    {
+        Tap(item, -1.5 + x, -2.8);
+        ok = ok && Close(Height(item + " " + GetScriptField(i, "placedCount")), 0.0, 0.03);
+        Tap(item, 0.45 + x, -2.6);
+        ok = ok && Close(Height(item + " " + GetScriptField(i, "placedCount")), 0.5, 0.03);
+        x += 0.25;
+    }
+    text = "placed " + GetScriptField(i, "placedCount");
+    ok = ok && GetScriptField(i, "placedCount") == 14;
+    names = ["Lounge Chair 1", "Floor Plant 2", "Lounge Chair 3", "Lounge Chair 4", "Ottoman 5", "Ottoman 6", "Side Table 7", "Side Table 8", "Floor Plant 9", "Floor Plant 10", "Shelves 11", "Shelves 12", "Vase 13", "Vase 14"];
+}
+if (step == 5) { ok = Still(0.0, 0.0, 0.01) && Close(height, 0.0, 0.03) && StringContains(labels, "2:Floor") && !StringContains(labels, "3:Floor"); }
+if (step == 6) { ok = Still(0.0, 0.03, 0.012) && Close(height, 0.03, 0.012); }
+if (step == 7) { ok = Still(0.0, 0.0, 0.01) && Close(height, 0.03, 0.03) && GetScriptField(s, "floorFound") == true; }
+if (step == 8) { ok = Still(0.12, 0.0, 0.01); }
 if (step == 9)
 {
-    // The test looks whether the chair is hidden; it must not have moved meanwhile
-    var before = EntityGetPosition(FindEntity("LiveX"));
-    ok = ARGetTrackingFailure() == "ExcessiveMotion" && MathAbs(at.x - before.x - 0.12) < 0.005;
+    var light = ARGetLightEstimate();
+    ok = Still(0.0, 0.0, 0.005) && light != null && light.intensity < 0.45 && light.r > light.b;
 }
-LogInfo("REGRESSION ar_live_floor " + step + " ok=" + ok + " floor=" + height + " planes=" + labels + " chair=" + (at != null ? at.x + "," + at.y + "," + at.z : "none"));
+// The test looks whether the chair is hidden; it must not have moved meanwhile
+if (step == 10) { ok = Still(0.0, 0.0, 0.005) && ARGetTrackingFailure() == "ExcessiveMotion"; }
+foreach (var n in names) { Mark(n); }
+LogInfo("REGRESSION ar_live_floor " + step + " ok=" + ok + " floor=" + height + " count=" + count + " planes=" + labels + " " + text);
 if (ok) { CreateEntity("LiveOK" + step); }

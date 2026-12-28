@@ -8058,7 +8058,8 @@ namespace Conqueror::Editor
         // ar_device: a phone in an AR session without a phone. What the device would report is written here, the scripts, the floor recognition and
         // the anchors run as on a phone.  on | off | state <state> [<failure>] | camera <x> <y> <z> [<pitch> <yaw>] [<fov>]
         // | plane <id> <up | down> <y> <x0> <z0> <x1> <z1> | remove <id> | points <y> <x0> <z0> <x1> <z1> <count> | light <intensity> [<r> <g> <b>]
-        // | correct <x> <y> <z> (the device corrects its position: the anchors move by it)
+        // | correct <x> <y> <z> (the device corrects its position: the anchors move by it) | frame <file> (one picture of a recorded room: a line
+        // "camera <x> <y> <z> <qx> <qy> <qz> <qw> <fov>" and a line "point <number> <x> <y> <z> <confidence>" for every feature point)
         Automation::RegisterCommand("ar_device", [](const Args& a, std::string& err) {
             const auto value = [&a](size_t i, float otherwise) { return a.size() > i ? std::stof(a[i]) : otherwise; };
             const std::string what = a.size() > 1 ? a[1] : "";
@@ -8114,11 +8115,36 @@ namespace Conqueror::Editor
             }
             else if (what == "light" && a.size() > 2)
                 device->Light = { true, value(2, 1.0f), { value(3, 1.0f), value(4, 1.0f), value(5, 1.0f) } };
+            else if (what == "frame" && a.size() > 2)
+            {
+                std::ifstream file(a[2]);
+                if (!file) { err = "cannot read " + a[2]; return false; }
+                device->Points.clear();
+                device->PointIds.clear();
+                std::string word;
+                while (file >> word)
+                {
+                    if (word == "camera")
+                    {
+                        glm::vec3& p = device->CameraPosition;
+                        glm::quat& q = device->CameraRotation;
+                        file >> p.x >> p.y >> p.z >> q.x >> q.y >> q.z >> q.w >> device->FovY;
+                    }
+                    else if (word == "point")
+                    {
+                        int32_t id = 0;
+                        glm::vec4 p(0.0f);
+                        file >> id >> p.x >> p.y >> p.z >> p.w;
+                        device->PointIds.push_back(id);
+                        device->Points.push_back(p);
+                    }
+                }
+            }
             else if (what == "correct" && a.size() > 4)
                 device->Correction = { value(2, 0.0f), value(3, 0.0f), value(4, 0.0f) };
             else
             {
-                err = "ar_device on | off | state | camera | plane | remove | points | light | correct";
+                err = "ar_device on | off | state | camera | plane | remove | points | light | correct | frame";
                 return false;
             }
             return true;

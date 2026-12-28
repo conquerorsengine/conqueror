@@ -1819,6 +1819,7 @@ namespace Conqueror::CQS
                 m->Entries["type"] = Value::MakeString(p.Type == 2 ? "Vertical" : p.Type == 1 ? "Ceiling" : "Horizontal");
                 static const char* const kLabels[] = { "Other", "Floor", "Raised", "Wall", "Ceiling" };
                 m->Entries["label"] = Value::MakeString(kLabels[std::clamp((int)p.Label, 0, 4)]);
+                m->Entries["estimated"] = Value::MakeBool(p.Estimated);   // found in the feature points by the engine, not reported by the device
                 auto* poly = new CQSListObject();
                 for (const auto& v : p.Polygon)
                     poly->Elements.push_back(Vec2(v));
@@ -1846,6 +1847,21 @@ namespace Conqueror::CQS
             m->Entries["distance"] = Value::MakeFloat(hit.Distance);
             return Value::MakeObject(m);
         }, 2);
+        // ARRaycastSurface(x, y, z, dx, dy, dz, reach = 8) -> {point, normal, plane, distance, floor, found} | null (a ray of the world, e.g. ScreenPointToRay)
+        vm->DefineNative("ARRaycastSurface", [](int argc, Value* args) -> Value {
+            ARCore::HitResult hit;
+            if (!ARCore::RaycastSurface({ Num(argc, args, 0), Num(argc, args, 1), Num(argc, args, 2) }, { Num(argc, args, 3), Num(argc, args, 4), Num(argc, args, 5) },
+                                        Num(argc, args, 6, 8.0f), hit))
+                return Value::MakeNull();
+            auto* m = new CQSMapObject();
+            m->Entries["point"] = Vec3(hit.Point);
+            m->Entries["normal"] = Vec3(hit.Normal);
+            m->Entries["plane"] = hit.PlaneId ? Value::MakeString(std::to_string(hit.PlaneId)) : Value::MakeNull();
+            m->Entries["distance"] = Value::MakeFloat(hit.Distance);
+            m->Entries["floor"] = Value::MakeBool(hit.Floor);
+            m->Entries["found"] = Value::MakeBool(hit.Found);
+            return Value::MakeObject(m);
+        }, -1);
         // XRHaptic(hand, amplitude 0..1, seconds): controller vibration
         vm->DefineNative("XRHaptic", [](int argc, Value* args) -> Value {
             if (!OpenXR::IsRunning()) return Value::MakeBool(false);

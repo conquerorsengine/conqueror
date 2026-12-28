@@ -119,6 +119,19 @@ namespace Conqueror::ARCore
     uint64_t PlanesVersion() { return s_PlanesVersion; }
     const Floor& GetFloor() { return s_Surfaces.GetFloor(); }
     const LightEstimate& GetLightEstimate() { return s_Light; }
+    bool RaycastSurface(const glm::vec3& origin, const glm::vec3& direction, float reach, HitResult& out)
+    {
+        SurfaceHit hit;
+        if (!IsRunning() || glm::dot(direction, direction) < 1e-8f || !s_Surfaces.Hit(s_Planes, origin, glm::normalize(direction), reach, hit))
+            return false;
+        out.Point = hit.Point;
+        out.Normal = { 0.0f, 1.0f, 0.0f };
+        out.PlaneId = hit.PlaneId;
+        out.Distance = glm::distance(hit.Point, origin);
+        out.Floor = hit.Floor;
+        out.Found = hit.Local;
+        return true;
+    }
 
 #if defined(CQ_PLATFORM_IOS)
     bool Start()
@@ -223,7 +236,8 @@ namespace Conqueror::ARCore
             s_Failure = s_Device->Failure;
             s_Planes = s_Device->Planes;
             if (!s_Device->Points.empty())
-                s_Surfaces.AddPoints(&s_Device->Points[0].x, nullptr, (int)s_Device->Points.size(), s_Device->CameraPosition);
+                s_Surfaces.AddPoints(&s_Device->Points[0].x, s_Device->PointIds.size() == s_Device->Points.size() ? s_Device->PointIds.data() : nullptr,
+                                     (int)s_Device->Points.size(), s_Device->CameraPosition);
             AfterUpdate(s_Device->CameraPosition, s_Device->Light);
         }
         if (!s_Test)
@@ -323,7 +337,7 @@ namespace Conqueror::ARCore
         constexpr int32_t AR_AVAILABILITY_UNKNOWN_CHECKING = 1, AR_AVAILABILITY_SUPPORTED_NOT_INSTALLED = 201,
                           AR_AVAILABILITY_SUPPORTED_APK_TOO_OLD = 202, AR_AVAILABILITY_SUPPORTED_INSTALLED = 203;
         constexpr int32_t AR_INSTALL_STATUS_INSTALLED = 0;
-        constexpr int32_t AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL = 3, AR_FOCUS_MODE_AUTO = 1, AR_LIGHT_ESTIMATION_MODE_AMBIENT_INTENSITY = 1,
+        constexpr int32_t AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL = 3, AR_LIGHT_ESTIMATION_MODE_AMBIENT_INTENSITY = 1,
                           AR_LIGHT_ESTIMATE_STATE_VALID = 1;
         constexpr int32_t AR_TRACKING_STATE_TRACKING = 0, AR_TRACKING_STATE_PAUSED = 1, AR_TRACKING_STATE_STOPPED = 2;
         constexpr int32_t AR_TRACKABLE_PLANE = 0x41520101;
@@ -339,7 +353,6 @@ namespace Conqueror::ARCore
             X(void, ArConfig_destroy, (ArConfig*)) \
             X(void, ArConfig_setPlaneFindingMode, (const ArSession*, ArConfig*, int32_t)) \
             X(void, ArConfig_setLightEstimationMode, (const ArSession*, ArConfig*, int32_t)) \
-            X(void, ArConfig_setFocusMode, (const ArSession*, ArConfig*, int32_t)) \
             X(ArStatus, ArSession_configure, (ArSession*, const ArConfig*)) \
             X(ArStatus, ArSession_resume, (ArSession*)) \
             X(ArStatus, ArSession_pause, (ArSession*)) \
@@ -680,7 +693,8 @@ namespace Conqueror::ARCore
             s_Api.ArConfig_create(s_Session, &config);
             s_Api.ArConfig_setPlaneFindingMode(s_Session, config, AR_PLANE_FINDING_MODE_HORIZONTAL_AND_VERTICAL);
             s_Api.ArConfig_setLightEstimationMode(s_Session, config, AR_LIGHT_ESTIMATION_MODE_AMBIENT_INTENSITY);
-            s_Api.ArConfig_setFocusMode(s_Session, config, AR_FOCUS_MODE_AUTO);
+            // The focus mode stays the one ARCore chose for this phone: "For optimal AR tracking performance, use the focus mode provided by the default
+            // session config" (arcore_c_api.h). A lens that focuses while the phone moves changes the picture's scale, the tracking lost its points then
             const ArStatus configured = s_Api.ArSession_configure(s_Session, config);
             s_Api.ArConfig_destroy(config);
             if (configured != AR_SUCCESS)
