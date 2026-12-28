@@ -4,10 +4,50 @@
 // registers instead of 84 (RX 580)
 #type vertex
 #version 450 core
-layout(location = 0) in vec2 a_Position;
+// Drawn without vertex buffers over the 16x16 pixel regions that hold a pixel with motion around it, two rectangles for eight regions of a row (as Include/TAARegionVertex.glsl): one triangle
+// over the image started this program, with all its registers, on every pixel only to drop it
+uniform sampler2D u_RegionTiles;   // MotionTiles.cqsh
+uniform vec2 u_RegionTexel;        // one output pixel
+uniform vec2 u_RegionJitter;       // as the fragment stage's u_JitterUV and the size of the internal picture
+uniform vec2 u_RegionInSize;
+
+bool Mine(ivec2 place)
+{
+    // The internal pixels of the region's first and last pixel, and one around them (rounding)
+    vec2 first = vec2(place) * 16.0 + 0.5;
+    ivec2 last = ivec2(u_RegionInSize) - 1;
+    ivec2 a = clamp(ivec2(floor((first * u_RegionTexel + u_RegionJitter) * u_RegionInSize)) - 1, ivec2(0), last) / 4;
+    ivec2 b = clamp(ivec2(floor(((first + 15.0) * u_RegionTexel + u_RegionJitter) * u_RegionInSize)) + 1, ivec2(0), last) / 4;
+    for (int y = a.y; y <= b.y; ++y)
+        for (int x = a.x; x <= b.x; ++x)
+            if (texelFetch(u_RegionTiles, ivec2(x, y), 0).r > 0.1)
+                return true;
+    return false;
+}
+
 void main()
 {
-    gl_Position = vec4(a_Position, 0.0, 1.0);
+    ivec2 size = ivec2(ceil(1.0 / u_RegionTexel / 16.0 - 0.001));
+    int rectangle = gl_VertexID / 6, corner = gl_VertexID - 6 * rectangle;
+    int eight = rectangle / 2, across = (size.x + 7) / 8;
+    ivec2 first = ivec2(8 * (eight - eight / across * across), eight / across);
+    int from[2] = int[2](8, 8), to[2] = int[2](0, 0), run = -1;   // the first run of regions and what reaches from the second to the last: the first region and the one behind the last
+    bool before = false;
+    for (int x = 0; x < 8; ++x)
+    {
+        bool mine = first.x + x < size.x && first.y < size.y && Mine(first + ivec2(x, 0));
+        if (mine)
+        {
+            run = before ? run : min(run + 1, 1);
+            from[run] = min(from[run], x);
+            to[run] = x + 1;
+        }
+        before = mine;
+    }
+    run = rectangle - 2 * eight;
+    int left = run == 0 ? from[0] : from[1], right = run == 0 ? to[0] : to[1];
+    bool atRight = corner == 1 || corner == 2 || corner == 4, atTop = corner == 2 || corner == 4 || corner == 5;
+    gl_Position = vec4(right == 0 ? vec2(2.0) : vec2(first + ivec2(atRight ? right : left, atTop ? 1 : 0)) * 16.0 * u_RegionTexel * 2.0 - 1.0, 0.0, 1.0);
 }
 
 #type fragment

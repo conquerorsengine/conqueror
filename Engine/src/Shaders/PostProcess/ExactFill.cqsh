@@ -7,7 +7,7 @@
 // at infinity: while jumping the bridge and the wall slide on screen and the sky does not, and the strip's place this frame was the wall in
 // the previous frame; the sky's colour changes slowly, so the nearest pixel that was sky in the previous frame is searched within ±3 pixels
 // vertically. Output: rgb the far surface's colour, a 1 (found) / 0 (there is a sample in the 3x3, or not found, or a single-surface
-// pixel). With the camera still ExactFillStill.cqsh (314 / 330: the sample for TAAU's accumulation of a pixel near the silhouette). 352:
+// pixel). Only while the camera moves. 352:
 // the second output is the far surface's colour history (a layered history): if the far surface of a two-surface pixel was sampled in the
 // 3x3 this frame its colour is kept, if not the kept colour from the previous frame is taken along that surface's own motion (at most 60
 // frames). A gap thinner than an internal pixel (between the pyramid's cubes) is sampled only on some frames of the jitter; since the ring
@@ -35,7 +35,9 @@ void main()
     ivec2 outPix = ivec2(gl_FragCoord.xy);
     vec2 r = texelFetch(u_ExactRange, outPix, 0).rg;
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
-    vec4 farHist = vec4(0.0);
-    FragColor = mixed ? FarSurfaceColor(r, farHist) : vec4(0.0);
+    if (!mixed)   // (the targets are cleared to 0)
+        discard;
+    vec4 farHist;
+    FragColor = FarSurfaceColor(r, farHist);
     FarHistOut = farHist;
 }

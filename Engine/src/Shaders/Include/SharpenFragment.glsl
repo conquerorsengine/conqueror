@@ -43,8 +43,10 @@ const float kDarkerLimit = 0.07;
 // the walls had 87 % of SSAA's detail, still 96 %. Not within three pixels of the sky: the wall tops' single dark pixels against it grew
 // (strafe_edge_sky_dots_nis)
 uniform vec3 u_SharpenerShare = vec3(1.0);   // z: the share of the whole change on a pixel not made of raw samples
-uniform vec2 u_RawShare = vec2(1.0);         // the same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more
-uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its filter has a negative ring and leaves little to make up for
+// The same on a pixel made of raw samples: x the surface keeps its size on the screen, y it grows by 4 % a frame or more; z: as x, of a change that makes the pixel lighter; w: how much of
+// weak detail's change goes there
+uniform vec4 u_RawShare = vec4(1.0, 1.0, 1.0, 0.0);
+uniform float u_SettledShare = 1.0;          // the same on a pixel that has gathered the whole jitter cycle: its samples have the weights of SSAA's and leave little to make up for
 uniform float u_UpscalerAmount = 0.0;        // the part of u_Amount that makes up for TAAU's softness (TAAU and TSR, no spatial sharpener): the same shares of it stay
 // A dark line between two geometric edges (the gaps between the pyramid's cubes) is one or two internal pixels wide: its darkest pixel stayed 8
 // levels lighter than SSAA's (25 / 17 while aiming) and SharpenAcross cannot help, its result stays within the neighbours' range. The darkest pixel
@@ -58,7 +60,7 @@ uniform sampler2D u_SkyRange;     // 366: the sky mask: 1 the exact depth range 
 uniform sampler2D u_SkyWide;      // u_SkyMode 1: the nearest / farthest view distance of the 5x5 pixels around each pixel (ExactDepth::WideTexture)
 #endif
 uniform vec2 u_ProjZ = vec2(0.0, 1.0);    // with u_SkyMode 2 and a growth: distance = y / (z_ndc + x)
-uniform int u_RawFrames = 0;               // TAAU made pixels of the raw samples of the last frames
+uniform int u_RawFrames = 0;               // 1: TAAU made pixels of the raw samples of the last frames, 2: only those of moving objects (the camera stands)
 uniform vec2 u_Growth = vec2(0.0, 1.0);   // with u_SkyMode: how far the camera came forward since the previous frame, its focal length / the previous one
 uniform int u_SkyMode = 0;        // sky > 1e29), 2 the scene depth (native TAA, the same resolution as the output; sky 1.0), 0 none
 
@@ -100,7 +102,7 @@ vec3 SharpenAcross(sampler2D tex, float amount)
 // pixel for one number: a third of this pass's time)
 float AccumulatedWeight(float alpha)
 {
-    return u_StateInAlpha == 1 ? alpha : floor(mod(max(texelFetch(u_MotionState, g_Pixel, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;
+    return u_StateInAlpha == 1 ? alpha : floor(mod(max(texelFetch(u_MotionState, g_Pixel, 0).a, 0.0), 8192.0) / 64.0 + 1e-3) * 0.5;
 }
 
 #endif
@@ -156,6 +158,35 @@ float Strength(float amount)
     return amount > 0.0 ? mix(0.125, 0.2, min(amount, 1.0)) : 0.0;
 }
 
+#ifndef CQ_SHARPEN_PLAIN
+bool OneSurface(vec2 r)
+{
+    return r.x > 1e29 || r.y <= r.x * 1.02 + 0.02;
+}
+
+// SSAA's weights reach over a pixel's border (Lanczos-2, Downsample.cqsh): where a silhouette runs between two pixels, each has 7.5 % of the other one's light. The raw samples are taken from the
+// pixel's own surface only (RawFrames.glsl), so it is added here. A pixel with two surfaces has its share of both already (left out: a thin post turned pale, 36 levels bright became 66). Once
+// the camera stands TAAU's own samples reach over the border too, but for the sky, which it keeps off (still: the sky's pixels only; elsewhere the gaps between the aimed cubes got paler)
+vec3 BesideSurface(vec3 own, ivec2 pix, ivec2 size, bool moves)
+{
+    vec2 r = texelFetch(u_SkyRange, pix, 0).rg;
+    if (!OneSurface(r) || !moves && r.x <= 1e29)
+        return own;
+    vec3 more = vec3(0.0);
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 o = k < 2 ? ivec2(k * 2 - 1, 0) : ivec2(0, k * 2 - 5);
+        vec2 q = texelFetch(u_SkyRange, clamp(pix + o, ivec2(0), size - 1), 0).rg;
+        if (OneSurface(q) && (!moves || r.x > q.y * 1.03 + 0.03 || q.x > r.y * 1.03 + 0.03))
+        {
+            vec3 c = At(u_Unsharpened, o);
+            more += c * c - own * own;
+        }
+    }
+    return sqrt(max(own * own + 0.075 * more, vec3(0.0)));
+}
+#endif
+
 void main()
 {
     g_Last = textureSize(u_ScreenTexture, 0) - 1;
@@ -168,7 +199,8 @@ void main()
     vec4 own = u_HasUnsharpened == 1 ? texelFetch(u_Unsharpened, g_Pixel, 0) : shown;   // TAAU's output without the spatial sharpener
     float edge = 0.0;
     bool raw = false;   // made of the raw samples of the last frames (ExactHist.cqsh)
-    float rawShare = 0.0;   // the share of the sharpeners' change on such a pixel
+    vec2 rawShare = vec2(0.0);   // the share of the sharpeners' change on such a pixel: x darker, y lighter
+    float rawWeak = 1.0;         // and of weak detail's
 #endif
     float kept = 1.0;   // where the picture grows little of the resampled history is kept, and what makes up for its softness is needed as little
     // 366: a pixel that, together with its surroundings, is only sky is not sharpened (neither while still nor while moving; otherwise the
@@ -190,11 +222,14 @@ void main()
             float growth = (away + u_Growth.x) / away * u_Growth.y - 1.0;
             kept = HistoryKept(growth, u_SkyMode == 1 ? kGrowthTAAU : kGrowthTAA);
 #ifndef CQ_SHARPEN_PLAIN
-            if (u_SkyMode == 1 && u_RawFrames == 1 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
+            if (u_SkyMode == 1 && u_RawFrames > 0 && (u_HasUnsharpened == 1 || u_HasMotionState == 3))   // (own: TAAU's output, its alpha the weight)
             {
-                raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25;
+                // (2: the others pass that weight while they gather)
+                raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25 && (u_RawFrames == 1 || own.a > 8191.5);
                 kept = raw ? kRawKept : kept;
-                rawShare = mix(u_RawShare.x, u_RawShare.y, smoothstep(0.0, 0.04, growth));
+                float grows = smoothstep(0.0, 0.04, growth);
+                rawShare = mix(u_RawShare.xz, u_RawShare.yy, grows);
+                rawWeak = raw ? 1.0 - u_RawShare.w * (1.0 - grows) : 1.0;
             }
 #endif
         }
@@ -221,13 +256,14 @@ void main()
         vec3 plain = own.rgb;
         vec2 em = texelFetch(u_EdgeMask, g_Pixel, 0).rg;
         // (a thin gap, em.g, keeps the whole change: between distant cubes it is narrower than a pixel and stays paler than SSAA's even so)
-        vec3 change = (c - plain) * (raw ? rawShare : mix(u_SharpenerShare.z, u_SettledShare, smoothstep(5.0, 16.0, weight) * (1.0 - em.g)));
+        vec3 change = c - plain;
+        change *= raw ? (change.r + change.g + change.b < 0.0 ? rawShare.x : rawShare.y) : mix(u_SharpenerShare.z, u_SettledShare, smoothstep(5.0, 16.0, weight) * (1.0 - em.g));
         float weak = 1.0 - smoothstep(0.008, 0.02, max(abs(change.r), max(abs(change.g), abs(change.b))));
         // 1: the history was resampled this frame while the camera moves slowly, away from the sky (see the constants)
         bool slow = u_SlowMove > 0.0 && (raw || (weight > 3.75 && weight < 4.25));
         bool skyNear = (slow || em.r > 0.0) && SkyNear(skyPix, skySize);
         float soft = slow && !skyNear ? u_SlowMove * kept : 0.0;
-        float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft), weak);
+        float share = mix(1.0, mix(u_SharpenerShare.x, u_SharpenerShare.y, soft) * rawWeak, weak);
         float limit = mix(kSharpenerLimit, 2.0 * kSharpenerLimit, soft);
         c = clamp(plain + clamp(change * share, vec3(-limit), vec3(limit)), vec3(0.0), vec3(1.0));
         // On a geometric edge TAAU's own output instead of the spatial sharpener (NIS / FSR 1 / CAS) (330 / 314: NIS put stairs on
@@ -239,6 +275,8 @@ void main()
         {
             vec3 u = (em.g > 0.0 && u_EdgeAmount > 0.0) ? SharpenAcross(u_Unsharpened, u_EdgeAmount * em.g) : own.rgb;
             float l = dot(plain, vec3(0.2126, 0.7152, 0.0722));
+            if (u_SkyMode == 1 && em.g < 1.0)
+                u = mix(u, BesideSurface(own.rgb, skyPix, skySize, weight < 8.0), 1.0 - em.g);
             if (!skyNear)
                 u *= 1.0 - GapDeepening(u_Unsharpened, l) / max(l, 0.02);
             c = mix(c, u, em.r);
@@ -267,7 +305,7 @@ void main()
     float strength = Strength(amount);
 #ifndef CQ_SHARPEN_PLAIN
     if (u_UpscalerAmount > 0.0)
-        strength = mix(Strength(amount - u_UpscalerAmount), strength, raw ? rawShare : mix(1.0, u_SettledShare, smoothstep(5.0, 16.0, AccumulatedWeight(own.a))));
+        strength = mix(Strength(amount - u_UpscalerAmount), strength, raw ? rawShare.x : mix(1.0, u_SettledShare, smoothstep(5.0, 16.0, AccumulatedWeight(own.a))));
 #endif
     if (strength <= 0.0 || u_WeightScale <= 0.0)
     {

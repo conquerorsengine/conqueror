@@ -7,9 +7,10 @@ const int kRawFrames = 8;
 uniform sampler2D u_RawFrames;
 uniform int u_RawLight = 0;                // 1: the light of the scene changed in this frame
 uniform int u_RawCount = 0;
-uniform vec4 u_RawRows[kRawFrames * 3];   // the x, y and w row of each one's unjittered view-projection
+uniform vec4 u_RawRows[kRawFrames * 3];   // for each one: from (gl_FragCoord.xy, 1 / distance, 1) to the place in its picture (jittered internal pixels, texel 0's middle is 0) times z, and z itself:
+                                          // the distance then / now. The world is left out: the processor multiplies the matrices once for all pixels
 uniform vec4 u_RawPlace[kRawFrames];      // its jitter (internal pixels), its first texel
-uniform vec4 u_RawZoom[kRawFrames];       // x: the focal length now / then, y: its age in frames, z 1: u_RawVelocity has its objects' motion
+uniform vec4 u_RawZoom[kRawFrames];       // xw: the size of its pixels at the same distance in output pixels of now, y: its age in frames, z 1: u_RawVelocity has its objects' motion
 #ifdef CQ_RAW_MOVES
 uniform sampler2D u_History;              // TAAU's previous output
 uniform sampler2D u_RawVelocity;          // the same places: how the object of a sample moved in that frame (uv)
@@ -32,6 +33,17 @@ const float kRawKernel = 3.6;
 // had too few samples in some pixels: a third more of them far from SSAA
 const float kRawAlong = 1.0;
 const float kRawAcross = 4.2;
+// In a pixel with one surface the samples are weighted as SSAA weights its own, with Lanczos-2 (Downsample.cqsh): positive up to about a pixel from the middle, negative beyond. The positive
+// weights above stand for the pixel's own area alone: nine tenths of the difference to SSAA were the same in every frame, a dark line of two pixels was 28 levels bright in its middle, SSAA's 19.
+// The weights are exp(-1.8 t2) across a line, exp(-0.6 s2) along it (exp(-1.8 d2) where there is none), times a + b t2 (d2). SSAA's weights have the second moment 0. With one b for all
+// pixels the few samples of eight frames, unevenly spread, had another one in each (every pixel of a level line has the same few heights: while the camera went down such a line counted up to
+// 45 % too much); a and b come from the pixel's own samples, so that the weights add up to 1 and their second moment to kRawSecond. Without a line it is not 0: there it drew the grain of the
+// surfaces too deep. kRawFew: that much of an even spread is assumed besides (few samples), with b / a = -kRawRing. (x: no line, y: a line)
+const float kRawOne = 1.8;
+const float kRawOneAlong = 0.6;
+const vec2 kRawSecond = vec2(0.3, 0.06);
+const vec2 kRawRing = vec2(0.7, 1.1);
+const float kRawFew = 0.05;
 const vec2 kRawLine = vec2(3e-4, 3e-3);   // from which to which strength (the squared differences of the previous picture's 4x4 around the place)
 const int kRawRecent = 4;         // the older frames' mean stays within the colours these see (three can miss a line of half a pixel one after the other: it was broken in a tenth of its columns)
 const float kRawThere = 0.75;     // output pixels: samples this near to each other saw the same place
@@ -108,19 +120,53 @@ float RawShadowFar(ivec2 t)
 }
 #endif
 
+#ifdef CQ_RAW_MOVES
+// The colour (squared) of the surface at this distance from this frame's samples alone: what a moving object has just uncovered has no older ones, but the object's own part of the pixel has.
+// Left to the history the whole pixel took the object's colour from inside its outline (a column of wood outside the dark frame of a moving target board, in three frames of ten)
+bool RawNow(float own, float other, float slack, vec2 at, ivec2 last, vec2 ratio, out vec3 sum)
+{
+    sum = vec3(0.0);
+    float weight = 0.0;
+    ivec2 c = ivec2(floor(at));
+    for (int k = 0; k < 9; ++k)
+    {
+        ivec2 n = clamp(c + ivec2(k % 3, k / 3) - 1, ivec2(0), last);
+        vec4 a = texelFetch(u_RawFrames, n + ivec2(u_RawPlace[0].zw), 0);
+        if (a.a > 0.0 && a.a < 2.0 * kRawCovered)
+            return false;
+        float z = CQ_SCENE_DEPTH(texelFetch(u_Depth, n, 0).r), far = z >= 1.0 ? 6e4 : min(u_ProjZ.y / (z * 2.0 - 1.0 + u_ProjZ.x), 6e4), off = abs(far - min(own, 6e4));
+        if (a.a < 0.0 || off >= slack || off > abs(far - other))
+            continue;
+        vec2 d = (vec2(n) + 0.5 - at) * ratio;
+        float w = exp2(-1.442695 * dot(d, d));
+        sum += a.rgb * w;
+        weight += w;
+    }
+    sum /= max(weight, 1e-6);
+    return weight > 1e-4;
+}
+#endif
+
+// From the squared colours without the vignette to what the screen shows
+vec3 RawShown(vec3 color)
+{
+    color = sqrt(color);
+    float vignette = u_Vignette.z > 0.0 ? VignetteAt(v_UV) : 1.0;
+    return vignette < 1.0 ? LinearToSRGB(clamp(mix(u_VignetteColor, SRGBToLinear(color), vignette), 0.0, 1.0)) : color;
+}
+
 vec3 RawGradient(vec4 q)
 {
     vec2 g = vec2(q.y + q.z - q.x - q.w, q.x + q.y - q.z - q.w);
     return vec3(g.x * g.x, g.x * g.y, g.y * g.y);
 }
 
-// The weights of the samples: x in every direction, y what is added across the line there, zw the direction across it. From the structure tensor of the previous picture
-// (TAAU's output, green) at the place where the surface was: the sums of the gradients' products in its 4x4 (five of the 2x2 blocks)
-vec4 RawDirection(vec2 uv)
+// The direction in which the picture changes least at the place where the surface was, along a line or an edge: xy its unit vector times the square root of z, z how much of a line it is (0..1).
+// From the structure tensor of the previous picture (TAAU's output, green): the sums of the gradients' products in its 4x4 (five of the 2x2 blocks)
+vec3 RawDirection(vec2 uv)
 {
-    vec4 even = vec4(kRawKernel, 0.0, 1.0, 0.0);
     if (any(lessThan(uv, vec2(0.005))) || any(greaterThan(uv, vec2(0.995))))
-        return even;
+        return vec3(0.0);
     vec2 b = floor(uv / u_OutTexel - 0.5) * u_OutTexel, two = 2.0 * u_OutTexel;
     vec4 q00 = textureGather(u_History, b, 1), q10 = textureGather(u_History, b + vec2(two.x, 0.0), 1);
     vec4 q01 = textureGather(u_History, b + vec2(0.0, two.y), 1), q11 = textureGather(u_History, b + two, 1);
@@ -130,22 +176,30 @@ vec4 RawDirection(vec2 uv)
     float half2 = 0.5 * (tensor.x - tensor.z), root = sqrt(half2 * half2 + tensor.y * tensor.y), most = 0.5 * (tensor.x + tensor.z) + root;
     vec2 n = half2 >= 0.0 ? vec2(half2 + root, tensor.y) : vec2(tensor.y, root - half2);
     if (dot(n, n) < 1e-16)
-        return even;
+        return vec3(0.0);
     float one = root / (most - root);   // 1: all gradients in one direction, 0: a corner, a crossing or noise
     float line = smoothstep(kRawLine.x, kRawLine.y, most) * one * one;
-    float along = mix(kRawKernel, kRawAlong, line);
-    return vec4(along, mix(kRawKernel, kRawAcross, line) - along, normalize(n));
+    return vec3(vec2(-n.y, n.x) * sqrt(line / dot(n, n)), line);
 }
 
-// How much the plane through the samples rises from the pixel's middle to their centroid (the least squares, a little flattened: samples on one line say nothing about the other direction)
-vec3 RawSlope(vec2 off, vec3 spread, vec3 alongX, vec3 alongY, vec3 mean)
+// How much the plane through the samples (their centroid: off) rises from the pixel's middle to the place 'to' (the least squares, a little flattened: samples on one line say nothing about the other direction)
+float RawSlope(vec2 off, vec2 to, vec3 spread, float alongX, float alongY, float mean)
 {
     spread += vec3(0.02 - off.x * off.x, -off.x * off.y, 0.02 - off.y * off.y);
     alongX -= mean * off.x;
     alongY -= mean * off.y;
-    vec2 s = vec2(spread.z * off.x - spread.y * off.y, spread.x * off.y - spread.y * off.x) / (spread.x * spread.z - spread.y * spread.y);
+    vec2 s = vec2(spread.z * to.x - spread.y * to.y, spread.x * to.y - spread.y * to.x) / (spread.x * spread.z - spread.y * spread.y);
     return alongX * s.x + alongY * s.y;
 }
+
+#ifndef CQ_RAW_MOVES
+// The sum of the nearest and the farthest distance in the pixel (the sky: 1e30 each)
+float RawSum(ivec2 at)
+{
+    vec2 r = texelFetch(u_ExactRange, at, 0).rg;
+    return r.x + r.y;
+}
+#endif
 
 bool RawColor(vec2 r, bool mixed, out vec3 color)
 {
@@ -155,7 +209,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
     vec2 inSize = 1.0 / u_InTexel, ratio = u_InTexel / u_OutTexel;
     ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize)), center = clamp(base, ivec2(0), ivec2(inSize) - 1);
 #ifndef CQ_RAW_MOVES
-    // An object that moves by itself or its shadow in reach: ExactHistMoves.cqsh draws the pixel afterwards
+    // An object that moves by itself or its shadow in reach: the pixel is ExactHistMoves.cqsh's
     if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, center / 4, 0).r > 0.1)
         return false;
 #endif
@@ -165,9 +219,10 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
     {
         float own = s == 0 ? near : r.y, other = s == 0 ? r.y : r.x;
         bool sky = own > 1e29;
-        vec4 p = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, sky ? 0.999999 : u_ProjZ.y / own - u_ProjZ.x, 1.0);
-        float now = 1.0 / p.w;
-        p = vec4(p.xyz / p.w, 1.0);   // (the 1 is known: one register less)
+        vec4 p = vec4(gl_FragCoord.xy, sky ? (0.999999 + u_ProjZ.x) / u_ProjZ.y : 1.0 / own, 1.0);
+#ifdef CQ_RAW_MOVES
+        float inverse = p.z;
+#endif
         if (s == 0)
         {
             // Does the exact depth show what the scene shows here (it knows nothing of billboards and textures with holes)
@@ -189,7 +244,12 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         {
             float owner = RawOwner(own, slack, (v_UV + u_JitterUV) * inSize, ivec2(inSize) - 1, moved);
             if (owner == 0.0)
-                return false;
+            {
+                if (s == 0 || !g_Moves || !RawNow(own, other, slack, (v_UV + u_JitterUV) * inSize, ivec2(inSize) - 1, ratio, farColor))
+                    return false;
+                farColor = RawShown(farColor);
+                break;
+            }
             if (owner > 1.5)
                 holds = moved.x;
             moves = owner < 0.0;
@@ -212,19 +272,43 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
 #endif
         if (u_RawCount > 1)   // (row 3 to 5: the previous frame's)
         {
-            float w = dot(u_RawRows[5], p);
-            before = w > 0.0 ? vec2(dot(u_RawRows[3], p), dot(u_RawRows[4], p)) / w * 0.5 + 0.5 : before;
+            float z = dot(u_RawRows[5], p);
+            before = z > 0.0 ? (vec2(dot(u_RawRows[3], p), dot(u_RawRows[4], p)) / z + 0.5 - u_RawPlace[1].xy) * u_InTexel : before;
         }
-        vec4 steer = RawDirection(before);
-        steer.xyz = -1.442695 * vec3(steer.x + steer.y * steer.z * steer.z, 2.0 * steer.y * steer.z * steer.w, steer.x + steer.y * steer.w * steer.w);   // (exp2)
-        vec3 sum = vec3(0.0), older = vec3(0.0), lo = vec3(1e9), hi = vec3(-1e9);
-        float weight = 0.0, olderWeight = 0.0, age = 0.0, touching = 0.0;
+        vec3 line = RawDirection(before);
+        bool one = !mixed;
+#ifndef CQ_RAW_MOVES
+        // The samples of an older frame go where the surface's slope puts them. A floor, a ceiling or a wall slides past at another speed in every row: with the size alone the samples at a
+        // pixel's border lay up to a fifth of a pixel beside their place
+        vec2 rise = vec2(0.0);   // of 1 / distance, per output pixel (the smaller one of both sides: beside an edge the surface's own)
+        if (one && !sky)
+        {
+            ivec2 at = ivec2(gl_FragCoord.xy), over = min(at + 1, textureSize(u_ExactRange, 0) - 1), under = max(at - 1, ivec2(0));
+            // (of the sums of the nearest and farthest distance: 2 / a - 2 / b = 2 (b - a) / (a b))
+            float here = r.x + r.y;
+            vec2 next = vec2(RawSum(ivec2(over.x, at.y)), RawSum(ivec2(at.x, over.y))), last = vec2(RawSum(ivec2(under.x, at.y)), RawSum(ivec2(at.x, under.y)));
+            vec2 up = here - next, down = last - here;
+            bvec2 first = lessThan(abs(up), abs(down));
+            rise = mix(down, up, first) * p.z / mix(last, next, first);
+        }
+#endif
+        // Its own samples: those between two distances around the surface's. Nearer to it than to the pixel's other surface; the sky's samples have 6e4 (looked for: 5e4 to 8e4), everything else
+        // less than 5e4
+        float before2 = mixed && gap < 0.0 ? 0.5 * gap : -1e30, behind2 = mixed && gap >= 0.0 ? 0.5 * gap : 1e30;
+        // (the exponents' factors of the squared distances across the line and along it)
+        float acrossLine = -1.442695 * (one ? kRawOne : mix(kRawKernel, kRawAcross, line.z)), alongLine = acrossLine + 1.442695 * (one ? kRawOne - kRawOneAlong : kRawAcross - kRawAlong);
+        vec2 last = inSize - 2.0;
+        float slack4 = 0.02 + plane + (sky ? 1e9 : 0.0);
+        vec3 ringAt = vec3(0.0);   // the samples' colours and places times t2 (z: t2 t2)
+        vec3 sum = vec3(0.0), recent = vec3(0.0), lo = vec3(1e9), hi = vec3(-1e9);   // (recent: the sum of the first kRawRecent frames)
+        float weight = 0.0, recentWeight = 0.0, age = 0.0, touching = 0.0;
         // Did the surface change its picture? This frame's sample nearest to the pixel (its place, its brightness) against what the older frames saw at that very place: the darkest and the lightest
         vec3 newest = vec3(0.0, 0.0, -1.0);
         vec2 there = vec2(1e9, -1e9);
-        float count = 0.0;
+        int count = 0;
         vec2 around = vec2(0.0);                                                 // for the plane: the samples' places, their products, and with the colours
-        vec3 spread = vec3(0.0), alongX = vec3(0.0), alongY = vec3(0.0);
+        vec3 spread = vec3(0.0);
+        float alongX = 0.0, alongY = 0.0, ringSum = 0.0;
         for (int k = 0; k < min(u_RawCount, kRawFrames); ++k)
         {
             if (moves && (u_RawZoom[k].z == 0.0 || u_RawZoom[k].y != float(k)))
@@ -232,24 +316,42 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
 #ifdef CQ_RAW_MOVES
             if (holds > 0.0 && u_RawZoom[k].y >= holds)
                 break;
+            float then = moves ? p.z * inverse : dot(u_RawRows[k * 3 + 2], p);   // the distance in that frame / now
+#else
+            float then = dot(u_RawRows[k * 3 + 2], p);
 #endif
-            float w = moves ? p.z : dot(u_RawRows[k * 3 + 2], p);
-            if (w <= 0.0)
+            if (then <= 0.0)
                 continue;
-            vec2 uv = moves ? p.xy : vec2(dot(u_RawRows[k * 3], p), dot(u_RawRows[k * 3 + 1], p)) / w * 0.5 + 0.5;
-            vec2 q = uv * inSize + u_RawPlace[k].xy - 0.5, b = floor(q), f = q - b;
-            if (any(lessThan(b, vec2(0.0))) || any(greaterThan(b, inSize - 2.0)))
+#ifdef CQ_RAW_MOVES
+            vec2 q = moves ? p.xy / u_InTexel + u_RawPlace[k].xy - 0.5 : vec2(dot(u_RawRows[k * 3], p), dot(u_RawRows[k * 3 + 1], p)) / then, b = floor(q), f = q - b;
+#else
+            vec2 q = vec2(dot(u_RawRows[k * 3], p), dot(u_RawRows[k * 3 + 1], p)) / then, b = floor(q), f = q - b;
+#endif
+            if (any(lessThan(b, vec2(0.0))) || any(greaterThan(b, last)))
             {
                 if (moves)
                     break;
                 continue;
             }
             ivec2 t = ivec2(b + u_RawPlace[k].zw);
-            // The distances to the pixel, in output pixels of now
-            vec2 size = ratio * (w / now * u_RawZoom[k].x), a = -f * size, c = (1.0 - f) * size;
-            // (steer: the exponent's factors of dx dx, dx dy and dy dy)
-            vec2 ea = a * a * steer.xz, ec = c * c * steer.xz, ex = steer.y * vec2(a.x, c.x);
-            vec4 wt = exp2(vec4(ea.x + ea.y, ec.x + ea.y, ea.x + ec.y, ec.x + ec.y) + vec4(ex * a.y, ex * c.y));
+            // The distances to the pixel, in output pixels of now: a of the first sample, ex and ey the steps to the next one
+            vec2 size = u_RawZoom[k].xw * then, a = -f * size;
+#ifdef CQ_RAW_MOVES
+            vec2 ex = vec2(size.x, 0.0), ey = vec2(0.0, size.y);
+#else
+            // (m: how far the place moves in that frame's picture with 1 / distance; the inverse of size + m rise, 1 / (1 + x) as 1 - x + x x)
+            vec2 m = (vec2(u_RawRows[k * 3].z, u_RawRows[k * 3 + 1].z) - q * u_RawRows[k * 3 + 2].z) * u_RawZoom[k].xw;
+            float x = clamp(dot(rise, m), -0.5, 0.5);
+            m -= m * (x - x * x);
+            a -= m * dot(rise, a);
+            vec2 ex = vec2(size.x, 0.0) - m * (rise.x * size.x), ey = vec2(0.0, size.y) - m * (rise.y * size.y);
+#endif
+            // (along2: the squared distance along the line, across2 across it or, without a line, in every direction)
+            vec4 px = vec4(a.x, a.x + ex.x, a.x + ey.x, a.x + ex.x + ey.x), py = vec4(a.y, a.y + ex.y, a.y + ey.y, a.y + ex.y + ey.y);
+            vec4 along2 = px * line.x + py * line.y;
+            along2 *= along2;
+            vec4 across2 = px * px + py * py - along2;
+            vec4 wt = exp2(acrossLine * across2 + alongLine * along2);
             vec4 c0 = texelFetch(u_RawFrames, t, 0), c1 = texelFetch(u_RawFrames, t + ivec2(1, 0), 0);
             vec4 c2 = texelFetch(u_RawFrames, t + ivec2(0, 1), 0), c3 = texelFetch(u_RawFrames, t + ivec2(1, 1), 0);
             vec4 far4 = vec4(c0.a, c1.a, c2.a, c3.a) * (moves ? -1.0 : 1.0);
@@ -262,75 +364,90 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
                 if (far4.w == 0.0) far4.w = RawShadowFar(t + ivec2(1, 1));
             }
 #endif
-            vec4 off = abs(far4 - w);
+            float w = min(own * then, 6.5e4), reach = min(0.03 * w + slack4, abs(5e4 - w)), middle = w;
+            if (mixed)
+            {
+                float from = max(-reach, before2), upTo = min(reach, behind2);
+                middle += 0.5 * (from + upTo);
+                reach = 0.5 * (upTo - from);
+            }
 #ifdef CQ_RAW_MOVES
             // An object at this distance was seen here: thinner than a sample (that foot) this frame may have missed it
             if (!moves && !sky)
                 touching += dot(wt, vec4(lessThan(abs(far4 + w), vec4(slack))));
 #endif
-            if (sky)
-                wt *= vec4(greaterThan(far4, vec4(5e4)));
-            else
-                wt *= vec4(lessThan(off, vec4(min(0.03 * w + 0.02 + plane, 5e4 - w))));   // (5e4: the sky's samples are farther)
-            if (mixed && !sky)
-                wt *= vec4(lessThanEqual(off, abs(far4 - (w + gap))));
-            // The sums of the right two, the lower two and all four samples: their places differ by one step in x, one in y
-            vec3 p2 = c2.rgb * wt.z, p3 = c3.rgb * wt.w, right = c1.rgb * wt.y + p3, lower = p2 + p3, four = c0.rgb * wt.x + p2 + right;
-            float addRight = wt.y + wt.w, addLower = wt.z + wt.w, add = wt.x + wt.z + addRight;
+            bvec4 counts = lessThan(abs(far4 - middle), vec4(reach));
+            wt = mix(vec4(0.0), wt, counts);
+#ifdef CQ_RAW_MOVES
+            if (moves && max(max(wt.x, wt.y), max(wt.z, wt.w)) > 0.0)
+            {
+                // (before the colours' sums: afterwards the program needed 148 registers instead of 128)
+                // Where the object was a frame earlier: the motion of its sample nearest to the place, and how far away that was
+                float most = max(max(wt.x, wt.y), max(wt.z, wt.w));
+                ivec2 o = wt.x == most ? ivec2(0) : wt.y == most ? ivec2(1, 0) : wt.z == most ? ivec2(0, 1) : ivec2(1);
+                p.z = o.y == 0 ? (o.x == 0 ? far4.x : far4.y) : (o.x == 0 ? far4.z : far4.w);
+                p.xy -= texelFetch(u_RawVelocity, t + o, 0).xy;
+            }
+#endif
+            float add = wt.x + wt.y + wt.z + wt.w;
             if (add < 1e-4)
             {
                 if (moves)
                     break;
                 continue;
             }
-#ifdef CQ_RAW_MOVES
-            if (moves)
+            sum = sum + c0.rgb * wt.x + c1.rgb * wt.y + c2.rgb * wt.z + c3.rgb * wt.w;
+            weight += add;
+            age += u_RawZoom[k].y * add;
+            vec4 bright = vec4(c0.r + c0.b + 2.0 * c0.g, c1.r + c1.b + 2.0 * c1.g, c2.r + c2.b + 2.0 * c2.g, c3.r + c3.b + 2.0 * c3.g);   // (squared, as the colours)
+            if (one)   // (two surfaces: only the sum counts)
             {
-                // Where the object was a frame earlier: the motion of its sample nearest to the place, and how far away that was
-                float most = max(max(wt.x, wt.y), max(wt.z, wt.w));
-                ivec2 o = wt.x == most ? ivec2(0) : wt.y == most ? ivec2(1, 0) : wt.z == most ? ivec2(0, 1) : ivec2(1);
-                p.z = o.y == 0 ? (o.x == 0 ? far4.x : far4.y) : (o.x == 0 ? far4.z : far4.w);
-                p.xy = uv - texelFetch(u_RawVelocity, t + o, 0).xy;
-            }
-#endif
-            around += a * add + size * vec2(addRight, addLower);
-            spread += vec3(a.x * a.x, a.x * a.y, a.y * a.y) * add + vec3((a.x + c.x) * size.x, a.y * size.x, 0.0) * addRight + vec3(0.0, a.x * size.y, (a.y + c.y) * size.y) * addLower;
-            spread.y += size.x * size.y * wt.w;
-            alongX += four * a.x + right * size.x;
-            alongY += four * a.y + lower * size.y;
-            const vec3 luma = vec3(0.299, 0.587, 0.114);   // (squared, as the colours)
-            if (k == 0)
-            {
-                vec4 bright = vec4(dot(c0.rgb, luma), dot(c1.rgb, luma), dot(c2.rgb, luma), dot(c3.rgb, luma));
-                float most = max(max(wt.x, wt.y), max(wt.z, wt.w));
-                newest = wt.x == most ? vec3(a.x, a.y, bright.x) : wt.y == most ? vec3(c.x, a.y, bright.y) : wt.z == most ? vec3(a.x, c.y, bright.z) : vec3(c.x, c.y, bright.w);
-            }
-            else if (k >= kRawRecent)
-            {
-                vec4 bright = vec4(dot(c0.rgb, luma), dot(c1.rgb, luma), dot(c2.rgb, luma), dot(c3.rgb, luma));
-                vec4 nx = vec4(a.x, c.x, a.x, c.x) - newest.x, ny = vec4(a.y, a.y, c.y, c.y) - newest.y;
-                vec4 seen = vec4(lessThan(nx * nx + ny * ny, vec4(kRawThere * kRawThere))) * vec4(greaterThan(wt, vec4(0.0)));
-                vec4 darkest = bright + (1.0 - seen) * 1e9, lightest = bright * seen;
-                there = vec2(min(there.x, min(min(darkest.x, darkest.y), min(darkest.z, darkest.w))), max(there.y, max(max(lightest.x, lightest.y), max(lightest.z, lightest.w))));
-                count += dot(seen, vec4(1.0));
+                vec4 wx = wt * px, wy = wt * py, lobe = wt * across2;
+                around = vec2(around.x + wx.x + wx.y + wx.z + wx.w, around.y + wy.x + wy.y + wy.z + wy.w);
+                spread = vec3(spread.x + wx.x * px.x + wx.y * px.y + wx.z * px.z + wx.w * px.w, spread.y + wx.x * py.x + wx.y * py.y + wx.z * py.z + wx.w * py.w,
+                    spread.z + wy.x * py.x + wy.y * py.y + wy.z * py.z + wy.w * py.w);
+                ringAt = vec3(ringAt.x + lobe.x * px.x + lobe.y * px.y + lobe.z * px.z + lobe.w * px.w, ringAt.y + lobe.x * py.x + lobe.y * py.y + lobe.z * py.z + lobe.w * py.w,
+                    ringAt.z + lobe.x * across2.x + lobe.y * across2.y + lobe.z * across2.z + lobe.w * across2.w);
+                alongX = alongX + bright.x * wx.x + bright.y * wx.y + bright.z * wx.z + bright.w * wx.w;
+                alongY = alongY + bright.x * wy.x + bright.y * wy.y + bright.z * wy.z + bright.w * wy.w;
+                ringSum = ringSum + bright.x * lobe.x + bright.y * lobe.y + bright.z * lobe.z + bright.w * lobe.w;
             }
             // What the surface shows may have changed (another page on a screen): the older frames may not add a colour the last four did not see. A line thinner than a sample is seen by one of four
             if (k < kRawRecent)
             {
-                sum += four;
-                // (a sample that does not count is replaced by the mean of those that do: it lies between them)
-                vec3 mean = four / add;
-                vec3 v0 = wt.x > 0.0 ? c0.rgb : mean, v1 = wt.y > 0.0 ? c1.rgb : mean, v2 = wt.z > 0.0 ? c2.rgb : mean, v3 = wt.w > 0.0 ? c3.rgb : mean;
-                lo = min(lo, min(min(v0, v1), min(v2, v3)));
-                hi = max(hi, max(max(v0, v1), max(v2, v3)));
+                if (!all(counts))   // (a sample that does not count is replaced by the mean of those that do: it lies between them)
+                {
+                    vec3 mean = sum / weight;
+                    c0.rgb = counts.x ? c0.rgb : mean;
+                    c1.rgb = counts.y ? c1.rgb : mean;
+                    c2.rgb = counts.z ? c2.rgb : mean;
+                    c3.rgb = counts.w ? c3.rgb : mean;
+                }
+                lo = min(min(min(lo, c0.rgb), c1.rgb), min(c2.rgb, c3.rgb));
+                hi = max(max(max(hi, c0.rgb), c1.rgb), max(c2.rgb, c3.rgb));
+                recent = sum;
+                recentWeight = weight;
             }
-            else
+            if (k == 0 || k >= kRawRecent)
             {
-                older += four;
-                olderWeight += add;
+                if (k == 0)
+                {
+                    float most = max(max(wt.x, wt.y), max(wt.z, wt.w));
+                    newest = wt.x == most ? vec3(px.x, py.x, bright.x) : wt.y == most ? vec3(px.y, py.y, bright.y) : wt.z == most ? vec3(px.z, py.z, bright.z) : vec3(px.w, py.w, bright.w);
+                }
+                else
+                {
+                    // (|p - n|^2 < r^2: |p|^2 - 2 p n < r^2 - |n|^2)
+                    bvec4 near4 = lessThan(across2 + along2 - px * (2.0 * newest.x) - py * (2.0 * newest.y), vec4(kRawThere * kRawThere - dot(newest.xy, newest.xy)));
+                    near4 = bvec4(near4.x && counts.x, near4.y && counts.y, near4.z && counts.z, near4.w && counts.w);
+                    vec4 darkest = mix(vec4(1e9), bright, near4), lightest = mix(vec4(0.0), bright, near4);
+                    there = vec2(min(min(min(there.x, darkest.x), darkest.y), min(darkest.z, darkest.w)), max(max(max(there.y, lightest.x), lightest.y), max(lightest.z, lightest.w)));
+                    count += int(near4.x);
+                    count += int(near4.y);
+                    count += int(near4.z);
+                    count += int(near4.w);
+                }
             }
-            weight += add;
-            age += u_RawZoom[k].y * add;
         }
         // Perhaps only this frame shows the surface: it has just come into view, or it is thinner than a sample and the others missed it. Its few samples are nearer to it than the history, which
         // has what was there before (the top of a target's foot was white in one frame, the ground's colour)
@@ -340,18 +457,37 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         if (touching > 0.02 * weight)
             return false;
 #endif
-        newest.z = newest.z < 0.0 ? -1.0 : sqrt(newest.z);
-        there = sqrt(max(there, vec2(0.0)));
-        bool changed = u_RawLight == 1 || newest.z >= 0.0 && count > 1.5 && (newest.z < there.x - 0.05 || newest.z > there.y + 0.05);
+        // (a square root of a number up to 1 is not below it: what lies within a tenth of the squares lies within 0.05 of the roots, most pixels need none. bright is four times the brightness)
+        bool changed = u_RawLight == 1;
+        if (count > 1 && newest.z >= 0.0 && (newest.z < 0.9 * there.x + 0.01 || newest.z > 1.1 * there.y))
+        {
+            vec3 root = 0.5 * sqrt(max(vec3(newest.z, there), vec3(0.0)));
+            changed = changed || root.x < root.y - 0.05 || root.x > root.z + 0.05;
+        }
         vec2 off = around / weight;
         // (two surfaces share the pixel: each covers a part of it, and the samples' own middle is nearer to that part's than the pixel's is)
-        vec3 slope = mixed ? vec3(0.0) : RawSlope(off, spread / weight, alongX / weight, alongY / weight, (sum + older) / weight);
-        if (olderWeight > 0.0 && olderWeight < weight)
+        vec3 slope = vec3(0.0);
+        if (!mixed)
         {
-            vec3 seen = clamp(sqrt(older / olderWeight), sqrt(lo) - 0.015, sqrt(hi) + 0.015);
-            older = seen * seen * olderWeight;
+            float mean = (sum.r + sum.b + 2.0 * sum.g) / weight;
+            vec3 range = max(hi - lo, vec3(0.0));
+            // (the weights 1 + bend (t2 - second): second is the mean of t2, the fourth moment what is left of t2 t2)
+            float second = (spread.x + spread.z - line.x * line.x * spread.x - 2.0 * line.x * line.y * spread.y - line.y * line.y * spread.z) / weight, fourth = ringAt.z / weight - second * second;
+            float ring = mix(kRawRing.x, kRawRing.y, line.z), bend = mix(kRawSecond.x, kRawSecond.y, line.z) - second - kRawFew * ring / max(1.0 - ring * second, 0.15);
+            bend = clamp(bend / (fourth + kRawFew), -3.0, 0.0);
+            slope = range / max(range.r + range.b + 2.0 * range.g, 1e-6) * (RawSlope(off, off + bend * (ringAt.xy / weight - second * off), spread / weight, alongX / weight, alongY / weight, mean) - bend * (ringSum / weight - second * mean));
         }
-        sum = (sum + older) / weight;
+        float olderWeight = weight - recentWeight;
+        if (olderWeight > 1e-5 * weight && recentWeight > 0.0)
+        {
+            vec3 seen = max(sum - recent, vec3(0.0)) / olderWeight;
+            if (any(lessThan(seen, 0.97 * lo)) || any(greaterThan(seen, 1.03 * hi)))   // (as above: within these it stays as it is)
+            {
+                seen = clamp(sqrt(seen), sqrt(lo) - 0.015, sqrt(hi) + 0.015);
+                sum = recent + seen * seen * olderWeight;
+            }
+        }
+        sum /= weight;
         sum = clamp(sum - slope, min(lo, sum), max(hi, sum));   // within the colours of the last frames
         // Perhaps another picture: the pixel stays within the colours this frame shows around it. (Where two colours meet the newest samples can all lie on one side by chance, and both colours are
         // around it: nothing is cut off. Left to the history such pixels were dots along the edge)
@@ -366,10 +502,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             }
             sum = clamp(sum, low, high);
         }
-        sum = sqrt(sum);
-        float vignette = u_Vignette.z > 0.0 ? VignetteAt(v_UV) : 1.0;
-        if (vignette < 1.0)
-            sum = LinearToSRGB(clamp(mix(u_VignetteColor, SRGBToLinear(sum), vignette), 0.0, 1.0));
+        sum = RawShown(sum);
         if (u_HasFogDelta == 1)
             sum = max(sum + texelFetch(u_FogDelta, center, 0).rgb * (age / weight), vec3(0.0));
         if (s == 0)

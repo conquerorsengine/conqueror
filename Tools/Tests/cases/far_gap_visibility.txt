@@ -4,7 +4,7 @@
 # resolution and its 5x5 blur spread 1.5 times wider on screen (with temporal upscaling the filter is as narrow as native at the output pixel),
 # in a thin gap TAAU's still-accumulation filter was wider than native TAA's, and the edge mask did not sharpen the gap at all (native TAA
 # applies TAA Sharpness; silhouettes are not sharpened because of the 330 / 314 stairs, taau_nis_edge_stairs). With this measure native TAA
-# 19.4-19.6, TAA + NIS 90.7 % of native before (17.76), now 94.0 % (18.18). Since the still camera's filter has a ring (TAAUFragment.glsl, kStillRing, kStillGap): SSAA 22.8, native TAA
+# 19.4-19.6, TAA + NIS 90.7 % of native before (17.76), now 94.0 % (18.18). Since the still camera's filter has a ring (today: TemporalKernel.h): SSAA 22.8, native TAA
 # 22.3, TAA + NIS 20.8 -> 21.8
 wait_until 60000 layout_settled
 wait 10

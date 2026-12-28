@@ -169,7 +169,7 @@ namespace Conqueror
         static bool AreLightChangesSplit(const void* view);
 
         // Liste 1 items 2, 4, 7, 11: did the previous picture use the raw samples of the last frames (r.TAAURawFrames): the textures take the finer level in motion too (RenderParams.w,
-        // 0..1). cameraMotion: GetCurrentCameraMotion
+        // 0..1). 2: the camera stands. cameraMotion: GetCurrentCameraMotion
         static float GetCurrentRawFrames(const glm::vec4& cameraMotion);
         // The view whose scene target is being drawn right now (the Renderer3D motion mask key)
         static const void* GetCurrentStack();
@@ -465,6 +465,8 @@ namespace Conqueror
         RawFrame m_RawFrames[kRawFrames];
         int m_RawNext = 0;
         bool m_RawUsed = false;   // in the last picture
+        bool m_RawObjects = false;   // the camera stands: only for what moves by itself
+        bool m_RawKept = false;      // the camera moves and the last picture's samples were kept for the next ones
         RenderTarget m_TAAUExactHist;        // 352: the Lanczos-3 sample of TAAU's history while moving (ExactFill.cqsh)
         RenderTarget m_TAAUDisplay;          // 338: the TAAU output shown in a light-frozen frame (the history stays as it was before the light)
         int m_TAAULightAge = 0;              // TAAU: frames since the light of the scene changed (up to 8)

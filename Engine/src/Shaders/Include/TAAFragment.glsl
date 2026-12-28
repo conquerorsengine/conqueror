@@ -22,6 +22,7 @@
 #include "Include/FrameData.glsl"
 #include "Include/GatherCompat.glsl"
 #include "Include/HistoryGrowth.glsl"
+#include "Include/HalfFloat.glsl"
 
 layout(location = 0) out vec4 FragColor;
 // Shadow state: y = this pixel's sun shadow (the next frame compares it); x unused
@@ -2654,5 +2655,8 @@ void main()
         discard;
     else   // (Direct3D's discard alone does not end the program)
 #endif
+    {
         DrawPixel();
+        FragColor.rgb = NearestHalf(max(FragColor.rgb, vec3(0.0)));
+    }
 }
