@@ -1,0 +1,61 @@
+name: Draft of 0.59.18
+on: { push: { branches: ["ci/draft-0.59.18"] } }
+permissions: { contents: write, actions: read }
+env: { CHANNEL: official }
+jobs:
+  publish:
+    name: Draft v0.59.18
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 0be0756ebb914275c9c0fb3a114943c2d849719c }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: dist-*, merge-multiple: true, run-id: "52303925357", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { path: dist, name: dist-macos-module-macos-26, run-id: "52314000680", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: raw-linux-extra, pattern: raw-linux-extra-*, merge-multiple: true, run-id: "52303925357", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: raw-bsd, pattern: raw-bsd-*, merge-multiple: true, run-id: "52303925357", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { path: raw-bsd, name: raw-bsd-netbsd, run-id: "52308234185", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { path: raw-bsd, name: raw-bsd-netbsd-editor, run-id: "52309869410", github-token: "${{ github.token }}" }
+      - name: Multi-player modules
+        run: |
+          python3 Tools/Release/package.py module linux-extra --host any --out dist --add raw-linux-extra/player=player
+          python3 Tools/Release/package.py module bsd --host any --out dist --add raw-bsd/player=player
+          cp raw-bsd/conquerorsruntime-*.tar.gz dist/
+          # The .meta.json files too: the manifest (Hub > Installs) is made from them
+          cp raw-bsd/conquerorsengine-*.tar.gz raw-bsd/conquerorsengine-*.zip raw-bsd/conquerorsengine-*.meta.json dist/ 2>/dev/null || true
+      - name: The two modules made here stay as they were published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.59.18 --repo $GITHUB_REPOSITORY -p module-bsd-any.tar.gz -p module-linux-extra-any.tar.gz -D dist --clobber
+      - name: Manifest
+        run: python3 Tools/Release/make_manifest.py --dist dist --channel $CHANNEL --commit 0be0756ebb914275c9c0fb3a114943c2d849719c
+      - name: The same files as the version before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.59.17 --json assets --jq '.assets[].name' | sed 's/0\.59\.17/0.59.18/' | sort > want.txt
+          (cd dist && ls *.tar.gz *.zip *.exe *.dmg *.AppImage *.deb *.rpm conqueror-release.json) | sort > have.txt
+          wc -l want.txt have.txt; diff want.txt have.txt > d.txt || true; cat d.txt
+          (cd dist && ls -l | awk '{print $5,$9}')
+          python3 -c "import json; print(json.dumps(json.load(open('dist/conqueror-release.json')))[:1500])"
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.59.18 --json isDraft > r.json 2> /dev/null; then
+            cat r.json
+            # the draft is there: the files that were missing, and the ones made in this run (the list has their checksums)
+            gh release view v0.59.18 --json assets --jq '.assets[].name' | sort > there.txt
+            NEW=$(comm -13 there.txt have.txt); echo "new: $NEW"
+            (cd dist && gh release upload v0.59.18 --repo $GITHUB_REPOSITORY --clobber $NEW conqueror-release.json)
+          else
+            gh release create v0.59.18 dist/*.tar.gz dist/*.zip dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb dist/*.rpm dist/conqueror-release.json --draft --target 0be0756ebb914275c9c0fb3a114943c2d849719c --title "Conqueror's Engine 0.59.18" --generate-notes
+          fi
