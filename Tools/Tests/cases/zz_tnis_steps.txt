@@ -1,0 +1,67 @@
+# template: fps
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+wait_until 5000 view_size Game 1099 595
+play
+wait 30
+entity move Player 0 0.9 9
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float -3
+script set "Moving Target 0@ShootingTarget" moving bool false
+script set "Moving Target 1@ShootingTarget" moving bool false
+script set "Moving Target 2@ShootingTarget" moving bool false
+render_setting Post.CloudWindSpeed 0
+cvar r.AntiAliasing 7
+cvar r.Upscaler 0
+wait 120
+script set Player@FirstPersonShooter aimInput bool true
+wait 110
+screenshot_frames {work}/st_ssaa 1
+wait 4
+cvar r.AntiAliasing 0
+wait 20
+screenshot_frames {work}/st_off 1
+wait 4
+cvar r.Upscaler 3
+wait 20
+screenshot_frames {work}/st_off_nis 1
+wait 4
+cvar r.Upscaler 0
+cvar r.AntiAliasing 3
+wait 300
+screenshot_frames {work}/st_taa 1
+wait 4
+cvar r.Upscaler 3
+wait 450
+screenshot_frames {work}/st_tnis 1
+wait 4
+cvar r.Sharpen 0
+wait 20
+screenshot_frames {work}/st_sharp0 1
+wait 4
+cvar r.Sharpen 1
+cvar r.TAAUPlain 0
+wait 300
+screenshot_frames {work}/st_plain0 1
+wait 4
+cvar r.TAAUPlain 1
+cvar r.TAAQuiet 0
+wait 300
+screenshot_frames {work}/st_quiet0 1
+wait 4
+cvar r.TAAQuiet 1
+cvar r.TAARegions 0
+wait 300
+screenshot_frames {work}/st_regions0 1
+wait 4
+cvar r.TAARegions 1
+cvar r.TAAURawFrames 0
+wait 300
+screenshot_frames {work}/st_raw0 1
+wait 4
+stop
+wait 5
+quit
