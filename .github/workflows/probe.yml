@@ -1,0 +1,85 @@
+name: Draft of 0.60.0
+on: { push: { branches: ["ci/draft-0.60.0"] } }
+permissions: { contents: write, actions: read }
+env: { CHANNEL: official }
+jobs:
+  publish:
+    name: Draft v0.60.0
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: dcf4707e67b4141b298b271495d4dcc218d9d41a }
+      - name: Room for the files
+        run: |
+          df -h / | tail -1; nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup > /dev/null 2>&1 &
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: dist-*, merge-multiple: true, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: raw-linux-extra, pattern: raw-linux-extra-*, merge-multiple: true, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: raw-bsd, pattern: raw-bsd-*, merge-multiple: true, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "dist-macos-x86_64-macos-26-intel", merge-multiple: true, run-id: "52323491874", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "dist-macos-module-macos-26-intel", merge-multiple: true, run-id: "52330685192", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "dist-windows", merge-multiple: true, run-id: "52333223078", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: "dist-windows-arm64", merge-multiple: true, run-id: "52333186070", github-token: "${{ github.token }}" }
+      - name: Multi-player modules
+        run: |
+          python3 Tools/Release/package.py module linux-extra --host any --out dist --add raw-linux-extra/player=player
+          python3 Tools/Release/package.py module bsd --host any --out dist --add raw-bsd/player=player
+          cp raw-bsd/conquerorsruntime-*.tar.gz dist/
+          # The .meta.json files too: the manifest (Hub > Installs) is made from them
+          cp raw-bsd/conquerorsengine-*.tar.gz raw-bsd/conquerorsengine-*.zip raw-bsd/conquerorsengine-*.meta.json dist/ 2>/dev/null || true
+      - uses: actions/download-artifact@v4
+        with: { path: fixed, name: "fixed-linux-x86_64", run-id: "52337219969", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: fixed, name: "fixed-linux-aarch64", run-id: "52337219969", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: fixed, name: "fixed-others", run-id: "52337219969", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: fixed, name: "fixed-macos-arm64-macos-26", run-id: "52337219969", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { path: fixed, name: "fixed-macos-x86_64-macos-26-intel", run-id: "52337219969", github-token: "${{ github.token }}" }
+      - name: The repaired packages take their place
+        run: |
+          cd fixed; for f in *; do [ -e "../dist/$f" ] || { echo "$f is not among the files"; exit 1; }; mv -f "$f" "../dist/$f"; done; cd ..
+          cat > look.py <<'P'
+          import sys, tarfile, zipfile
+          f = sys.argv[1]; d = "Engine/src/Shaders/PostProcess/"; ok = 0
+          want = {n: open(d + n, "rb").read().replace(b"\r", b"") for n in ("SunLit.cqsh", "SunNow.cqsh")}
+          if f.endswith(".zip"):
+              z = zipfile.ZipFile(f); got = {n.rsplit("/", 1)[-1]: z.read(n) for n in z.namelist() if n.rsplit("/", 1)[-1] in want}
+          else:
+              t = tarfile.open(f, "r:gz"); got = {m.name.rsplit("/", 1)[-1]: t.extractfile(m).read() for m in t if m.isfile() and m.name.rsplit("/", 1)[-1] in want}
+          assert {k: v.replace(b"\r", b"") for k, v in got.items()} == want, f + " holds the old shaders"
+          print("repaired shaders in", f, flush=True)
+          P
+          ls dist/conquerorsengine-0.60.0-*.tar.gz dist/conquerorsengine-0.60.0-*.zip | tee archives.txt | wc -l
+          xargs -P 4 -n 1 python3 look.py < archives.txt
+      - name: Manifest
+        run: python3 Tools/Release/make_manifest.py --dist dist --channel $CHANNEL --commit dcf4707e67b4141b298b271495d4dcc218d9d41a
+      - name: The same files as the version before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.59.18 --json assets --jq '.assets[].name' | sed 's/0\.59\.18/0.60.0/' | sort > want.txt
+          (cd dist && ls *.tar.gz *.zip *.exe *.dmg *.AppImage *.deb *.rpm conqueror-release.json) | sort > have.txt
+          wc -l want.txt have.txt; diff want.txt have.txt > d.txt || true; cat d.txt
+          (cd dist && ls -l | awk '{print $5,$9}')
+          python3 -c "import json; print(json.dumps(json.load(open('dist/conqueror-release.json')))[:1500])"
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.60.0 --json isDraft > r.json 2> /dev/null; then
+            cat r.json
+            # the draft is there: the files that were missing, and the ones made in this run (the list has their checksums)
+            gh release view v0.60.0 --json assets --jq '.assets[].name' | sort > there.txt
+            NEW=$(comm -13 there.txt have.txt | grep -v '^conqueror-release.json$'); echo "new: $NEW"
+            (cd dist && gh release upload v0.60.0 --repo $GITHUB_REPOSITORY --clobber $NEW conqueror-release.json)
+          else
+            gh release create v0.60.0 dist/*.tar.gz dist/*.zip dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb dist/*.rpm dist/conqueror-release.json --draft --target dcf4707e67b4141b298b271495d4dcc218d9d41a --title "Conqueror's Engine 0.60.0" --generate-notes
+          fi
