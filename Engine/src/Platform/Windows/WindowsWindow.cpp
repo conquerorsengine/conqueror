@@ -272,7 +272,22 @@ namespace Conqueror
         if (std::getenv("CQ_AUTOMATION"))
             maximized = false;
 #endif
-        auto createWindow = [&]() { return glfwCreateWindow((int)props.Width, (int)props.Height, m_Data.Title.c_str(), nullptr, nullptr); };
+        // CQ_WINDOW_SIZE=<width>x<height> (tests): the main window has this size instead of the maximised one, which differs from system to system
+        int width = (int)props.Width, height = (int)props.Height;
+        if (const char* size = std::getenv("CQ_WINDOW_SIZE"); size && s_GLFWWindowCount == 0)
+            if (int w = 0, h = 0; std::sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+            {
+                width = w;
+                height = h;
+                maximized = false;
+                // (not for the programs this one starts: a game keeps its own size)
+#if defined(CQ_PLATFORM_WINDOWS)
+                _putenv_s("CQ_WINDOW_SIZE", "");
+#else
+                unsetenv("CQ_WINDOW_SIZE");
+#endif
+            }
+        auto createWindow = [&]() { return glfwCreateWindow(width, height, m_Data.Title.c_str(), nullptr, nullptr); };
         const std::vector<RendererAPI::Backend> backends = BackendsToTry(RendererAPI::GetBackend());
         for (size_t i = 0; i < backends.size() && !m_Window; ++i)
         {

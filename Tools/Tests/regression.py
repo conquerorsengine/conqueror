@@ -290,7 +290,11 @@ def run_editor(script, project, env=None):
         m = re.search(r"ENGINE_EXIT=(\d+)", out)
         code = int(m.group(1)) if m else code
     else:
-        code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1"), cwd=BIN)
+        own = dict(env or os.environ, CQ_AUTOMATION=script, CQ_AUDIO_NULL="1")
+        if sys.platform == "darwin":
+            # The size the window has on the headless Linux screen: the picture tests look at fixed places, and a Mac's window was 9 pixels higher
+            own.setdefault("CQ_WINDOW_SIZE", "1920x1043")
+        code, out = run([exe("conquerorsengine", "ConquerorsEngine", "ConquerorEngine"), project], env=own, cwd=BIN)
     result = open(script + ".result.txt", encoding="utf-8", errors="replace").read() if os.path.exists(script + ".result.txt") else ""
     if "DONE failures=" not in result:
         death_report(script, code, out, project, started)
