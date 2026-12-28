@@ -5,4 +5,5 @@ script_gc_no_hitch a virtual machine without a real graphics card: single frames
 status_indicator the test talks to the tray of a Linux desktop (D-Bus)
 aa_upscaler_route GitHub's Macs have no texture atomics (Metal 3.1), which FSR 2 needs; TAA takes its place there
 vkgl_compute@metal GitHub's Macs have no texture atomics (Metal 3.1), which FSR 2 and CMAA 2 need
+strafe_sky_hatch_fsr FSR AA is FSR 2, which GitHub's Macs cannot run; TAA, which takes its place, gives the same numbers on Linux
 ssgi_filter_faster_way Metal gives no times of single passes, so the faster way is never chosen by measuring
