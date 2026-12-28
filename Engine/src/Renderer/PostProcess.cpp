@@ -1,5 +1,6 @@
 #include "Renderer/SceneDepth.h"
 #include "Core/Time/TimeManager.h"
+#include "Renderer/ContentChanges.h"
 #include "Renderer/LostFrames.h"
 #include "Renderer/PassSplit.h"
 #include <string_view>
@@ -5202,6 +5203,12 @@ namespace Conqueror
             m_LostFrames = lost;
             ResetTemporalHistory();
             m_AOHasFrame = m_AOPrevValid = false;
+        }
+        if (const uint32_t changes = ContentChanges::Count(); changes != m_ContentChanges)
+        {
+            // A replaced picture: its old colour stayed in the lines and edges that the temporal methods hold on to
+            m_ContentChanges = changes;
+            ResetTemporalHistory();
         }
         ResolveAntiAliasing(settings, camera, litScene);
 

@@ -4,6 +4,7 @@
 #include "Core/Utils/ImportActivity.h"
 #include "Core/Utils/LoadingProgress.h"
 #include "Core/Localization/Localization.h"
+#include "Renderer/ContentChanges.h"
 #include "Renderer/RenderTargetRegistry.h"
 #include <chrono>
 #include <filesystem>
@@ -188,6 +189,8 @@ namespace Conqueror
             }
             ++it;
         }
+        if (changed)
+            ContentChanges::Note();
         return changed;
     }
 
@@ -265,6 +268,8 @@ namespace Conqueror
                 any |= reloaded;
             }
         }
+        if (any)
+            ContentChanges::Note();
         return any;
     }
 

@@ -9,6 +9,7 @@
 #include "Core/Project/Project.h"
 
 #include "Core/Logging/Log.h"
+#include "Renderer/ContentChanges.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -268,10 +269,16 @@ namespace Conqueror
             // Recompile if the code shader (.cqsh) file changed (Unity: the materials update when the shader is saved)
             for (auto& [key, entry] : Cache())
                 if (mine(key) && entry.Mat && !entry.Mat->ShaderPath.empty() && entry.Mat->MaterialShader && entry.Mat->MaterialShader->IsSourceModified())
+                {
                     entry.Mat->LoadShaderFile();
+                    ContentChanges::Note();
+                }
             const int count = (int)changed.size();
             if (count)
+            {
                 RefreshVariantsOf(std::move(changed));
+                ContentChanges::Note();
+            }
             return count;
         }
     }

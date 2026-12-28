@@ -1,0 +1,47 @@
+# template: fps
+# serial
+# A picture of the project is replaced by another one while the game runs (reported with pictures on 28 December: the pyramid turned orange at once, but the edges and gaps of its cubes stayed blue
+# for a while, and orange after the way back): the temporal anti-aliasing kept the old lines, which it takes for thin ones that this frame's samples missed. A reloaded picture or material now starts
+# the accumulated picture anew, as a camera cut does.
+# Blue pixels after the faces turned orange, old build: TAA + NIS up to 2754 for 26 pictures, FSR AA 4403 for 58 pictures; now none from the first orange picture on
+# check: python3 -I {dir}/checks/old_colour_gone.py {work} taa tnis fsr
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+random_seed 7
+bundle copy Assets/Prototype/WorldGridBlue.png Assets/blue_copy.png
+play
+wait 30
+entity move Player 0 0.9 6
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 0
+cvar r.AntiAliasing 3
+cvar r.Upscaler 0
+wait 90
+record_start png fixed fps=60 noaudio out={work}/taa
+bundle copy Assets/Prototype/WorldGridOrange.png Assets/Prototype/WorldGridBlue.png
+wait 90
+record_stop
+bundle copy Assets/blue_copy.png Assets/Prototype/WorldGridBlue.png
+wait 60
+cvar r.Upscaler 3
+wait 90
+record_start png fixed fps=60 noaudio out={work}/tnis
+bundle copy Assets/Prototype/WorldGridOrange.png Assets/Prototype/WorldGridBlue.png
+wait 90
+record_stop
+bundle copy Assets/blue_copy.png Assets/Prototype/WorldGridBlue.png
+wait 60
+cvar r.Upscaler 0
+cvar r.AntiAliasing 26
+wait 90
+record_start png fixed fps=60 noaudio out={work}/fsr
+bundle copy Assets/Prototype/WorldGridOrange.png Assets/Prototype/WorldGridBlue.png
+wait 90
+record_stop
+stop
+wait 5
+quit
