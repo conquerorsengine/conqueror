@@ -1,0 +1,171 @@
+name: Probe Android input, Windows on ARM, LoongArch
+on: { push: { branches: ["ci/probe14"] } }
+jobs:
+  android:
+    name: Android (NDK, ${{ matrix.abi }} player)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure
+        run: >
+          cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake
+          -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
+      - name: Build
+        run: cmake --build build-android --target conqueror --parallel
+      - name: Every library and function the player needs exists on the oldest Android it is for (API 26)
+        run: |
+          triple=aarch64-linux-android; [ ${{ matrix.abi }} = x86_64 ] && triple=x86_64-linux-android
+          python3 Tools/Tests/ci/check_elf.py build-android/lib/${{ matrix.abi }}/libconqueror.so --in $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/26
+      - name: The player for the emulator jobs
+        if: matrix.abi == 'x86_64'
+        uses: actions/upload-artifact@v4
+        with: { name: android-player-x86_64, path: build-android/lib/x86_64/libconqueror.so, retention-days: 1 }
+
+  android-run:
+    name: Android ${{ matrix.name }} (emulator, a game as a user has it)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{ api: 28, name: 9 }, { api: 34, name: 14 }, { api: 36, name: 16 }]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: android-player-x86_64, path: libs/x86_64 }
+      - name: KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 2
+      - name: The game is installed, draws smoke and water, comes back from the background, is turned, and closes without an error in the system's log
+        run: bash Tools/Tests/ci/android_emulator.sh libs out ${{ matrix.api }}
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: "android-${{ matrix.api }}-pictures", path: "out/*.[ptl]*", retention-days: 7, if-no-files-found: ignore }
+
+  windows-arm64:
+    name: Windows on ARM (MSVC ARM64)
+    runs-on: windows-11-arm
+    # The first ARM64 Windows builds happen here (no ARM64 Windows locally): it does not fail the workflow until it turns green
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the DirectX Shader Compiler (ARM64; Direct3D 12 hardware ray tracing)
+        shell: bash
+        run: bash Tools/DXC/fetch-dxc.sh dxc arm64
+      - name: Configure
+        # The newest Visual Studio in the image (no 2022 on windows-11-arm) with CMake's own choice
+        run: cmake -S . -B build -A ARM64 -DCQ_DXC_DIR="${{ github.workspace }}/dxc"
+      - name: Build
+        run: cmake --build build --config Release --parallel 2 -- '/clp:Summary' /v:minimal
+      - name: Windows writes a minidump of every crash
+        shell: pwsh
+        run: ./Tools/Tests/ci/windows_dumps.ps1
+      - name: The Launcher starts and every shader links (Direct3D 11 through DxGL + FXC)
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          bash Tools/Release/check_windows_start.sh $BIN
+      - name: The editor opens a 3D project, every shader links and the Game view draws (Direct3D 11, software device)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_TEST_WINDOWS=1 CQ_PROCESS_TIMEOUT=900
+          python -u Tools/Tests/regression.py --retry 1 --report out/editor windows_smoke
+      - name: A project set to Vulkan, OpenGL or Direct3D 12 opens on a computer without a graphics driver (Direct3D 11 instead), a built game too
+        # Direct3D 12: the software device inside Windows on ARM ends the program, the engine must not use it
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_TEST_WITHOUT_DRIVER=1; status=0
+          for r in vulkan opengl d3d12; do CQ_RENDERER=$r python -u Tools/Tests/regression.py --retry 1 --report out/without-$r windows_without_driver || status=1; done
+          python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer d3d12 --expect "Direct3D 11" --allow "[D3D12] Initialization failed" --out out/player-without-d3d12 || status=1
+          exit $status
+      - name: The newest software device of Microsoft beside the programs (Direct3D 12)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; bash Tools/Tests/ci/fetch_warp.sh $BIN arm64
+      - name: The player draws smoke and water (Direct3D 11 and 12, software devices)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 20
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          status=0
+          for r in d3d11 d3d12; do
+            python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --out out/player-$r || status=1
+            python Tools/Tests/player_run.py --runtime $BIN/conquerorsruntime.exe --renderer $r --hdr-off --out out/player-$r-hdr-off || status=1
+          done
+          exit $status
+      - name: The Viewport's grid, a crunched texture in a built game and LuaQ (Direct3D 11 and 12, software devices)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 50
+        run: |
+          BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
+          export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=4 CQ_TEST_RENDERERS="d3d11 d3d12"; status=0
+          python -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api aa_gbaa_every_api crunch_build luaq_script || status=1
+          CQ_RENDERER=d3d12 python -u Tools/Tests/regression.py --retry 1 --report out/features-d3d12 crunch_build || status=1
+          exit $status
+      - name: The report of a crash names the reason and the callers, its minidump is not empty
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 15
+        run: BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release; python Tools/Tests/ci/crash_report.py $BIN out/crash
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: windows-arm64-pictures, path: out, retention-days: 7, if-no-files-found: ignore }
+
+  linux-cross:
+    name: Linux ${{ matrix.arch }} player (cross-compiled from x86_64 with clang, Tools/Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [loong64]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ninja-build
+          # Debian sid / ports sysroots (loong64, hurd-amd64) ship GCC 16 headers that Ubuntu 24.04's clang 18 cannot parse: clang 21
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+          sudo apt-get update && sudo apt-get install -y clang-21 lld-21
+          sudo ln -sf /usr/bin/clang-21 /usr/local/bin/clang
+          sudo ln -sf /usr/bin/clang++-21 /usr/local/bin/clang++
+          sudo ln -sf /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+      - name: Sysroot (Debian ${{ matrix.arch }} packages)
+        run: Tools/Linux/make-linux-sysroot.sh ${{ matrix.arch }} $HOME/sysroot
+      - name: Configure
+        run: >
+          cmake -S . -B build-cross -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Linux/linux-cross.toolchain.cmake
+          -DCQ_LINUX_ARCH=${{ matrix.arch }} -DCQ_LINUX_SYSROOT=$HOME/sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
+      - name: Build
+        run: cmake --build build-cross --target ConquerorsRuntime --parallel
+      - name: The player on a Debian of this processor (its own C library, X server and software OpenGL; other processors through qemu)
+        timeout-minutes: 60
+        run: |
+          docker run --privileged --rm tonistiigi/binfmt:latest --install all | tail -5
+          bash Tools/Tests/ci/foreign_linux.sh ${{ matrix.arch }} build-cross/bin out
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: "linux-${{ matrix.arch }}-pictures", path: out, retention-days: 7, if-no-files-found: ignore }
+

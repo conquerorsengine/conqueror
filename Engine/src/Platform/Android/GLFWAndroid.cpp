@@ -30,13 +30,16 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct GLFWwindow
@@ -89,7 +92,6 @@ namespace
         int MinorHint = 2;
         bool Focused = true;
         bool Destroy = false;
-        int32_t (*Forwarder)(const AInputEvent*) = nullptr;
         uint64_t Frame = 1;   // glfwPollEvents counter
         uint64_t PadPressFrame[GLFW_GAMEPAD_BUTTON_LAST + 1] = {};
         std::vector<int> DeferredPadUps;
@@ -101,6 +103,7 @@ namespace
         timespec Start{};
     };
     State s;
+    std::atomic<android_app*> s_GlueApp{ nullptr };   // the glue code's app, for the UI thread
 
     float DensityScale()
     {
@@ -299,51 +302,127 @@ namespace
         if (w->CursorPosCallback) w->CursorPosCallback(w, x, y);
     }
 
-    float Axis(const AInputEvent* e, int32_t axis, size_t pointer = 0)
+    // ---- Input events are taken on the app's UI thread the moment they come and handled by the game in its next frame.
+    // The glue code reads them between two frames: a touch while the game loads, or on a phone that needs seconds for one frame, waited for more than
+    // 5 s and Android ended the game with "isn't responding" (28 December, the Android 14 and 16 emulators on GitHub)
+    struct InputEvent
     {
-        return AMotionEvent_getAxisValue(e, axis, pointer);
+        struct Finger { int32_t Id; float X, Y; };
+        int32_t Type = 0, Source = 0, Action = 0;             // Action: with the pointer's index
+        int32_t KeyCode = 0, Meta = 0, Buttons = 0;
+        std::vector<Finger> Fingers;
+        float AxisX = 0, AxisY = 0, AxisZ = 0, AxisRZ = 0, LeftTrigger = 0, RightTrigger = 0, HatX = 0, HatY = 0, ScrollX = 0, ScrollY = 0;
+    };
+    std::mutex s_InputMutex;
+    std::vector<InputEvent> s_Input;   // in the order they came
+    ALooper* s_UILooper = nullptr;
+
+    // UI thread. False: Android handles it itself (volume keys)
+    bool TakeInput(const AInputEvent* event)
+    {
+        InputEvent e;
+        e.Type = AInputEvent_getType(event);
+        e.Source = AInputEvent_getSource(event);
+        if (e.Type == AINPUT_EVENT_TYPE_MOTION)
+        {
+            auto axis = [event](int32_t which) { return AMotionEvent_getAxisValue(event, which, 0); };
+            e.Action = AMotionEvent_getAction(event);
+            e.Buttons = AMotionEvent_getButtonState(event);
+            const size_t count = AMotionEvent_getPointerCount(event);
+            e.Fingers.reserve(count);
+            for (size_t i = 0; i < count; ++i)
+                e.Fingers.push_back({ AMotionEvent_getPointerId(event, i), AMotionEvent_getX(event, i), AMotionEvent_getY(event, i) });
+            if ((e.Source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK)
+            {
+                e.AxisX = axis(AMOTION_EVENT_AXIS_X);
+                e.AxisY = axis(AMOTION_EVENT_AXIS_Y);
+                e.AxisZ = axis(AMOTION_EVENT_AXIS_Z);
+                e.AxisRZ = axis(AMOTION_EVENT_AXIS_RZ);
+                e.LeftTrigger = std::max(axis(AMOTION_EVENT_AXIS_LTRIGGER), axis(AMOTION_EVENT_AXIS_BRAKE));
+                e.RightTrigger = std::max(axis(AMOTION_EVENT_AXIS_RTRIGGER), axis(AMOTION_EVENT_AXIS_GAS));
+                e.HatX = axis(AMOTION_EVENT_AXIS_HAT_X);
+                e.HatY = axis(AMOTION_EVENT_AXIS_HAT_Y);
+            }
+            else if ((e.Action & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_SCROLL)
+            {
+                e.ScrollX = axis(AMOTION_EVENT_AXIS_HSCROLL);
+                e.ScrollY = axis(AMOTION_EVENT_AXIS_VSCROLL);
+            }
+        }
+        else if (e.Type == AINPUT_EVENT_TYPE_KEY)
+        {
+            e.KeyCode = AKeyEvent_getKeyCode(event);
+            e.Action = AKeyEvent_getAction(event);
+            e.Meta = AKeyEvent_getMetaState(event);
+            if (MapGamepadButton(e.KeyCode) < 0 && MapKey(e.KeyCode) == GLFW_KEY_UNKNOWN)
+                return false;
+        }
+        else
+            return false;
+        std::lock_guard<std::mutex> lock(s_InputMutex);
+        s_Input.push_back(std::move(e));
+        return true;
     }
 
-    int32_t HandleInput(android_app*, AInputEvent* event)
+    int OnInputAvailable(int, int, void* data)
     {
-        if (s.Forwarder)
-            s.Forwarder(event);
-        GLFWwindow* w = s.Window;
-        const int32_t type = AInputEvent_getType(event);
-        const int32_t source = AInputEvent_getSource(event);
-        if (type == AINPUT_EVENT_TYPE_MOTION)
+        auto* queue = static_cast<AInputQueue*>(data);
+        AInputEvent* event = nullptr;
+        bool any = false;
+        while (AInputQueue_getEvent(queue, &event) >= 0)
         {
-            const int32_t action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+            if (AInputQueue_preDispatchEvent(queue, event))
+                continue;   // the keyboard on the screen takes it first and gives it back if it is not for it
+            const bool taken = TakeInput(event);
+            AInputQueue_finishEvent(queue, event, taken ? 1 : 0);
+            any |= taken;
+        }
+        // The game may be waiting for an event (the app is in the background, glfwWaitEvents)
+        if (android_app* app = s_GlueApp.load(); any && app && app->looper)
+            ALooper_wake(app->looper);
+        return 1;   // stay registered
+    }
+
+    void OnInputQueueCreated(ANativeActivity*, AInputQueue* queue)
+    {
+        AInputQueue_attachLooper(queue, s_UILooper, ALOOPER_POLL_CALLBACK, &OnInputAvailable, queue);
+    }
+    void OnInputQueueDestroyed(ANativeActivity*, AInputQueue* queue) { AInputQueue_detachLooper(queue); }
+
+    void HandleInput(const InputEvent& event)
+    {
+        GLFWwindow* w = s.Window;
+        const int32_t source = event.Source;
+        if (event.Type == AINPUT_EVENT_TYPE_MOTION)
+        {
+            const int32_t action = event.Action & AMOTION_EVENT_ACTION_MASK;
             if ((source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK)
             {
                 s.Gamepad = true;
-                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_X] = Axis(event, AMOTION_EVENT_AXIS_X);
-                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = Axis(event, AMOTION_EVENT_AXIS_Y);
-                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_X] = Axis(event, AMOTION_EVENT_AXIS_Z);
-                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] = Axis(event, AMOTION_EVENT_AXIS_RZ);
-                const float lt = std::max(Axis(event, AMOTION_EVENT_AXIS_LTRIGGER), Axis(event, AMOTION_EVENT_AXIS_BRAKE));
-                const float rt = std::max(Axis(event, AMOTION_EVENT_AXIS_RTRIGGER), Axis(event, AMOTION_EVENT_AXIS_GAS));
-                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = lt * 2.0f - 1.0f;
-                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = rt * 2.0f - 1.0f;
-                const float hx = Axis(event, AMOTION_EVENT_AXIS_HAT_X), hy = Axis(event, AMOTION_EVENT_AXIS_HAT_Y);
-                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = hx < -0.5f;
-                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = hx > 0.5f;
-                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] = hy < -0.5f;
-                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = hy > 0.5f;
-                return 1;
+                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_X] = event.AxisX;
+                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = event.AxisY;
+                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_X] = event.AxisZ;
+                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_Y] = event.AxisRZ;
+                s.Axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = event.LeftTrigger * 2.0f - 1.0f;
+                s.Axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = event.RightTrigger * 2.0f - 1.0f;
+                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = event.HatX < -0.5f;
+                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] = event.HatX > 0.5f;
+                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] = event.HatY < -0.5f;
+                s.Buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] = event.HatY > 0.5f;
+                return;
             }
-            if (!w) return 0;
+            const size_t count = event.Fingers.size();
+            if (!w || count == 0) return;
             if (action == AMOTION_EVENT_ACTION_SCROLL)
             {
                 if (w->ScrollCallback)
-                    w->ScrollCallback(w, Axis(event, AMOTION_EVENT_AXIS_HSCROLL), Axis(event, AMOTION_EVENT_AXIS_VSCROLL));
-                return 1;
+                    w->ScrollCallback(w, event.ScrollX, event.ScrollY);
+                return;
             }
-            const double x = AMotionEvent_getX(event, 0), y = AMotionEvent_getY(event, 0);
             if ((source & AINPUT_SOURCE_MOUSE) == AINPUT_SOURCE_MOUSE)
             {
-                SetCursor(w, x, y);
-                const int32_t buttons = AMotionEvent_getButtonState(event);
+                SetCursor(w, event.Fingers[0].X, event.Fingers[0].Y);
+                const int32_t buttons = event.Buttons;
                 // A press coming without a button state (some touch surfaces, an injected click): a left click until released
                 static bool s_ImplicitPrimary = false;
                 if (action == AMOTION_EVENT_ACTION_DOWN && buttons == 0)
@@ -353,17 +432,15 @@ namespace
                 SetMouse(w, GLFW_MOUSE_BUTTON_LEFT, (buttons & AMOTION_EVENT_BUTTON_PRIMARY) != 0 || s_ImplicitPrimary);
                 SetMouse(w, GLFW_MOUSE_BUTTON_RIGHT, (buttons & AMOTION_EVENT_BUTTON_SECONDARY) != 0);
                 SetMouse(w, GLFW_MOUSE_BUTTON_MIDDLE, (buttons & AMOTION_EVENT_BUTTON_TERTIARY) != 0);
-                return 1;
+                return;
             }
             // Touch: every finger for the scripts (Touches); the first finger = the left mouse button until it leaves the screen
             static int32_t s_MouseFinger = -1;
-            const size_t count = AMotionEvent_getPointerCount(event);
-            const size_t changed = std::min<size_t>((AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT,
-                                                    count ? count - 1 : 0);
+            const size_t changed = std::min<size_t>((event.Action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT, count - 1);
             auto finger = [&](size_t i, Conqueror::TouchPhase phase)
             {
-                const int32_t id = AMotionEvent_getPointerId(event, i);
-                const float px = AMotionEvent_getX(event, i), py = AMotionEvent_getY(event, i);
+                const int32_t id = event.Fingers[i].Id;
+                const float px = event.Fingers[i].X, py = event.Fingers[i].Y;
                 Conqueror::Touches::Feed(id, px - (float)w->ContentX, py - (float)w->ContentY, phase);
                 if (action == AMOTION_EVENT_ACTION_DOWN)
                     s_MouseFinger = id;
@@ -397,20 +474,18 @@ namespace
                 default:
                     break;
             }
-            return 1;
+            return;
         }
-        if (type == AINPUT_EVENT_TYPE_KEY)
+        if (event.Type == AINPUT_EVENT_TYPE_KEY)
         {
-            const int32_t code = AKeyEvent_getKeyCode(event);
-            const int32_t action = AKeyEvent_getAction(event);
-            const int32_t meta = AKeyEvent_getMetaState(event);
-            const bool down = action == AKEY_EVENT_ACTION_DOWN;
+            const int32_t code = event.KeyCode, meta = event.Meta;
+            const bool down = event.Action == AKEY_EVENT_ACTION_DOWN;
             const int button = MapGamepadButton(code);
             if (button >= 0)
             {
                 s.Gamepad = true;
                 SetPadButton(button, down);
-                return 1;
+                return;
             }
             if ((source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD && code >= AKEYCODE_DPAD_UP && code <= AKEYCODE_DPAD_RIGHT)
             {
@@ -418,17 +493,15 @@ namespace
                 const int dpad = code == AKEYCODE_DPAD_UP ? GLFW_GAMEPAD_BUTTON_DPAD_UP : code == AKEYCODE_DPAD_DOWN ? GLFW_GAMEPAD_BUTTON_DPAD_DOWN
                                : code == AKEYCODE_DPAD_LEFT ? GLFW_GAMEPAD_BUTTON_DPAD_LEFT : GLFW_GAMEPAD_BUTTON_DPAD_RIGHT;
                 SetPadButton(dpad, down);
-                return 1;
+                return;
             }
             const int key = MapKey(code);
-            if (!w || key == GLFW_KEY_UNKNOWN) return code == AKEYCODE_BACK ? 1 : 0;
+            if (!w || key == GLFW_KEY_UNKNOWN) return;
             SetKey(w, key, code, down, Mods(meta));
             if (down && w->CharCallback)
                 if (unsigned int c = CharFor(code, meta))
                     w->CharCallback(w, c);
-            return 1;
         }
-        return 0;
     }
 
     void UpdateContentRect(GLFWwindow* w, bool notify)
@@ -545,12 +618,24 @@ namespace
         if (!s.App) return;
         int events = 0;
         android_poll_source* source = nullptr;
-        while (ALooper_pollOnce(timeoutMs, nullptr, &events, (void**)&source) >= 0)
+        for (;;)
         {
+            const int result = ALooper_pollOnce(timeoutMs, nullptr, &events, (void**)&source);
+            timeoutMs = 0;
+            if (result == ALOOPER_POLL_WAKE)
+                continue;   // the UI thread took an input event: no more waiting, but the commands that are there are read
+            if (result < 0)
+                break;
             if (source) source->process(s.App, source);
             if (s.App->destroyRequested) { s.Destroy = true; break; }
-            timeoutMs = 0;
         }
+        std::vector<InputEvent> input;
+        {
+            std::lock_guard<std::mutex> lock(s_InputMutex);
+            input.swap(s_Input);
+        }
+        for (const InputEvent& event : input)
+            HandleInput(event);
     }
 
     bool InitDisplay()
@@ -650,11 +735,22 @@ namespace
 
 namespace Conqueror::Android
 {
+    void TakeInputFrom(ANativeActivity* activity)
+    {
+        s_UILooper = ALooper_forThread();
+        {
+            std::lock_guard<std::mutex> lock(s_InputMutex);
+            s_Input.clear();   // the process may outlive an activity
+        }
+        s_GlueApp = static_cast<android_app*>(activity->instance);
+        activity->callbacks->onInputQueueCreated = &OnInputQueueCreated;
+        activity->callbacks->onInputQueueDestroyed = &OnInputQueueDestroyed;
+    }
+
     void SetApp(android_app* app)
     {
         s.App = app;
         app->onAppCmd = &HandleCommand;
-        app->onInputEvent = &HandleInput;
         clock_gettime(CLOCK_MONOTONIC, &s.Start);
         // Game: fullscreen, the screen must not dim while playing. In a car (Android Automotive) the system bars
         // cannot be hidden: the window goes into the area between the bars (otherwise the bottom of the game stays
@@ -679,7 +775,6 @@ namespace Conqueror::Android
         return s.App && s.App->activity && s.App->activity->internalDataPath ? s.App->activity->internalDataPath : "/data/local/tmp";
     }
 
-    void SetInputForwarder(int32_t (*forwarder)(const AInputEvent* event)) { s.Forwarder = forwarder; }
 
     bool DestroyRequested() { return s.Destroy; }
 
