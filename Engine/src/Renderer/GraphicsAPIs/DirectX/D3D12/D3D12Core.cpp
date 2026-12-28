@@ -208,6 +208,7 @@ namespace Conqueror::DX12
 
         // Hardware adapter (skip the software ones); the default if none is found
         IDXGIAdapter1* adapter = nullptr;
+        [[maybe_unused]] bool software = true;
         for (UINT i = 0; m_Factory->EnumAdapters1(i, &adapter) != DXGI_ERROR_NOT_FOUND; ++i)
         {
             DXGI_ADAPTER_DESC1 desc{};
@@ -217,6 +218,9 @@ namespace Conqueror::DX12
             {
                 m_DeviceName = Narrow(desc.Description);
                 m_VendorId = desc.VendorId;
+                // Without a display driver the software device is the first adapter and does not carry the software flag (DXGI_ADAPTER_DESC1 in
+                // Microsoft's documentation): its numbers tell it
+                software = desc.VendorId == 0x1414 && desc.DeviceId == 0x8c;
                 m_VideoMemory = desc.DedicatedVideoMemory ? desc.DedicatedVideoMemory : desc.SharedSystemMemory;
                 adapter->Release();
                 break;
@@ -236,7 +240,7 @@ namespace Conqueror::DX12
         // the pixel shaders with Direct3D 12 (d3d10warp!PixelJITProcessor::ExecuteJIT: "str s0,[x28]" with x28 = the offset alone, the stack
         // pointer is missing) and ends the program after some seconds; with Direct3D 11 it is right, the engine takes that then. A newer
         // d3d10warp.dll beside the program (Microsoft.Direct3D.WARP 1.0.23 is right) is used
-        if (m_DeviceName.empty())
+        if (software)
         {
             wchar_t file[MAX_PATH] = {}, system[MAX_PATH] = {};
             const HMODULE warp = GetModuleHandleW(L"d3d10warp.dll");
