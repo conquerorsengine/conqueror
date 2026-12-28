@@ -336,6 +336,16 @@ uniform int u_StillCells = 0;
 uniform int u_StillPhase = 0;
 // The history's alpha below its whole numbers: the rest of the accumulated weight's half steps. A standing frame counts 0.06 to 1: without the rest most of them would not count at all
 const float kStateFraction = 0.48;
+// An edge with one surface beside it on each side: two pixels away there is only the nearer one, and only the farther one opposite. Not a line narrower than that (the gap between two cubes far
+// away, a thin pole), which has the same surface on both sides
+bool OneSurfaceEachSide(ivec2 p, vec2 range)
+{
+    ivec2 most = textureSize(u_ExactRange, 0) - 1;
+    float middle = range.y > 1e29 ? 1e29 : 0.5 * (range.x + range.y);
+    vec2 a = texelFetch(u_ExactRange, ivec2(max(p.x - 2, 0), p.y), 0).rg, b = texelFetch(u_ExactRange, ivec2(min(p.x + 2, most.x), p.y), 0).rg;
+    vec2 c = texelFetch(u_ExactRange, ivec2(p.x, max(p.y - 2, 0)), 0).rg, d = texelFetch(u_ExactRange, ivec2(p.x, min(p.y + 2, most.y)), 0).rg;
+    return (a.y < middle && b.x > middle) || (b.y < middle && a.x > middle) || (c.y < middle && d.x > middle) || (d.y < middle && c.x > middle);
+}
 // What the samples of a standing frame (squared light, with the table's weights) lack or have too much of the nearer surface: its share in the exact depth against its share in the weights,
 // times the difference of both surfaces' colours. Nothing where this frame's 3x3 shows only one of them or something the exact depth does not know (a billboard, a texture with holes), and
 // nothing where the surfaces touch (a wall's foot on the floor: no step in the distance that tells them apart) or have a pattern of their own (a surface's mean is not the colour at its edge)
@@ -1516,7 +1526,7 @@ void ResolveTAAU()
     {
         // Where two surfaces meet every sample stands for both, in the shares the exact depth knows: by the samples alone the share came in steps of the jitter's places, other ones in every
         // third column of the picture (a wall's top edge lay 0.065 pixels off a straight line, 0.044 with this)
-        if (u_CameraStill == 1 && u_HasExact == 1 && u_StillCells > 0 && erAll.x < 1e29 && erAll.y > erAll.x * 1.02 + 0.02)
+        if (u_CameraStill == 1 && u_HasExact == 1 && u_StillCells > 0 && erAll.x < 1e29 && erAll.y > erAll.x * 1.02 + 0.02 && OneSurfaceEachSide(outPix, erAll))
             sumN += StillShares(erAll, inPos, base, stillCell, inMax);
         // (the weights of one frame can add up to less than nothing where only samples at the rim came: the history gets the sum, not a mean)
         float cap = skyNear ? u_AccCapSky : u_AccCap;
