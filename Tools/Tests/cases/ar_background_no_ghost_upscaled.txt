@@ -9,6 +9,8 @@ focus Game
 resolution 5
 cvar r.AntiAliasing 3
 cvar r.Upscaler {matrix}
+# The hand's movement is a matter of time: with real time a machine without a graphics card moved it many times as far in one frame
+fixed_step 60
 play
 wait 30
 run_cqs_file "{dir}/checks/ar_background_only.cqs"

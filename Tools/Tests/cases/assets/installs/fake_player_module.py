@@ -39,7 +39,9 @@ else:
         sys.exit(0)
     player = os.path.join(module, "player", key, "bin")
     os.makedirs(player, exist_ok=True)
-    shutil.copy2(os.path.join(bin_dir, "conquerorsruntime" + (".exe" if sys.platform == "win32" else "")), os.path.join(player, exe_name))
+    # (a Windows build tried with Wine has the .exe although this script runs on Linux)
+    runtime = os.path.join(bin_dir, "conquerorsruntime")
+    shutil.copy2(runtime if os.path.exists(runtime) else runtime + ".exe", os.path.join(player, exe_name))
     if exe_name.endswith(".exe"):
         open(os.path.join(player, "fake.dll"), "wb").write(b"MZ fake")
     else:

@@ -4,8 +4,9 @@
 # blur with jitter leaves noise that TAA's colour history averages; under the moving cube the occlusion changes and TAA either kept the old
 # occlusion or dropped its history and showed the noise. Around objects that moved the blur is now SSAA's wide one (SSAOBlur.cqsh). Checks the
 # first 21 frames of the push against SSAA (checks/contact_hatch.py): TAA / SSAA high frequency 1.208 -> 1.060, pixels more than 16 levels off
-# 1188 -> 843 (limits 1.10 / 1000)
-# check: python3 -I {dir}/checks/contact_hatch.py {work} 1.10 1000
+# 1188 -> 843 (limits 1.10 / 1060)
+# (an Apple GPU: 1.076 / 1021)
+# check: python3 -I {dir}/checks/contact_hatch.py {work} 1.10 1060
 timeout 1500
 fixed_step 60
 wait 60

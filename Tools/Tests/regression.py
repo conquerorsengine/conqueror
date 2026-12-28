@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Engine regression tests: hub templates and targeted feature checks, run through the editor's automation.
 
-usage: regression.py [--list] [-j N] [--shard I/N] [--retry N] [--known <file>] [--report <folder>] [case ...]
+usage: regression.py [--list] [-j N] [--shard I/N] [--minutes N] [--retry N] [--known <file>] [--report <folder>] [case ...]
   (no cases = everything; -j N runs N editors at the same time)
   --shard I/N      only the I-th of N parts of the cases (I = 1..N): several machines share the suite (GitHub, tests.yml)
+  --minutes N      no case starts after N minutes (without -j); the summary names the cases that did not run
   --retry N        a failed case runs up to N more times; it passes when one of them does and is listed as unsteady
   --known <file>   "<case> <reason>" per line (a * at the end of the name matches the rest): these cases cannot pass on this kind of machine (no
                    graphics card ...). They still run and are listed, but do not fail the suite; one that passes is named, so the list stays true
@@ -662,7 +663,7 @@ def keep_evidence(folder, case):
                         shutil.copy(f, os.path.join(target, os.path.relpath(f, WORK).replace(os.sep, "_")))
 
 
-def write_report(folder, results, known):
+def write_report(folder, results, known, not_run=()):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, "results.json"), "w", encoding="utf-8") as f:
         json.dump([{"case": c, "ok": ok, "why": why, "seconds": round(secs, 1), "runs": runs} for c, ok, why, secs, runs in results], f, indent=1)
@@ -677,6 +678,8 @@ def write_report(folder, results, known):
         text += ["Passed only when repeated: " + ", ".join(unsteady), ""]
     if passing:
         text += ["In the list of known failures, but they pass: " + ", ".join(passing), ""]
+    if not_run:
+        text += [f"Not run, the time was over ({len(not_run)}; the next night starts with other cases): " + ", ".join(not_run), ""]
     with open(os.path.join(folder, "summary.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(text))
 
@@ -685,6 +688,7 @@ def main():
     args = sys.argv[1:]
     shard, retry = option(args, "--shard"), int(option(args, "--retry", "0"))
     known_file, report_dir = option(args, "--known"), option(args, "--report")
+    minutes = float(option(args, "--minutes", "0"))
     known = known_failures(known_file) if known_file else []
     clean = "--clean" in args
     if clean:
@@ -708,6 +712,14 @@ def main():
         names = list(dict.fromkeys(c.split("@")[0] for c in cases))
         mine = set(names[part - 1::parts])
         cases = [c for c in cases if c.split("@")[0] in mine]
+    if minutes:
+        # Another case comes first every day, so that all of them have their turn although one night is too short for all
+        names = list(dict.fromkeys(c.split("@")[0] for c in cases))
+        first = int(time.time() // 86400) * 7 % max(1, len(names))
+        order = {n: i for i, n in enumerate(names[first:] + names[:first])}
+        cases.sort(key=lambda c: order[c.split("@")[0]])
+    end = time.time() + minutes * 60 if minutes else float("inf")
+    not_run = []
     results = []
     lock = threading.Lock()
 
@@ -737,7 +749,10 @@ def main():
 
     if jobs == 1:
         for c in cases:
-            report(c, *attempt(c))
+            if time.time() > end:
+                not_run.append(c)
+            else:
+                report(c, *attempt(c))
     else:
         # Every worker with its own game save folder (XDG_DATA_HOME); time-sensitive (# serial) tests alone at the
         # end
@@ -766,12 +781,12 @@ def main():
             report(c, *attempt(c))
     restore_layout()
     if report_dir:
-        write_report(report_dir, results, known)
+        write_report(report_dir, results, known, not_run)
     expected = [r for r in results if r[1] is False and known_reason(known, r[0])]
     failed = [r for r in results if r[1] is False and r not in expected]
     skipped = [r for r in results if r[1] is None]
     print(f"\n{len(results) - len(failed) - len(expected) - len(skipped)} / {len(results) - len(skipped)} passed" + (f", {len(skipped)} skipped" if skipped else "")
-          + (f", {len(expected)} known failures of this kind of machine" if expected else ""))
+          + (f", {len(expected)} known failures of this kind of machine" if expected else "") + (f", {len(not_run)} not run, the time was over" if not_run else ""))
     sys.exit(1 if failed else 0)
 
 

@@ -103,6 +103,7 @@ Useful options for a long run:
 | Option | What it does |
 |--------|--------------|
 | `--shard 2/6` | Runs the second of six parts, so that several machines share the suite. All values of a `# matrix:` case are in the same part |
+| `--minutes 290` | Starts no case after that time and names the ones that did not run. Every day begins with another case |
 | `--retry 1` | Repeats a failed case once. A case that passes only then is listed as unsteady |
 | `--known <file>` | Lines of `<case> <reason>`: cases this kind of machine cannot pass. They run and are listed, but do not fail the run |
 | `--report <folder>` | Writes the results, a summary and, for every failed case, its log, its last pictures, the files it wrote and what its check printed |

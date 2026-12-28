@@ -63,7 +63,7 @@ jobs:
         timeout-minutes: 330
         run: |
           export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=2400 CQ_PROCESS_TIMEOUT=2600 CQ_AUTOMATION_SLOWER=4
-          python3 -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/linux.txt --report report --shard ${{ matrix.part }}/10 $CASES
+          python3 -u Tools/Tests/regression.py --clean --minutes 290 --retry 1 --known Tools/Tests/ci/linux.txt --report report --shard ${{ matrix.part }}/10 $CASES
       - name: Summary
         if: always()
         run: cat report/summary.md >> $GITHUB_STEP_SUMMARY
@@ -117,7 +117,7 @@ jobs:
           7z x windows.7z > /dev/null && rm windows.7z
           BIN=build/bin; [ -d build/bin/Release ] && BIN=build/bin/Release
           export CQ_REGRESSION_BIN="$PWD/$BIN" CQ_PROCESS_TIMEOUT=2400 CQ_AUTOMATION_SLOWER=4 CQ_TEST_WINDOWS=1 CQ_TEST_RENDERERS="d3d11 d3d12"
-          python -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/windows.txt --report report --shard ${{ matrix.part }}/6 $CASES
+          python -u Tools/Tests/regression.py --clean --minutes 290 --retry 1 --known Tools/Tests/ci/windows.txt --report report --shard ${{ matrix.part }}/6 $CASES
       - name: Summary
         if: always()
         shell: bash
@@ -157,7 +157,7 @@ jobs:
           tar -xzf mac.tar.gz && rm mac.tar.gz
           python3 -m venv $RUNNER_TEMP/py && export PATH=$RUNNER_TEMP/py/bin:$PATH && pip install --quiet numpy pillow && brew install --quiet ffmpeg zstd > /dev/null
           export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=1200 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal
-          python3 -u Tools/Tests/regression.py --clean --retry 1 --known Tools/Tests/ci/macos.txt --report report --shard ${{ matrix.part }}/3 $CASES
+          python3 -u Tools/Tests/regression.py --clean --minutes 290 --retry 1 --known Tools/Tests/ci/macos.txt --report report --shard ${{ matrix.part }}/3 $CASES
       - name: Summary
         if: always()
         run: cat report/summary.md >> $GITHUB_STEP_SUMMARY
