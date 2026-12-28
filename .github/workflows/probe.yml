@@ -1,0 +1,14 @@
+name: The last file of 0.60.0
+on: { push: { branches: ["ci/draftone-0.60.0"] } }
+permissions: { contents: write, actions: read }
+jobs:
+  one:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, name: dist-languages-linux-x86_64, run-id: "52323486837", github-token: "${{ github.token }}" }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cd dist; sha256sum module-zig-linux-x86_64.tar.gz
+          for k in 1 2 3 4 5; do timeout 60 gh release upload v0.60.0 --repo $GITHUB_REPOSITORY --clobber module-zig-linux-x86_64.tar.gz && exit 0; done; exit 1
