@@ -172,3 +172,4 @@ their history with them.
 
 `.github/workflows/tests.yml` runs the whole suite on Linux, Windows and macOS every night when something changed, and by hand (Actions > Whole suite > Run
 workflow, also for a few chosen cases). `Tools/Tests/ci/linux.txt`, `windows.txt` and `macos.txt` list the cases that need a graphics card, each with the reason.
+The Linux machines draw with Mesa 26 from the kisak PPA: Ubuntu 24.04's Mesa 25.2.8 leaves single pixels with a wrong colour when the processor draws.

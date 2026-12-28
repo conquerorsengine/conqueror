@@ -578,7 +578,14 @@ jobs:
         with:
           mem: 12288
           prepare: |
-            /usr/sbin/pkg_add pkgin || true
+            # cdn.netbsd.org answers 503 at times: the first of the project's servers that has the packages
+            for m in https://cdn.netbsd.org/pub/pkgsrc https://archive.netbsd.org/pub/pkgsrc-archive https://ftp.jaist.ac.jp/pub/pkgsrc; do
+              P="$m/packages/NetBSD/x86_64/11.0/All"; ftp -o /dev/null "$P/pkg_summary.gz" && break
+            done
+            echo "packages from $P"
+            export PKG_PATH="$P"; /usr/sbin/pkg_add pkgin || true
+            mkdir -p /usr/pkg/etc/pkgin; echo "$P" > /usr/pkg/etc/pkgin/repositories.conf
+            pkgin -y update
             pkgin -y install cmake ninja-build
             for set in xbase xcomp; do
               ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /

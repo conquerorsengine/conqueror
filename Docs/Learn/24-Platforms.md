@@ -47,6 +47,8 @@ Modules are kept in the editor's own folder; for an editor whose folder is read-
 `~/.local/share/ConquerorEngine/Editors/Modules-<version>`.
 Releases are made by `.github/workflows/release.yml` (`Tools/Release/package.py`, `make_manifest.py`,
 `fetch_toolchain.py`): every archive is listed in `conqueror-release.json` with its size and SHA-256, which the hub checks.
+A version is built before it is published: the branch `ci/release-v1.2.3` builds and tests every file, and the tag `v1.2.3` on the same commit
+publishes the files of that run when all of it was green. Without such a run the tag builds everything itself.
 
 ## Platform modules
 
