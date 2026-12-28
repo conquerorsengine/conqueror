@@ -281,6 +281,9 @@ namespace Conqueror
                     error = "unknown key '" + part + "'";
                     return false;
                 }
+                // On a Mac the shortcuts are on Cmd: ImGui reports that key as Ctrl and the Ctrl key as Super
+                if (ImGui::GetIO().ConfigMacOSXBehaviors)
+                    k = k == ImGuiKey_LeftCtrl ? ImGuiKey_LeftSuper : k == ImGuiKey_LeftSuper ? ImGuiKey_LeftCtrl : k;
                 keys.push_back(k);
             }
             if (keys.empty())
