@@ -1,0 +1,46 @@
+name: Showcase submission
+description: Add your game to the Games page of the website.
+title: "Showcase: "
+labels: ["showcase"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Game name
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Link
+      description: Where people can play or see the game (itch.io, Steam, a web page or a repository). Must start with https://
+    validations:
+      required: true
+  - type: input
+    id: author
+    attributes:
+      label: Author
+      description: Your name or studio.
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: One or two plain sentences, at most 220 characters.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag a 16:9 screenshot (at least 1280x720) into this box.
+    validations:
+      required: true
+  - type: checkboxes
+    id: made
+    attributes:
+      label: Confirm
+      options:
+        - label: The game is made with Conqueror's Engine, and I made the screenshot or may use it.
+          required: true

@@ -1,0 +1,56 @@
+name: Badges
+
+# Writes the README badges (release, tests, license, stars, contributors) as SVG files and keeps them on the
+# `badges` branch, so the README does not depend on a badge website. See Tools/Badges/make_badges.py.
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: badges
+  cancel-in-progress: false
+
+jobs:
+  badges:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Make the badges
+        env:
+          REPO: ${{ github.repository }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 Tools/Badges/make_badges.py "$RUNNER_TEMP/badges"
+      - name: Update the badges branch
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          git fetch origin badges || true
+          if git rev-parse --verify origin/badges >/dev/null 2>&1; then
+            git checkout -B badges origin/badges
+          else
+            git checkout --orphan badges
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp "$RUNNER_TEMP"/badges/*.svg .
+          git add *.svg
+          if git diff --cached --quiet; then
+            echo "badges unchanged"
+            exit 0
+          fi
+          git config user.name "badges"
+          git config user.email "badges@users.noreply.github.com"
+          git commit -m "Update badges"
+          git push origin badges

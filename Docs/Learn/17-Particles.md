@@ -37,6 +37,78 @@ particle system. Play it with a **Visual Effect** component: it simulates hundre
 | Trail Renderer | Leaves a fading ribbon behind a moving object |
 | Line Renderer | Draws a camera-facing ribbon through a list of points (lasers, ropes, paths) |
 
+## Particle System defaults and choices
+
+A new Particle System starts with these values, so you only change what you need:
+
+| Setting | Default |
+|---------|---------|
+| Duration, Looping | 5 seconds, on |
+| Start Lifetime, Start Speed, Start Size | random between 2 and 3, 2 and 4, 0.3 and 0.6 |
+| Max Particles | 1000 |
+| Rate Over Time, Rate Over Distance | 20 per second, 0 |
+| Shape Type, Radius, Angle | Cone, 0.5, 25 degrees |
+| Simulation Space | World |
+| Color Over Lifetime | on (Size and Rotation Over Lifetime are off) |
+
+Choices of the dropdown fields:
+
+| Field | Options |
+|-------|---------|
+| Shape Type | Sphere, Hemisphere, Cone, Box, Circle, Edge, Point |
+| Simulation Space | Local (particles move with the object), World (they stay where they were emitted) |
+| Stop Action | None, Disable, Destroy (what happens to the object when a non-looping system ends) |
+| Render Mode | Billboard, StretchedBillboard, HorizontalBillboard, VerticalBillboard |
+| Blend | Alpha, Additive, Premultiplied |
+
+**Color Keys** and **Size Keys** are written as `time:value` pairs separated by semicolons, with the time from 0 (birth) to 1
+(end of life). The default colour keys are `0:1,1,1,1; 1:1,1,1,1` (white all life) and the default size keys are `0:1; 1:1`.
+To fade out, end the colour with a zero alpha, for example `0:1,1,1,1; 1:1,1,1,0`.
+
+**Sub UV** takes a flipbook texture for animated particles such as flames or smoke. **Emissive Intensity** (default 1) sets how
+bright the particles are drawn, and Blend set to Additive suits fire, sparks and magic.
+
+### Three quick recipes
+
+- **A campfire:** add the **Fire** preset, then raise Rate Over Time for a bigger fire or lower Start Speed for a calmer one.
+- **Sparks where a bullet hits:** keep a Particle System named Sparks in the scene with Play On Awake off, and call
+  `ParticleEmitAt` at the hit point (see Scripting below).
+- **Dust that follows a car:** set Rate Over Time to 0 and Rate Over Distance above 0, so the system emits while the object moves
+  and stays quiet when it stands still.
+
+## Force Field, Wind Zone and Trail Renderer fields
+
+**Particle System Force Field** acts on every particle system inside its shape.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Shape | Sphere | Sphere, Hemisphere, Cylinder or Box |
+| Start Range, End Range | 0, 5 | No effect closer than the start range; the outer radius is the end range (half the size for a Box) |
+| Directional | 0 0 0 | A constant acceleration along the field's local axes |
+| Gravity Strength | 0 | Pulls towards the centre; a negative value pushes away |
+| Rotation Speed | 0 | A vortex around the local Y axis, in radians per second |
+| Drag | 0 | Slows the particles down |
+
+**Wind Zone**
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Mode | Directional | Directional wind blows along -Z; Spherical wind blows inside a radius |
+| Radius | 20 | Size of a Spherical zone |
+| Main, Turbulence | 1, 1 | Strength of the steady wind and of the gusts |
+| Pulse Magnitude, Pulse Frequency | 0.5, 0.01 | Strength and speed of the changes in the wind |
+| Affect Rigidbodies, Force Scale | off, 1 | Also pushes physics bodies |
+
+**Trail Renderer**
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Time | 1 | How long a part of the trail lasts, in seconds |
+| Min Vertex Distance | 0.1 | The object must move this far before the trail adds a point |
+| Start Width, End Width | 0.3, 0 | The trail narrows to nothing |
+| Start Color, End Color | white, transparent white | The trail fades out |
+| Blend | Alpha | Alpha or Additive |
+
 ## Scripting
 
 ```

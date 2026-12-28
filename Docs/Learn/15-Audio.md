@@ -73,6 +73,108 @@ The full list: [Scripting API](../Reference/ScriptingAPI.md#audio).
 | Volume Rolloff Scale | Scales how fast 3D sounds get quieter with distance |
 | Disable Audio | Turns the audio of the game off |
 
+## Fields and defaults
+
+Every field of these components with the value a new component starts with.
+
+### Audio Source
+
+| Field | Default |
+|-------|---------|
+| Clip | none |
+| Play On Awake | false |
+| Loop | false |
+| Mute | false |
+| Volume | 1 |
+| Pitch | 1 |
+| Pan | 0 |
+| 3D | true |
+| Min Distance | 1 |
+| Max Distance | 100 |
+| Output | Master |
+
+### Audio Listener
+
+| Field | Default |
+|-------|---------|
+| Active | true |
+
+### Sound Settings
+
+Binds sound assets to this Audio Source: Sound Attenuation, Sound Class, Sound Concurrency and Reverb Effect.
+
+| Field | Default |
+|-------|---------|
+| Attenuation | none |
+| Sound Class | none |
+| Concurrency | none |
+| Reverb Effect | none |
+| Gain | 1 |
+| Pitch | 1 |
+
+### Sound Concurrency
+
+Limits how many Audio Sources of the same group play at once (Unreal Sound Concurrency).
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Group | Default |  |
+| Max Count | 4 |  |
+| Resolution Rule | Stop Oldest | Options: Stop Oldest, Stop Farthest, Stop Quietest, Prevent New. |
+| Voices Stopped | 0 |  |
+
+### Sound Occlusion
+
+Muffles this Audio Source when a collider blocks the line between the listener and the source (Unreal attenuation occlusion).
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| Enabled | true |  |
+| Occluded Volume | 0.3 | Volume multiplier when fully occluded |
+| Interpolation Time | 0.15 |  |
+| Trace Interval | 0.05 |  |
+| Occlusion | 0 |  |
+| Occluded | false |  |
+| Gain | 1 |  |
+
+### All Audio functions
+
+| Function | Description |
+|---|---|
+| `AudioApplySnapshot("Paused", seconds = 0.5)` | Blends the mixer to a saved snapshot. |
+| `AudioGetGroupVolume("Music") -> float` | Mixer group volume (linear). |
+| `AudioGetMasterVolume() -> float` | Volume of everything (0-1). |
+| `AudioGetOcclusion(target = self) -> float` | Smoothed occlusion (0 = clear line to the listener, 1 = blocked) of a Sound Occlusion source. |
+| `AudioGetVolume() -> float` | Volume of this entity's Audio Source. |
+| `AudioIsOccluded(target = self) -> bool` | Whether the last occlusion trace hit a collider. |
+| `AudioIsOneShotPlaying(handle) -> bool` | True while the one-shot is still playing. |
+| `AudioIsPlaying() -> bool` | Whether the source is playing. |
+| `AudioPause()` | Pauses this entity's Audio Source. |
+| `AudioPlay()` | Plays this entity's Audio Source. |
+| `AudioPlayEntity(target) -> bool` | Plays another entity's Audio Source (music / ambience objects). |
+| `AudioPlayOneShot("Assets/Audio/jump.wav", volume = 1, pitch = 1, pan = 0, group = "SFX") -> handle` | Plays a sound once (overlapping allowed) through a mixer group; freed when finished. |
+| `AudioPlayOneShotAt(path, x, y, z, volume = 1, pitch = 1, group = "SFX") -> handle` | 3D one-shot at a world position (fades with distance from the listener). |
+| `AudioSetEntityPitch(target, pitch) -> bool` | Pitch of another entity's Audio Source. |
+| `AudioSetEntityVolume(target, volume) -> bool` | Volume of another entity's Audio Source (fades, ducking). |
+| `AudioSetGroupMute("SFX", muted)` | Mutes / unmutes a mixer group. |
+| `AudioSetGroupVolume("Music", volume)` | Mixer group volume (linear, 1 = 0 dB) for settings menus; restored when play stops. |
+| `AudioSetLoop(loop)` | Switches looping of this entity's Audio Source on or off. |
+| `AudioSetMasterVolume(volume)` | Volume of everything (0-1). |
+| `AudioSetPitch(pitch)` | 1 = normal speed. |
+| `AudioSetVolume(volume)` | 0..1 |
+| `AudioStop()` | Stops this entity's Audio Source. |
+| `AudioStopAllOneShots()` | Stops every one-shot. |
+| `AudioStopEntity(target) -> bool` | Stops another entity's Audio Source. |
+| `AudioStopOneShot(handle)` | Stops a one-shot early. |
+| `DialoguePlay("Assets/X.cqdialogue", volume = 1) -> bool` | Plays a Dialogue Wave with its subtitle. |
+| `MusicGetCurrentClip([target]) -> string` | Name of the interactive music clip playing now (a playlist returns the track index). |
+| `MusicGetPosition([target]) -> float` | Playback position (s) in the clip or track playing now. |
+| `MusicSetLayerVolume([target,] layer, volumeDb) -> bool` | Audio Stream Synchronized: volume of one layer (smoothly), e.g. bring in the drums when combat starts. |
+| `MusicSwitchToClip([target,] clip) -> bool` | Audio Stream Interactive: switches to a clip by name or index, following the transition table (immediately, next beat, next bar or at the end, with fades, filler and hold). |
+| `SoundMixPop("Assets/X.cqsoundmix") -> bool` | Fades a Sound Mix out. |
+| `SoundMixPush("Assets/X.cqsoundmix") -> bool` | Activates a Sound Mix. |
+
+
 ## Related
 
 - [Components](../Reference/Components.md): every audio component field.

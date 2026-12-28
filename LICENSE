@@ -225,9 +225,9 @@ statute, judicial order, or regulation then You must: (a) comply with
 the terms of this License to the maximum extent possible; and (b)
 describe the limitations and the code they affect. Such description must
 be placed in a text file included with all distributions of the Covered
-Software under the name "LEGAL". Except to the extent prohibited by
-statute or regulation, such description must be sufficiently detailed
-for a recipient of ordinary skill to be able to understand it.
+Software under this License. Except to the extent prohibited by statute
+or regulation, such description must be sufficiently detailed for a
+recipient of ordinary skill to be able to understand it.
 
 5. Termination
 --------------
@@ -345,35 +345,12 @@ modified version of this License if you rename the license and remove
 any references to the name of the license steward (except to note that
 such modified license differs from this License).
 
-11. Source Code License Grant
------------------------------
+10.4. Distributing Source Code Form that is Incompatible With Secondary
+Licenses
 
-The following additional terms apply to modifications made to Covered
-Software:
-
-(a) Source Code Disclosure: Any modifications made to the Conqueror's
-    Engine source code must be made publicly available. This includes
-    all changes, additions, and deletions to the engine's Source Code
-    Form. The complete modified source code must be published under a
-    license that complies with this License.
-
-(b) This requirement applies regardless of whether the modified software
-    is distributed as part of a Larger Work, as a standalone
-    modification, or in any other form.
-
-(c) For the avoidance of doubt, this Section 11 does not apply to
-    changes made to game projects, scripts, or assets created using the
-    engine. It applies only to modifications of the engine's core source
-    code.
-
-12. Source Code License Grant for Third-Party Libraries
--------------------------------------------------------
-
-The third-party libraries included in the `External/` directory retain
-their original licenses. This License does not modify or supersede
-those licenses. The source code disclosure requirement in Section 11
-applies only to the original Conqueror's Engine source code, not to
-third-party libraries.
+If You choose to distribute Source Code Form that is Incompatible With
+Secondary Licenses under the terms of this version of the License, the
+notice described in Exhibit B of this License must be attached.
 
 Exhibit A - Source Code Form License Notice
 -------------------------------------------
@@ -381,9 +358,6 @@ Exhibit A - Source Code Form License Notice
   This Source Code Form is subject to the terms of the Mozilla Public
   License, v. 2.0. If a copy of the MPL was not distributed with this
   file, You can obtain one at https://mozilla.org/MPL/2.0/.
-
-  This software also includes additional terms under Section 11 of the
-  License, requiring source code disclosure for engine modifications.
 
 If it is not possible or desirable to put the notice in a particular
 file, then You may include the notice in a location (such as a LICENSE
