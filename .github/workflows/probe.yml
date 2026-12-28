@@ -1,0 +1,17 @@
+name: Probe Mac texture levels at every angle
+on:
+  push:
+    branches:
+    - ci/probe34
+jobs:
+  levels:
+    name: Levels ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    steps:
+    - uses: actions/checkout@v5
+    - run: swiftc -O probe/lodprobe2.swift -o lodprobe && ./lodprobe
