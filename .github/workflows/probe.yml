@@ -1,0 +1,48 @@
+name: Probe both Macs
+on:
+  push:
+    branches:
+    - ci/probe27
+jobs:
+  mac:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    steps:
+    - uses: actions/checkout@v5
+    - run: brew install ninja && python3 -m pip install --break-system-packages numpy pillow
+    - name: Build
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+    - name: Without Metal and graphics acceleration
+      if: ${{ !cancelled() }}
+      timeout-minutes: 40
+      run: '(sleep 200; E=$(pgrep -x conquerorsengine | head -1); [ -n "$E" ] && sample $E 3 -mayDie -file $PWD/out/sample.txt > /dev/null 2>&1) & mkdir -p out
+
+        CQ_PROCESS_TIMEOUT=600 bash Tools/Tests/ci/mac_without_metal.sh build/bin out/without-metal
+
+        '
+    - name: A crash writes its report
+      if: ${{ !cancelled() }}
+      timeout-minutes: 15
+      run: python3 Tools/Tests/ci/crash_report.py build/bin out/crash
+    - name: Open cases of the first whole run
+      if: ${{ !cancelled() }}
+      timeout-minutes: 50
+      run: 'export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_TEST_RENDERERS=metal CQ_RENDERER=metal
+
+        python3 -u Tools/Tests/regression.py --retry 1 --known Tools/Tests/ci/macos.txt --report out/open plain_surfaces_lights_same_image ar_player_tap_places player_window_size push_cube_contact_hatch project_loading_screen asset_bundles content_thumbnail_replaced hub_resting_pointer clouds_same_everywhere ar_background_no_ghost ar_background_plane_no_ghost menu_strip_light_tnis aim_gaps_dark_tnis search_box_first_frames recorder_menu_width viewport_keys_keep_tool gpu_simulation
+
+        '
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: probe27-${{ matrix.os }}
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - macos-15
+        - macos-15-intel
+    name: Mac ${{ matrix.os }}
