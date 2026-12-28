@@ -8,11 +8,13 @@
 # changed now restart an equal-weight average over the warm-up draws (one more draw completes the jitter cycle): first shown frame at
 # most 6 pixels more than 4 levels off, none more than 8; pixels changing by more than 8 levels in the 40 frames after the undo
 # 0.065 % -> 0 %; the undo frame takes 97 ms (95 before; a second warm-up cycle had made it 187 ms). The cube is not coplanar with the
-# wall: its bottom face used to z-fight with the wall and that strip entered the measurement
+# wall: its bottom face used to z-fight with the wall and that strip entered the measurement. Nor is its
+# front: at x 30.0 it lay exactly in the plane of the wall's front, which face won changed from frame to frame (Vulkan, camera still: 5.2 %, 2 cm further
+# out 0 %, 28 December)
 wait_until 60000 layout_settled
 wait 10
 focus Viewport
-create_primitive cube Probe 30.0 4.63 0.13
+create_primitive cube Probe 30.02 4.63 0.13
 camera 7 35 -90 30.0 4.0 0
 cvar r.AntiAliasing 3
 cvar r.Upscaler 3

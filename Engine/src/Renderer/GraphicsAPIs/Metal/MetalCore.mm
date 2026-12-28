@@ -238,7 +238,10 @@ namespace Conqueror::MTL
 
     id<MTLCommandBuffer> Core::CommandBuffer()
     {
-        if (!m_Command && m_NotePrograms)
+        // Not on the graphics card of a virtual Mac: Metal itself crashes there with these options when the next command buffer is stopped (a call through an
+        // empty pointer in -[_MTLCommandBuffer processEncoderInfos], macOS 15 on GitHub, 28 December)
+        static const bool s_EncoderStates = [[m_Device name] rangeOfString:@"Paravirtual"].location == NSNotFound;
+        if (!m_Command && m_NotePrograms && s_EncoderStates)
             if (@available(macOS 11.0, iOS 14.0, tvOS 14.0, *))
             {
                 // Metal then tells for every encoder of a stopped command buffer whether it had finished, was running or had not started

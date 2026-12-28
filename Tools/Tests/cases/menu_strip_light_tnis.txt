@@ -13,6 +13,7 @@ wait 60
 open_scene Assets/Scenes/Menu.cqscene
 wait 30
 focus Game
+wait_until 5000 view_size Game 1099 595
 play
 wait 30
 cvar r.AntiAliasing 7
