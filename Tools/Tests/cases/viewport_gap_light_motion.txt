@@ -1,0 +1,107 @@
+# template: fps
+# serial
+# Moving the camera in the Viewport, the gaps between the pyramid's cubes went out and came back every few frames (the user's video of 28 December, 08:40: the light floor seen through the top gap): a gap
+# about as thin as a pixel is hit by one jittered frame and missed by the next, the history was clipped to the frames that missed it, and in a flight along the view it is kept short on purpose.
+# Native TAA now keeps the share of the pixel the gap takes and what lies behind it apart (ResolveGap). Seven flights there and back: along the view from three
+# heights, sideways, up, around, and along the view with a stop at both ends.
+# Gaps that go out and come back by more than 8 levels: flight 4 9.0 %, flight 6 5.9 % before; now 1.2, 0.0, 1.6, 6.5, 4.7, 0.3 and 2.2 % in the flights 0 to 6 (1 and 5: beyond what SSAA shows)
+# check: python3 -I {dir}/checks/gap_light_motion.py {work}/v 0 1:{work}/r 2 3 4 5:{work}/r 6
+timeout 600
+fixed_step 60
+random_seed 7
+wait_until 3000 layout_settled
+app_window_size 1881 1005
+wait 30
+app_window_size 1881 1005
+wait 30
+focus Viewport
+render_setting Post.CloudWindSpeed 0
+wait 5
+jitter_phase 0
+camera 14 20 1 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v0 86
+wait 4
+camera_fly 0 0 -30 40
+wait 40
+camera_fly 0 0 30 40
+wait 48
+jitter_phase 0
+camera 14 8 0 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v1 86
+wait 4
+camera_fly 0 0 -30 40
+wait 40
+camera_fly 0 0 30 40
+wait 48
+jitter_phase 0
+camera 14 35 0 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v2 86
+wait 4
+camera_fly 0 0 -30 40
+wait 40
+camera_fly 0 0 30 40
+wait 48
+jitter_phase 0
+camera 18 20 1 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v3 86
+wait 4
+camera_fly 10 0 0 40
+wait 40
+camera_fly -10 0 0 40
+wait 48
+jitter_phase 0
+camera 20 22 1 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v4 86
+wait 4
+camera_fly 0 10 0 40
+wait 40
+camera_fly 0 -10 0 40
+wait 48
+jitter_phase 0
+camera 20 20 -20 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v5 86
+wait 4
+camera_spin 40 0 40
+wait 40
+camera_spin -40 0 40
+wait 48
+jitter_phase 0
+camera 24 8 0 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/v6 86
+wait 4
+camera_fly 0 0 -30 12
+wait 36
+camera_fly 0 0 30 12
+wait 50
+wait 60
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+render_setting Post.SSAAScale 2
+wait 5
+jitter_phase 0
+camera 14 8 0 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/r1 86
+wait 4
+camera_fly 0 0 -30 40
+wait 40
+camera_fly 0 0 30 40
+wait 48
+jitter_phase 0
+camera 20 20 -20 -1.425 2.0 2.0
+wait 60
+screenshot_frames {work}/r5 86
+wait 4
+camera_spin 40 0 40
+wait 40
+camera_spin -40 0 40
+wait 48
+quit

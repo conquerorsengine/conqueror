@@ -124,6 +124,9 @@ namespace Conqueror
         static void SetTAAUPlain(bool enabled) { s_TAAUPlain = enabled; }
         // r.TAAURawFrames: while the camera moves TAAU's pixels come from the raw samples of the last frames (RawFrame.cqsh, ExactHist.cqsh)
         static bool GetTAAURawFrames() { return s_TAAURawFrames; }
+        // The shadows of moving objects apart from TAAU's history (RunSunShadow)
+        static bool GetTAAUSunShadow() { return s_TAAUSunShadow; }
+        static void SetTAAUSunShadow(bool enabled) { s_TAAUSunShadow = enabled; }
         static void SetTAAURawFrames(bool enabled) { s_TAAURawFrames = enabled; }
         static bool GetCloudDome();
         // 291: if an object was deleted / hidden in the editor while the camera was still and what is behind it opened (objectsVanished,
@@ -282,6 +285,10 @@ namespace Conqueror
         // target / source: into another target with another HDR input (354: the image with the short light change removed); the
         // defaults are m_LDR and the scene
         void RunComposite(const PostProcessSettings& settings, float time, RenderTarget* target = nullptr, uint32_t source = 0);
+        void SetDisplayUniforms(Shader& shader, const PostProcessSettings& settings, float time);
+        void BindDisplayTextures(uint32_t scene);
+        bool SunShadowReady() const;
+        bool RunSunShadow(const PostProcessSettings& settings, uint32_t input, uint32_t exactDepth, uint32_t outW, uint32_t outH, uint32_t regionMap = 0);
         // 354 / 338: the image with the short light change removed into m_LDRUnlit (true if there
         // is a short change)
         // 397: TAAU / FSR 2 (the LDR temporal methods): the LDR image without the particles (separate translucency: the scene - (after -
@@ -446,6 +453,11 @@ namespace Conqueror
         RenderTarget m_TAAUMask;             // 386: the moving shadow volume, reactive, motion and sun shadow masks (internal resolution, MovingShadowMask.cqsh)
         RenderTarget m_TAAUShadowHist[2];    // the 3x3's sun shadow in moving shadow volumes (ping-pong; TAAU.cqsh ShadowOut)
         int m_TAAUShadowHistIndex = 0;
+        RenderTarget m_TAAUSunLit, m_TAAUSunTone;          // moving shadows: the samples as if fully lit, how dark full shadow is (internal resolution, SunLit.cqsh)
+        RenderTarget m_TAAUSunRegions;                     // the 16x16 pixel regions in reach of a moving shadow: the two passes are drawn there
+        RenderTarget m_TAAUSunNow[2], m_TAAUSunState[2];   // ... this and the last frame's shadow on the picture (output resolution, SunNow.cqsh)
+        int m_TAAUSunIndex = 0;
+        bool m_TAAUSunValid = false;
         bool m_TAAUShadowHistValid = false;  // m_TAAUShadowHist[m_TAAUShadowHistIndex] was written by the last TAAU frame
         RenderTarget m_TAAUFarHist[2];       // 352: the far-surface colour history of two-surface pixels (ExactFill.cqsh)
         int m_TAAUFarHistIndex = 0;
@@ -687,6 +699,7 @@ namespace Conqueror
         static inline bool s_RayDepthTiles = true;
         static inline bool s_TAAUPlain = true;
         static inline bool s_TAAURawFrames = true;
+        static inline bool s_TAAUSunShadow = true;
         static constexpr int kDepthTileSize = 16;
         RenderTarget m_UsualDepth;      // for a full-screen effect of the user's that hands u_Depth to a function (SceneDepth::WrapReads)
         RenderTarget m_RegionRects, m_RegionWhole;   // the rectangles of the regions with something drawn in them; does that cover half of the picture? (GeometryRegions.cqsh)

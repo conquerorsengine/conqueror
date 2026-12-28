@@ -281,6 +281,8 @@ namespace Conqueror
         // kUnknownShadowShift for an object that turned, changed its size, sways, is animated or was deleted
         static constexpr float kUnknownShadowShift = 1e6f;
         static bool GetMovingShadowBoxes(const void* view, std::vector<glm::vec4>& minMax, glm::vec3& towardSun);
+        // The boxes of shadow casters that slide too slowly on the screen to count as moving (less than a quarter pixel a frame), and of those that stopped a moment ago
+        static void GetSlowShadowBoxes(const void* view, std::vector<glm::vec4>& minMax);
         // Liste 4 item 4: the world boxes (min, max pairs) of the opaque objects that moved this or the previous frame, with or without a
         // sun: the ambient occlusion around them changes (the SSAO blur widens there)
         static bool GetMovingOccluderBoxes(const void* view, std::vector<glm::vec4>& minMax);

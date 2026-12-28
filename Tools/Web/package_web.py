@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ENGINE_ROOT = Path(__file__).resolve().parents[2]
@@ -126,6 +127,49 @@ def build_jobs():
     except (OSError, ValueError):
         pass
     return max(1, jobs)
+
+
+class PlayerLock:
+    """One web build at a time: every editor on the computer compiles the player in the same folder. Without it a second build packaged the first one's half finished
+    conqueror.wasm beside the old conqueror.js, and the game did not start ("module is not an object or function"). Held from the compiling to the copying; the system
+    lets it go when the program ends, however it ends."""
+
+    def __init__(self, build_root, threads):
+        self.file = None
+        path = build_root / ("web-mt.lock" if threads else "web.lock")
+        try:
+            build_root.mkdir(parents=True, exist_ok=True)
+            self.file = open(path, "a+b")
+        except OSError as e:
+            log(f"no lock file ({e}): do not start another web build meanwhile")
+            return
+        waiting = False
+        while not self._take():
+            if not waiting:
+                log("another web build is running: waiting for it to finish")
+                waiting = True
+            time.sleep(0.5)
+
+    def _take(self):
+        try:
+            if os.name == "nt":
+                import msvcrt
+                self.file.seek(0)
+                msvcrt.locking(self.file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except (BlockingIOError, PermissionError):
+            return False
+        except OSError as e:   # (a file system without locks)
+            log(f"the web build could not be locked ({e}): do not start another one meanwhile")
+            return True
+
+    def release(self):
+        if self.file:
+            self.file.close()
+            self.file = None
 
 
 def build_runtime(build_root, threads):
@@ -242,6 +286,7 @@ def main():
     memory_mb = max(32, min(4096, int(web.get("MemoryMB", "256") or 256)))
 
     build_root = Path(args.build_root)
+    lock = PlayerLock(build_root, threads)
     runtime = build_runtime(build_root, threads) if args.build else find_runtime(args.runtime, build_root, threads)
     if runtime is None:
         fail("web player (conqueror.js + conqueror.wasm) not found: run with --build (needs the Emscripten SDK) "
@@ -278,6 +323,7 @@ def main():
     shutil.copyfile(runtime / "conqueror.js", build_dir / "conqueror.js")
     wasm = build_dir / "conqueror.wasm"
     shutil.copyfile(runtime / "conqueror.wasm", wasm)
+    lock.release()
     def file_hash(path):
         h = hashlib.sha256()
         with open(path, "rb") as f:

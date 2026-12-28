@@ -54,6 +54,7 @@ namespace Conqueror
             // resolution)
             std::unique_ptr<ExactDepth> Exact;
             uint32_t ExactFrame = 0;   // the position in the subpixel offset sequence while still
+            uint32_t MovingFrame = 0;  // the same while the camera moves (three positions in turn)
         };
         std::unordered_map<uint32_t, CoverageHistory> s_Coverage;
         uint64_t s_CompositeFrame = 0;
@@ -355,20 +356,33 @@ namespace Conqueror
             if (!h.Exact)
                 h.Exact = std::make_unique<ExactDepth>();
             glm::mat4 exactViewProj = viewProj;
-            if (still)
             {
-                const auto halton = [](uint32_t i, uint32_t b) {
-                    float f = 1.0f, r = 0.0f;
-                    for (; i > 0; i /= b)
-                    {
-                        f /= (float)b;
-                        r += f * (float)(i % b);
-                    }
-                    return r;
-                };
-                const uint32_t k = (h.ExactFrame++ % 16u) + 1u;
-                // Inside the subsample cell (-0.5..0.5) / Factor pixels
-                exactJitter = glm::vec2(halton(k, 2) - 0.5f, halton(k, 3) - 0.5f) / (float)h.Exact->Factor();
+                const float cell = 1.0f / (float)h.Exact->Factor();   // the distance between two samples (output pixels)
+                if (still)
+                {
+                    const auto halton = [](uint32_t i, uint32_t b) {
+                        float f = 1.0f, r = 0.0f;
+                        for (; i > 0; i /= b)
+                        {
+                            f /= (float)b;
+                            r += f * (float)(i % b);
+                        }
+                        return r;
+                    };
+                    const uint32_t k = (h.ExactFrame++ % 16u) + 1u;
+                    // Inside the subsample cell (-0.5..0.5) / Factor pixels
+                    exactJitter = glm::vec2(halton(k, 2) - 0.5f, halton(k, 3) - 0.5f) * cell;
+                }
+                else
+                {
+                    // While the camera moves: thirds of the cell in turn, so that three frames together look at nine columns and nine rows of the pixel. A gap between two
+                    // cubes wider than a ninth of a pixel is then hit at least once in three frames, and the shader's short history (ExactFollow) is enough to keep
+                    // the axis line behind it from coming and going
+                    static constexpr float kThird[3][2] = { { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 1.0f, -1.0f } };
+                    const float* third = kThird[h.MovingFrame++ % 3u];
+                    exactJitter = glm::vec2(third[0], third[1]) * (cell / 3.0f);
+                    h.ExactFrame = 0;
+                }
                 glm::mat4 projection = camera.Projection;
                 const glm::vec2 ndc(2.0f * exactJitter.x / (float)width, 2.0f * exactJitter.y / (float)height);
                 for (int c = 0; c < 4; ++c)
@@ -378,8 +392,6 @@ namespace Conqueror
                 }
                 exactViewProj = projection * camera.View;
             }
-            else
-                h.ExactFrame = 0;
             // GridFragment.glsl ExactMatchesScene: the 1.5-internal-pixel surroundings of the scene's jittered depth (rounded up in output pixels);
             // the nearest / farthest exact distance in that neighbourhood
             const uint32_t sceneW = std::max(static_cast<const PostProcessStack*>(view)->GetWidth(), 1u);

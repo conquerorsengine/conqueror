@@ -1,0 +1,48 @@
+# template: fps
+# serial
+# The player stands and looks at the far targets that slide to and fro (reported with a picture on 28 December): the shadow of a target on the ground is half a sample of the internal picture
+# high, only some frames' samples hit it, so TAA + NIS showed dashes that came and went and a longer pale trail behind them. Now the picture is accumulated without the shadow, and every frame's
+# shadow is drawn on it at the output resolution (SunLit.cqsh, SunNow.cqsh). Against SSAA the shadow had 0.60 of its darkness (0.22 in the worst frame) and a trail of 0.30; now 0.70, 0.35 and 0.19
+# check: python3 -I {dir}/checks/sliding_shadow.py {work} ssaa tnis 380 700 244 252 0.65 0.28 0.25
+timeout 600
+fixed_step 60
+wait 60
+app_window_size 1883 1007
+wait 20
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+render_setting Post.SSAAScale 2
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 7
+cvar r.TemporalStability 0
+cvar r.Upscaler 0
+entity move Player 2.79 0.9 6.82
+wait 4
+script set Player@FirstPersonShooter yaw float 0.99
+script set Player@FirstPersonShooter pitch float -8.56
+wait 180
+record_start png fixed fps=60 noaudio out={work}/ssaa
+wait 121
+record_stop
+stop
+wait 20
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+entity move Player 2.79 0.9 6.82
+wait 4
+script set Player@FirstPersonShooter yaw float 0.99
+script set Player@FirstPersonShooter pitch float -8.56
+wait 180
+record_start png fixed fps=60 noaudio out={work}/tnis
+wait 121
+record_stop
+stop
+wait 20
+quit

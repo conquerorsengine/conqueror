@@ -8,6 +8,7 @@
 #include <glad/glad.h>
 #include <memory>
 #include <algorithm>
+#include <cstddef>
 
 namespace Conqueror
 {
@@ -125,6 +126,7 @@ namespace Conqueror
         m_Depth = m_DepthFramebuffer = m_Range = m_RangeFramebuffer = m_Share = m_Wide = m_WideFramebuffer = 0;
         m_Width = m_Height = 0;
         m_Failed = false;
+        m_DrawsKnown = false;
     }
 
     bool ExactDepth::EnsureTargets(uint32_t width, uint32_t height)
@@ -207,8 +209,62 @@ namespace Conqueror
         return true;
     }
 
-    void ExactDepth::DrawRange(const glm::mat4& projection, bool wide)
+    bool ExactDepth::ChangedRects(const std::vector<ExactDepthDraw>& draws, const glm::mat4& viewProj, std::vector<glm::ivec4>& rects) const
     {
+        rects.clear();
+        if (draws.size() != m_Draws.size())
+            return false;
+        const glm::ivec2 size((int)m_Width, (int)m_Height);
+        const auto add = [&](const ExactDepthDraw& d) {
+            if (d.Extents.x < 0.0f)
+                return false;
+            glm::vec4 uv;
+            if (!ExactDepthScreenRect(viewProj, d.Center, d.Extents, uv))
+                return true;
+            // A pixel more on every side: the box and the triangles are rounded apart
+            const glm::ivec2 lo = glm::clamp(glm::ivec2(glm::floor(glm::vec2(uv.x, uv.y) * glm::vec2(size))) - 1, glm::ivec2(0), size);
+            const glm::ivec2 hi = glm::clamp(glm::ivec2(glm::ceil(glm::vec2(uv.z, uv.w) * glm::vec2(size))) + 1, glm::ivec2(0), size);
+            if (hi.x > lo.x && hi.y > lo.y)
+                rects.emplace_back(lo, hi);   // (corners until the end)
+            return true;
+        };
+        for (size_t i = 0; i < draws.size(); ++i)
+            if (draws[i].Signature != m_Draws[i].Signature && (!add(m_Draws[i]) || !add(draws[i])))
+                return false;
+        // Overlapping ones become one
+        for (size_t i = 0; i < rects.size(); ++i)
+            for (size_t j = i + 1; j < rects.size(); ++j)
+                if (rects[i].x < rects[j].z && rects[j].x < rects[i].z && rects[i].y < rects[j].w && rects[j].y < rects[i].w)
+                {
+                    rects[i] = glm::ivec4(glm::min(glm::ivec2(rects[i]), glm::ivec2(rects[j])), glm::max(glm::ivec2(rects[i].z, rects[i].w), glm::ivec2(rects[j].z, rects[j].w)));
+                    rects.erase(rects.begin() + (std::ptrdiff_t)j);
+                    j = i;
+                }
+        int64_t area = 0;
+        for (glm::ivec4& r : rects)
+        {
+            r = glm::ivec4(r.x, r.y, r.z - r.x, r.w - r.y);
+            area += (int64_t)r.z * r.w;
+        }
+        return area * 10 < (int64_t)size.x * size.y * 7;
+    }
+
+    void ExactDepth::DrawRange(const glm::mat4& projection, bool wide, const std::vector<glm::ivec4>* rects)
+    {
+        // The range of the pixels around counts in the wide one: two more on every side
+        const auto draw = [&](int around) {
+            if (!rects)
+                glDrawArrays(GL_TRIANGLES, 0, 3);
+            else
+                for (const glm::ivec4& r : *rects)
+                {
+                    const glm::ivec2 lo = glm::max(glm::ivec2(r) - around, glm::ivec2(0)), hi = glm::min(glm::ivec2(r.x + r.z, r.y + r.w) + around, glm::ivec2((int)m_Width, (int)m_Height));
+                    glScissor(lo.x, lo.y, hi.x - lo.x, hi.y - lo.y);
+                    glDrawArrays(GL_TRIANGLES, 0, 3);
+                }
+        };
+        if (rects)
+            glEnable(GL_SCISSOR_TEST);
         CQ_PROFILE_GPU("Exact Range");
         glDisable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
@@ -221,7 +277,7 @@ namespace Conqueror
         glBindTextureUnit(0, m_Depth);
         s_RangeShader->SetInt("u_Depth", 0);
         glBindVertexArray(s_EmptyVAO);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
+        draw(0);
         Renderer::GetStats().DrawCalls++;
         if (wide)
         {
@@ -229,10 +285,12 @@ namespace Conqueror
             s_WideShader->Bind();
             s_WideShader->SetInt("u_RangeIn", 0);
             glBindTextureUnit(0, m_Range);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
+            draw(2);
             Renderer::GetStats().DrawCalls++;
         }
         glBindVertexArray(0);
+        if (rects)
+            glDisable(GL_SCISSOR_TEST);
     }
 
     bool ExactDepth::RenderRange(const glm::mat4& projection, bool wide)
@@ -250,12 +308,29 @@ namespace Conqueror
     }
 
     bool ExactDepth::Render(const void* view, const glm::mat4& viewProj, const glm::mat4& projection, uint32_t width, uint32_t height,
-                            bool wide, bool withRange, const glm::ivec4* only)
+                            bool wide, bool withRange, const glm::ivec4* only, const std::vector<ExactDepthDraw>* draws)
     {
         if (!view || width == 0 || height == 0 || !EnsureTargets(width, height))
             return false;
         if (withRange && (!EnsureRangeShader() || !EnsureRangeTargets(wide)))
             return false;
+        // Nothing but a few draws changed since this object's last picture: the range of those places again. (The depth is drawn in full: cleared and drawn only there
+        // its pass took 0.2 -> 0.12 ms on an RX 580, but the whole frame was no faster)
+        static std::vector<glm::ivec4> s_Changed;
+        const bool part = draws && !only && wide && withRange && m_DrawsKnown && m_DrawnViewProj == viewProj && m_DrawnProjection == projection && ChangedRects(*draws, viewProj, s_Changed);
+        m_DrawsKnown = false;
+        const auto remember = [&] {
+            m_DrawsKnown = draws && !only && wide && withRange;
+            if (m_DrawsKnown)
+                m_Draws = *draws;
+            m_DrawnViewProj = viewProj;
+            m_DrawnProjection = projection;
+        };
+        if (part && s_Changed.empty())
+        {
+            remember();
+            return true;
+        }
 
         const StateGuard state;
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_DepthFramebuffer);
@@ -285,7 +360,9 @@ namespace Conqueror
                 glDisable(GL_SCISSOR_TEST);
         }
         if (drew && withRange)
-            DrawRange(projection, wide);
+            DrawRange(projection, wide, part ? &s_Changed : nullptr);
+        if (drew)
+            remember();
         return drew;
     }
 }

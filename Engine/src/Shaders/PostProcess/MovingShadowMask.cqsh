@@ -28,9 +28,12 @@ uniform mat4 u_InvViewProj;       // this frame's jittered inverse view-projecti
 uniform vec2 u_InTexel;
 uniform vec4 u_ShadowBoxes[64];   // world boxes of the moving shadow casters: [2i] min, [2i+1] max
 uniform int u_ShadowBoxCount = 0;
+uniform vec4 u_SlowBoxes[32];     // ... and of those that slide by less than a quarter pixel a frame, or slid a moment ago (only for SunLit.cqsh / SunNow.cqsh: r 0.45)
+uniform int u_SlowBoxCount = 0;
+uniform int u_WholePixel = 0;       // 1: SunLit.cqsh / SunNow.cqsh follow: r 0.45 also where only a part of the pixel is in reach of a shadow
 uniform vec3 u_TowardSun;
 // Seen from the sun every box is a small rectangle; outside of it no point lies in its shadow. Asked first, most pixels are through with a box after two differences
-uniform vec4 u_BoxSeen[64];         // the rectangles' centres and half sizes along u_SunRight / u_SunUp (metres, a little too large): [2i] (indexed by i the loop was written out 32 times)
+uniform vec4 u_BoxSeen[64];         // the rectangles' centres and half sizes along u_SunRight / u_SunUp (metres, a little too large): [2i] the moving boxes, [2i+1] the slow ones
 uniform vec3 u_SunRight;
 uniform vec3 u_SunUp;
 uniform sampler2D u_Reactive;     // the reactive mask (internal resolution)
@@ -45,16 +48,19 @@ const float kShadowMoves = 3.0;       // output pixels: so many of the last fram
 
 // Is the world point in the shadow volume of a moving object: does the ray from the point to the sun hit one of the boxes (the same as TAAU
 // / TAA). -1: no; else how far the fastest of these shadows slides in a frame (metres; the boxes' w's, Renderer3D::GetMovingShadowBoxes)
-float InMovingShadow(vec3 p)
+// touches: does the shadow of a box, a slow one too, reach the ground the pixel covers (reach: half of it, metres along the axes)? A far row of pixels lies a metre behind the next one on the
+// floor, and the shadow of a target's board, a third of that deep, fell between the two rows' points in most frames
+float InMovingShadow(vec3 p, vec3 reach, out bool touches)
 {
     float shift = -1.0;
     vec3 dir = u_TowardSun;
     dir = mix(dir, vec3(1e-6), lessThan(abs(dir), vec3(1e-6)));
-    vec3 inv = 1.0 / dir;
-    vec2 seen = vec2(dot(p, u_SunRight), dot(p, u_SunUp));
+    vec3 inv = 1.0 / dir, wider = reach * abs(inv);
+    touches = false;
+    vec2 seen = vec2(dot(p, u_SunRight), dot(p, u_SunUp)), more = u_WholePixel == 1 ? vec2(dot(reach, abs(u_SunRight)), dot(reach, abs(u_SunUp))) : vec2(0.0);
     for (int i = 0; i < u_ShadowBoxCount; ++i)
     {
-        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i].xy), u_BoxSeen[2 * i].zw)))
+        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i].xy), u_BoxSeen[2 * i].zw + more)))
             continue;
         vec3 t1 = (u_ShadowBoxes[2 * i].xyz - p) * inv;
         vec3 t2 = (u_ShadowBoxes[2 * i + 1].xyz - p) * inv;
@@ -63,6 +69,21 @@ float InMovingShadow(vec3 p)
         float tFar = min(min(tf.x, tf.y), tf.z);
         if (tFar >= tNear)
             shift = max(shift, length(vec2(u_ShadowBoxes[2 * i].w, u_ShadowBoxes[2 * i + 1].w)));
+        if (u_WholePixel == 1)
+        {
+            tn -= wider;
+            tf += wider;
+            touches = touches || min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
+        }
+    }
+    for (int i = 0; i < u_SlowBoxCount && !touches; ++i)
+    {
+        CQ_BRANCH if (any(greaterThan(abs(seen - u_BoxSeen[2 * i + 1].xy), u_BoxSeen[2 * i + 1].zw + more)))
+            continue;
+        vec3 t1 = (u_SlowBoxes[2 * i].xyz - p) * inv;
+        vec3 t2 = (u_SlowBoxes[2 * i + 1].xyz - p) * inv;
+        vec3 tn = min(t1, t2) - wider, tf = max(t1, t2) + wider;
+        touches = min(min(tf.x, tf.y), tf.z) >= max(max(tn.x, tn.y), max(tn.z, 0.0));
     }
     return shift;
 }
@@ -73,16 +94,21 @@ void main()
     float reactive = u_HasReactive == 1 ? texelFetch(u_Reactive, t, 0).r : 0.0;
     float motion = (u_HasMotionFlag == 1 && texelFetch(u_GNormal, t, 0).w >= 3.5) ? 1.0 : 0.0;
     float shadow = 0.0;
-    if (u_ShadowBoxCount > 0)
+    if (u_ShadowBoxCount + u_SlowBoxCount > 0)
     {
         float sd = CQ_SCENE_DEPTH(texelFetch(u_Depth, t, 0).r);
+        // How far apart the neighbouring pixels' points lie (the derivatives are taken outside of the branch below)
+        vec4 at = u_InvViewProj * vec4(((vec2(t) + 0.5) * u_InTexel) * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
+        vec3 apart = fwidth(at.xyz / at.w);
         if (sd < 1.0)
         {
-            vec4 wp = u_InvViewProj * vec4(((vec2(t) + 0.5) * u_InTexel) * 2.0 - 1.0, sd * 2.0 - 1.0, 1.0);
-            float shift = InMovingShadow(wp.xyz / wp.w);
-            // In reach: 1, minus a twentieth for each of the last frames whose samples hold (wp.w: 1 / the distance)
-            float frames = u_ShadowPixels > 0.0 ? floor(min(kShadowMoves / max(shift * u_ShadowPixels * abs(wp.w), 1e-3), 8.0)) : 0.0;
+            bool touches;
+            float shift = InMovingShadow(at.xyz / at.w, min(0.6 * apart, vec3(0.1 / max(abs(at.w), 1e-4))), touches);
+            // In reach: 1, minus a twentieth for each of the last frames whose samples hold (at.w: 1 / the distance)
+            float frames = u_ShadowPixels > 0.0 ? floor(min(kShadowMoves / max(shift * u_ShadowPixels * abs(at.w), 1e-3), 8.0)) : 0.0;
             shadow = shift >= 0.0 ? 1.0 - 0.05 * frames : 0.0;
+            if (shift < 0.0 && u_WholePixel == 1 && touches)
+                shadow = 0.45;
         }
     }
     float sun = u_HasGShadow == 1 ? texture(u_GShadow, (vec2(t) + 0.5) * u_InTexel).r : 1.0;

@@ -20,26 +20,43 @@ uniform int u_MovingBoxCount = 0;
 uniform mat4 u_InvViewProj;
 uniform float u_AOReach = 1.0;
 uniform float u_WideScale = 1.0;
+// Which boxes a pixel can be in reach of: a bit for each one in the slices of the screen's width (xy: the lower and the upper half), its height (zw) and, from 32 on, of the distance (xy)
+uniform vec4 u_MovingCells[64];
+uniform float u_MovingFarthest = 1e9;   // nothing farther away is in reach of a box
 
-// The distance of a world point to the nearest moving box (0 inside)
-float MovingBoxDistance(vec3 p)
+uint BoxesInReach(ivec2 depthTexel, vec2 depthSize, float viewZ)
 {
-    float best = 1e9;
-    for (int i = 0; i < u_MovingBoxCount; ++i)
+    ivec2 c = clamp(ivec2((vec2(depthTexel) + 0.5) / depthSize * 32.0), ivec2(0), ivec2(31));
+    int k = clamp(int(floor(log2(max(viewZ, 1e-3)) * 4.0 + 8.0)), 0, 31);
+    uvec2 bits = uvec2(u_MovingCells[c.x].xy) & uvec2(u_MovingCells[c.y].zw) & uvec2(u_MovingCells[32 + k].xy);
+    return bits.x | (bits.y << 16u);
+}
+
+// The distance of a world point to the nearest of these moving boxes (0 inside)
+float MovingBoxDistance(vec3 p, uint boxes)
+{
+    float best = 1e18;
+    for (int k = 0; k < 32 && boxes != 0u; ++k)
     {
+        int i = int(floatBitsToUint(float(boxes & (~boxes + 1u))) >> 23u) - 127;   // the lowest bit's place (WebGL 2 has no findLSB): the exponent of the power of two it is
+        boxes &= boxes - 1u;
         vec3 lo = u_MovingBoxes[2 * i].xyz, hi = u_MovingBoxes[2 * i + 1].xyz;
-        best = min(best, length(max(max(lo - p, p - hi), vec3(0.0))));
+        vec3 away = max(max(lo - p, p - hi), vec3(0.0));
+        best = min(best, dot(away, away));
     }
-    return best;
+    return sqrt(best);
 }
 
 // The spatial weight at a pixel: the wide one near a moving object
-float SpatialScale(ivec2 depthTexel, vec2 depthSize, float d)
+float SpatialScale(ivec2 depthTexel, vec2 depthSize, float d, float viewZ)
 {
-    if (u_MovingBoxCount == 0)
+    CQ_BRANCH if (u_MovingBoxCount == 0 || viewZ > u_MovingFarthest)
+        return u_SpatialScale;
+    uint boxes = BoxesInReach(depthTexel, depthSize, viewZ);
+    CQ_BRANCH if (boxes == 0u)
         return u_SpatialScale;
     vec4 wp = u_InvViewProj * vec4((vec2(depthTexel) + 0.5) / depthSize * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-    float near = 1.0 - smoothstep(0.5 * u_AOReach, u_AOReach, MovingBoxDistance(wp.xyz / wp.w));
+    float near = 1.0 - smoothstep(0.5 * u_AOReach, u_AOReach, MovingBoxDistance(wp.xyz / wp.w, boxes));
     return mix(u_SpatialScale, u_WideScale, near);
 }
 
@@ -81,7 +98,7 @@ void main()
     // The surface's slope on screen: the smaller difference of the two sides (at an edge the other
     // surface is not looked at)
     float gx = Slope(zc, za.x, zb.x), gy = Slope(zc, za.z, ze.z);
-    float spatial = SpatialScale(c, size, da.y);
+    float spatial = SpatialScale(c, size, da.y, zc);
     float toTol = 1.0 / (0.02 * zc + 0.02);
     CQ_BRANCH if (spatial > 6.5)
     {
@@ -162,7 +179,7 @@ void main()
         if (abs(gy) > 1e8) gy = 0.0;
     }
     ivec2 ft = AOSourceTexel(c, hsz, fsz);
-    float spatial = SpatialScale(ft, vec2(fsz), CQ_SCENE_DEPTH(texelFetch(u_Depth, ft, 0).r));
+    float spatial = SpatialScale(ft, vec2(fsz), CQ_SCENE_DEPTH(texelFetch(u_Depth, ft, 0).r), zc);
     float tol = 0.02 * zc + 0.02;
     float sum = 0.0;
     float wsum = 0.0;

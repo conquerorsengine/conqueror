@@ -178,10 +178,20 @@ void ResolveStill()
         history = rawHistory;
         feedback = max(feedback, u_Variant == 2 ? 0.96 : 0.9);
     }
+    vec4 before = vec4(0.0);
+    CQ_BRANCH if (u_HasCoverageHistory == 1)
+        before = texture(u_CoverageHistory, v_UV);
+    if (restart && surface && !movedBefore && before.a > 0.5 && before.g < 0.5)
+        feedback = max(feedback, 0.95);
     vec3 result = mix(current, history, feedback);
     CoverageOut = vec4(coverageNow, 0.0, 0.0, 0.0);
     CQ_BRANCH if (u_HasCoverageHistory == 1)
-        CoverageOut.r = mix(coverageNow, texture(u_CoverageHistory, v_UV).r, feedback);
+    {
+        CoverageOut.r = mix(coverageNow, before.r, feedback);
+        // The record of a gap thinner than a pixel (ResolveGap) stays as the motion left it, as in ResolveTAA
+        if (surface && !movedBefore && before.a > 0.5 && before.g < 0.5)
+            CoverageOut.ba = before.ba;
+    }
     float shadowKept = shadowNow;
     if (shadowStanding && !disoccluded)
         shadowKept = shadowNow > shadowBefore ? min(shadowNow, max(mix(shadowBefore, shadowNow, 0.25), shadowBefore + 0.05)) : mix(shadowBefore, shadowNow, 0.25);

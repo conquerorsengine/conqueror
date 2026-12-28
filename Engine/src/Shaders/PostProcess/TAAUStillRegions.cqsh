@@ -1,7 +1,7 @@
 #language GLSL
 // Liste 1 item 14: the 16x16 pixel regions of a frame with a still camera that a moving object or its shadow reaches: one texel per region, 1: TAAUStill.cqsh
 // draws it, 0: TAAUStillPlain.cqsh (Include/TAARegionVertex.glsl). Reach is what TAAUFragment.glsl reads around a pixel: the 3x3 internal pixels of
-// MovingShadowMask.cqsh's r (the shadow volume of a moving object) and b (an opaque object moving this frame), and the 4x4 tile of its place (MotionTiles.cqsh)
+// MovingShadowMask.cqsh's r (the shadow volume of a moving object, 0.45: of a slow one) and b (an opaque object moving this frame), and the 4x4 tile of its place (MotionTiles.cqsh)
 #type vertex
 #version 450 core
 layout(location = 0) in vec2 a_Position;
@@ -33,23 +33,38 @@ void main()
     if (u_HasMotionTiles == 1)
     {
         ivec2 last = textureSize(u_MotionTiles, 0) - 1;
-        for (int y = max(a.y, 0) / 4; y <= max(b.y, 0) / 4; ++y)
-            for (int x = max(a.x, 0) / 4; x <= max(b.x, 0) / 4; ++x)
-                marked = max(marked, texelFetch(u_MotionTiles, min(ivec2(x, y), last), 0).r);
+        ivec2 from = max(a, ivec2(0)) / 4, to = min(max(b, ivec2(0)) / 4, last);
+        from = min(from, last);
+        // (nine reads at a time, the ones behind the last tile read that one again: one after the other they waited for each other, most of this pass's time)
+        for (int y = from.y; y <= to.y; y += 3)
+            for (int x = from.x; x <= to.x; x += 3)
+            {
+                ivec3 xs = min(ivec3(x, x + 1, x + 2), to.x), ys = min(ivec3(y, y + 1, y + 2), to.y);
+                vec3 r0 = vec3(texelFetch(u_MotionTiles, ivec2(xs.x, ys.x), 0).r, texelFetch(u_MotionTiles, ivec2(xs.y, ys.x), 0).r, texelFetch(u_MotionTiles, ivec2(xs.z, ys.x), 0).r);
+                vec3 r1 = vec3(texelFetch(u_MotionTiles, ivec2(xs.x, ys.y), 0).r, texelFetch(u_MotionTiles, ivec2(xs.y, ys.y), 0).r, texelFetch(u_MotionTiles, ivec2(xs.z, ys.y), 0).r);
+                vec3 r2 = vec3(texelFetch(u_MotionTiles, ivec2(xs.x, ys.z), 0).r, texelFetch(u_MotionTiles, ivec2(xs.y, ys.z), 0).r, texelFetch(u_MotionTiles, ivec2(xs.z, ys.z), 0).r);
+                vec3 r = max(r0, max(r1, r2));
+                marked = max(marked, max(r.x, max(r.y, r.z)));
+            }
     }
     if (u_HasMask == 1)
     {
         vec2 texel = 1.0 / u_InSize;
         vec4 most = vec4(0.0);
-        for (int y = a.y; y <= b.y; y += 2)
-            for (int x = a.x; x <= b.x; x += 2)
+        // Blocks of 4x4 pixels, their reads at once (as above); the last step's place again instead of one behind it
+        ivec2 end = a + (b - a) / 2 * 2;
+        for (int y = a.y; y <= b.y; y += 4)
+            for (int x = a.x; x <= b.x; x += 4)
             {
-                vec2 corner = vec2(x + 1, y + 1) * texel;   // between the pixels x, x + 1 and y, y + 1
-                most = max(most, max(textureGather(u_Mask, corner, 0), textureGather(u_Mask, corner, 2)));
+                // between the pixels x, x + 1 and y, y + 1
+                vec4 at = vec4(vec2(x, y) + 1.0, vec2(min(x + 2, end.x), min(y + 2, end.y)) + 1.0) * texel.xyxy;
+                vec4 r = max(max(textureGather(u_Mask, at.xy, 0), textureGather(u_Mask, at.zy, 0)), max(textureGather(u_Mask, at.xw, 0), textureGather(u_Mask, at.zw, 0)));
+                vec4 m = max(max(textureGather(u_Mask, at.xy, 2), textureGather(u_Mask, at.zy, 2)), max(textureGather(u_Mask, at.xw, 2), textureGather(u_Mask, at.zw, 2)));
+                most = max(most, max(r, m));
                 if (u_HasReactive == 1)
-                    covered = max(covered, textureGather(u_Mask, corner, 1));
+                    covered = max(covered, max(max(textureGather(u_Mask, at.xy, 1), textureGather(u_Mask, at.zy, 1)), max(textureGather(u_Mask, at.xw, 1), textureGather(u_Mask, at.zw, 1))));
             }
         marked = max(marked, max(max(most.x, most.y), max(most.z, most.w)));
     }
-    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.5 ? 1.0 : 0.0);
+    Region = vec4(any(greaterThan(covered, vec4(0.003))) ? 0.5 : marked > 0.4 ? 1.0 : 0.0);
 }

@@ -1,0 +1,118 @@
+#language GLSL
+// Moving shadows with TAA + an upscaler, the first of two passes (the second: SunNow.cqsh; used by Include/TAAUFragment.glsl). The shadow of a far moving object can be
+// thinner than an internal pixel: only some frames' samples hit it, and as it slides, neither its place in the history nor the clamp to this frame's colours holds it (the shadows of the
+// sliding targets were dashes, other ones in every frame). So TAAU accumulates the picture without the sun's shadow there, and the shadow is put on it anew in every frame, from
+// the shadow map at the output resolution, as SSAA has it.
+// This pass, at the internal resolution: every sample in reach of a moving shadow as it would look fully lit by the sun, and how much darker full shadow makes it. The sun's part comes from the
+// G-buffer with the scene shader's own BRDF (Lighting.glsl), the display colours from the composite's own display chain (Display.glsl)
+// Drawn over the 16x16 pixel regions in reach of a moving shadow; the others keep what the target was cleared to (RunSunShadow)
+#type vertex
+#version 450 core
+#define CQ_REGION_MAP_RED 1
+#include "Include/TAARegionVertex.glsl"
+
+#type fragment
+#version 450 core
+#include "Include/SceneDepth.glsl"
+#include "Include/Common.glsl"
+#include "Include/AOUpsample.glsl"
+#include "Include/FrameData.glsl"
+#include "Include/Lighting.glsl"
+
+layout(location = 0) out vec4 Lit;    // rgb: this frame's input as if fully lit, a 1: valid (0: the sample is used as it is)
+layout(location = 1) out vec4 Tone;   // rgb: (the colour in full shadow / fully lit) squared
+vec2 v_UV;
+
+uniform sampler2D u_Current;    // TAAU's input (display colours)
+uniform sampler2D u_Scene;      // the scene colour (HDR) it was made of
+uniform sampler2D u_Bloom;
+uniform sampler2D u_AO;
+uniform sampler2D u_Depth;
+uniform sampler2D u_Indirect;
+uniform sampler2D u_Mask;       // MovingShadowMask.cqsh: r a moving shadow in reach, b a moving object, a the sun's shadow in this sample
+uniform sampler2D u_GNormal;    // xy octahedral normal, z roughness, w 2 + motion flag + metallic (0: no opaque surface)
+uniform sampler2D u_GAlbedo;    // diffuse albedo (albedo x (1 - metallic))
+uniform mat4 u_InvViewProj;     // jittered
+uniform vec3 u_CameraPos;
+uniform vec2 u_AONearFar = vec2(0.1, 1000.0);
+uniform int u_UseBloom = 0;
+uniform float u_BloomIntensity = 0.6;
+uniform vec3 u_BloomTint = vec3(1.0);
+uniform int u_LoopOne = 1;      // 1, not known to the compiler, which would write the loop out (SunNow.cqsh)
+#include "Include/Display.glsl"
+
+vec3 OctDecode(vec2 e)
+{
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0)
+        n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+    return normalize(n);
+}
+
+void main()
+{
+    Lit = vec4(0.0);
+    Tone = vec4(0.0);
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    v_UV = gl_FragCoord.xy / vec2(textureSize(u_Mask, 0));
+    vec4 mask = texelFetch(u_Mask, p, 0);
+    if (mask.r < 0.4 || mask.b > 0.5)
+        return;
+    vec4 gn = texelFetch(u_GNormal, p, 0);
+    float depth = CQ_SCENE_DEPTH(texelFetch(u_Depth, p, 0).r);
+    vec3 N = OctDecode(gn.xy), L = normalize(-CQ_Frame.SunDirection.xyz);
+    if (gn.w < 1.5 || depth >= 1.0 || CQ_Frame.SunDirection.w < 0.5 || dot(N, L) <= 0.0)
+        return;
+    vec4 world = u_InvViewProj * vec4(v_UV * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    world /= world.w;
+
+    // The surface as TransientLight.cqsh takes it from the G-buffer
+    float flags = gn.w - 2.0;
+    float metallic = clamp(flags >= 1.5 ? flags - 2.0 : flags, 0.0, 1.0);
+    vec3 diffuseAlbedo = texelFetch(u_GAlbedo, p, 0).rgb;
+    CQ_Surface s;
+    s.Position = world.xyz;
+    s.Normal = N;
+    s.GeometricNormal = N;
+    s.Albedo = metallic < 0.95 ? diffuseAlbedo / (1.0 - metallic) : vec3(0.56);
+    s.Metallic = metallic;
+    s.Roughness = clamp(gn.z, 0.045, 1.0);
+    s.AO = 1.0;
+    s.Emission = vec3(0.0);
+    s.Alpha = 1.0;
+    s.LightmapUV = vec2(0.0);
+    s.ShadingModel = 0;
+    s.SubsurfaceColor = vec3(0.0);
+    s.SubsurfaceAmount = 0.0;
+    s.Tangent = vec3(1.0, 0.0, 0.0);
+    vec3 V = normalize(u_CameraPos - s.Position);
+    vec3 F0 = mix(vec3(0.04), s.Albedo, s.Metallic);
+    vec2 envBRDF = texture(u_BRDFLUT, vec2(max(dot(N, V), 1e-4), s.Roughness)).rg;
+    vec3 energyCompensation = 1.0 + F0 * (1.0 / max(envBRDF.x + envBRDF.y, 1e-3) - 1.0);
+    // What the sun adds between full shadow and none, behind the fog
+    vec3 sun = CQ_EvaluateBRDF(s, V, L, CQ_Frame.SunColor.rgb, F0, energyCompensation) * (1.0 - CQ_Frame.ShadowColor.rgb) * (1.0 - CQ_FogAmountFrom(s.Position, u_CameraPos));
+
+    vec3 scene = texelFetch(u_Scene, p, 0).rgb;
+    float ao = u_UseAO == 1 ? SampleAOUpsampled(u_AO, u_Depth, v_UV, u_AONearFar) : 1.0;
+    vec3 indirect = (u_UseAO == 1 && u_AOIndirectOnly == 1) ? max(texelFetch(u_Indirect, p, 0).rgb, vec3(0.0)) : vec3(0.0);
+    vec3 bloom = u_UseBloom == 1 ? texture(u_Bloom, v_UV).rgb * u_BloomIntensity * u_BloomTint : vec3(0.0);
+    float shadow = mask.a;
+    // The scene as it is, fully lit and in full shadow (the display chain stands once in the program)
+    vec3 now = vec3(0.0), lit = vec3(0.0), dark = vec3(0.0);
+    for (int k = 0; k < 3 * u_LoopOne; ++k)
+    {
+        if ((k == 1 && shadow > 0.998) || (k == 2 && shadow < 0.002))
+            continue;
+        vec3 shown = clamp(Display(k == 0 ? scene : k == 1 ? scene + sun * (1.0 - shadow) : max(scene - sun * shadow, vec3(0.0)), ao, indirect, bloom, v_UV), 0.0, 1.0);
+        if (k == 0)
+            now = lit = dark = shown;
+        else if (k == 1)
+            lit = shown;
+        else
+            dark = shown;
+    }
+    vec3 current = max(texelFetch(u_Current, p, 0).rgb, vec3(0.0));
+    vec3 tone = clamp(dark / max(lit, vec3(1e-3)), vec3(0.02), vec3(1.0));
+    Lit = vec4(max(current + lit - now, vec3(0.0)), 1.0);
+    Tone = vec4(tone * tone, 1.0);
+}

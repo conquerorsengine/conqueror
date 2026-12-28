@@ -386,6 +386,18 @@ vec3 SampleYCoCg(int k)
     vec3 raw = Compress(SampleLin(k));
     return RGBToYCoCg(any(isnan(raw)) ? vec3(0.0) : raw);
 }
+// This frame's 3x3 with the wide filter (u_FilterW's x), as ResolveTAA's loop adds it up. The few pixels that need it later add it up again: kept in registers across the reads of the history, it
+// made TAAMove need 256 instead of 128
+vec3 WideColour()
+{
+    vec3 sum = vec3(0.0);
+    CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; ++k)
+    {
+        vec3 raw = Compress(max(texture(u_Current, SampleUV(k)).rgb, vec3(0.0)));
+        sum += (isnan(raw.r + raw.g + raw.b) ? vec3(0.0) : raw) * u_FilterW[k].x;
+    }
+    return sum / max(u_FilterWSum.x, 1e-4);
+}
 float SampleDepth(int k) { return CQ_SCENE_DEPTH(texture(u_Depth, SampleUV(k)).r); }
 float AxisDepth(int k)
 {
@@ -707,6 +719,180 @@ vec3 g_Middle = vec3(0.0);
 #else
 #define CQ_TAA_MIDDLE 0.0
 #endif
+
+// A gap about as thin as a pixel (between two cubes) while the camera moves: one frame's jittered samples hit it, the next frame's miss it. The history was clipped to the frames that missed it, and
+// kept short because what lies behind slides (HistoryKept): the gap went out and came back every few frames. ResolveGap keeps two things apart instead. The share of the pixel the gap takes
+// belongs to the cubes: it is averaged over the frames along their motion (the coverage history's b; a: over how many frames). What lies behind gets a new colour only from the frames that
+// see through the gap.
+// The share in the history at a place: Catmull-Rom in five bilinear reads (plain bilinear ones spread it wider with every frame). -1: beside a moving object the same channels hold its stored
+// sub-pixel offset (PackOffset, 1 and more): there is no share to read
+float GapShareBefore(vec2 uv)
+{
+    vec2 size = vec2(textureSize(u_CoverageHistory, 0)), p = uv * size, c = floor(p - 0.5) + 0.5, f = p - c, t = 1.0 / size;
+    vec2 a = f * (f * (1.0 - 0.5 * f) - 0.5), d = f * f * (0.5 * f - 0.5), m = 1.0 - a - d;
+    vec2 mid = (c + f * (0.5 + f * (2.0 - 1.5 * f)) / m) * t, lo = (c - 1.0) * t, hi = (c + 2.0) * t;
+    vec2 one = textureLod(u_CoverageHistory, mid, 0.0).gb;
+    float mark = one.x, sum = one.y * m.x * m.y;
+    one = textureLod(u_CoverageHistory, vec2(lo.x, mid.y), 0.0).gb; mark = max(mark, one.x); sum += one.y * a.x * m.y;
+    one = textureLod(u_CoverageHistory, vec2(hi.x, mid.y), 0.0).gb; mark = max(mark, one.x); sum += one.y * d.x * m.y;
+    one = textureLod(u_CoverageHistory, vec2(mid.x, lo.y), 0.0).gb; mark = max(mark, one.x); sum += one.y * m.x * a.y;
+    one = textureLod(u_CoverageHistory, vec2(mid.x, hi.y), 0.0).gb; mark = max(mark, one.x); sum += one.y * m.x * d.y;
+    return mark > 0.01 ? -1.0 : clamp(sum / (m.x * m.y + (a.x + d.x) * m.y + (a.y + d.y) * m.x), 0.0, 1.0);
+}
+// The share one frame later: this frame's (0: its samples missed the gap) into the average
+vec2 GapKept(float share, float before, float age, float most)
+{
+    float frames = min(age, most), now = share + (before - share) * (frames / (frames + 1.0));
+    return now < 0.01 ? vec2(0.0) : vec2(now, min(age + 1.0, 32.0));   // (no sample has seen through it for as long as the average reaches back: closed)
+}
+// (precise: the distances and their limits have to be the same to the last bit in every program made from this file. Rounded differently, a surface that lies on a limit was a gap in one of them and
+// not in the other: one or two pixels a frame)
+float GapW(float depth) { precise float w = u_ViewWTerms.x - u_ViewWTerms.y * (1.0 - depth); precise float away = 1.0 / max(abs(w), 1e-8); return away; }
+float GapLimit(float w) { precise float limit = w * 1.02 + 0.02; return limit; }      // farther: behind the surface at w
+float GapNearer(float w) { precise float limit = w / 1.02 - 0.02; return limit; }     // nearer: in front of it
+bool GapSame(float w, float surfaceW) { precise float off = w - surfaceW, most = 0.02 * surfaceW + 0.02; return abs(off) < most; }
+// The two sides of a gap wider than the 3x3: both nearer than what is seen here, and about as far away as each other. (Below a post, a target's board or a bridge the ground is nearer on one side and
+// the post on the other: that was taken for a gap, and its record grew by a pixel in every frame as soon as the camera moved)
+bool GapSides(float a, float b, float limit) { return max(a, b) < limit && GapSame(max(a, b), min(a, b)); }
+// The distances at four places around the pixel, asked for at once. (One read after the other, each waiting for the one before, the few pixels in the gaps kept the whole pass waiting)
+vec4 GapW4(vec2 a, vec2 b, vec2 c, vec2 d)
+{
+    vec4 depth = vec4(textureLod(u_Depth, v_UV + a * u_Texel, 0.0).r, textureLod(u_Depth, v_UV + b * u_Texel, 0.0).r, textureLod(u_Depth, v_UV + c * u_Texel, 0.0).r, textureLod(u_Depth, v_UV + d * u_Texel, 0.0).r);
+    return vec4(GapW(CQ_SCENE_DEPTH(depth.x)), GapW(CQ_SCENE_DEPTH(depth.y)), GapW(CQ_SCENE_DEPTH(depth.z)), GapW(CQ_SCENE_DEPTH(depth.w)));
+}
+// Nothing but what lies behind or the side of a cube in the 3x3 (closestW), a nearer surface two to four pixels away on both sides: from close by the gap is wider than the 3x3. Without a record there (0) the average
+// took the middle of the gap for closed as soon as the camera flew away again, and showed the gap at half its strength for the rest of the flight
+bool GapWide(float closestW)
+{
+    vec4 side = vec4(1e9);   // the nearest one at the right, the left, above, below
+    CQ_LOOP for (int k = 2; k < 5 * cqLoopOne; ++k)
+        side = min(side, GapW4(vec2(float(k), 0.0), vec2(-float(k), 0.0), vec2(0.0, float(k)), vec2(0.0, -float(k))));
+    float limit = GapNearer(closestW);
+    return GapSides(side.x, side.y, limit) || GapSides(side.z, side.w, limit);
+}
+// The same for the moving camera, from the axis samples (AxisDepth) that belong to the surface in front (near), the pixel itself (middle) and whether anything lies behind in the 3x3 (behind):
+// 1 a gap, 0 nothing seen, -1 what lies behind goes on at one side, -2 only corners see it
+int GapBetween(int near, bool middle, bool behind)
+{
+    if (((near & 33) != 0 && (near & 18) != 0 && !(middle && (near & 3) == 3)) || ((near & 132) != 0 && (near & 72) != 0 && !(middle && (near & 12) == 12)))
+        return 1;
+    return !(middle && (near & 15) == 15) ? -1 : behind ? -2 : 0;
+}
+bvec4 GapSame4(vec4 w, float surfaceW) { return bvec4(GapSame(w.x, surfaceW), GapSame(w.y, surfaceW), GapSame(w.z, surfaceW), GapSame(w.w, surfaceW)); }
+// Seen at one side (one and two pixels away) or at a corner only: does the surface in front begin again within six pixels? It does beside a wider gap and beside a slanting one. At an edge it
+// does not, and the record of a gap ends there: it crept along the edges of a target's board (from one pixel to fourteen in fifteen frames) and drew its corner out into the sky
+bool GapGoesOn(bool side, float surfaceW)
+{
+    CQ_LOOP for (int k = 0; k < 4 * cqLoopOne; ++k)
+    {
+        vec2 a = side ? ((k & 2) == 0 ? vec2(1.0, 0.0) : vec2(0.0, 1.0)) * ((k & 1) == 0 ? 1.0 : -1.0) : vec2((k & 1) == 0 ? 1.0 : -1.0, 0.0), b = side ? vec2(0.0) : vec2(0.0, (k & 2) == 0 ? 1.0 : -1.0);
+        bvec4 near = GapSame4(GapW4(a + b, a * 2.0 + b, a * 3.0 + b, a * 4.0 + b), surfaceW);
+        CQ_BRANCH if (near.x || (side && near.y))
+            continue;
+        CQ_BRANCH if (near.y || near.z || near.w)
+            return true;
+        near = GapSame4(GapW4(a * 5.0 + b, a * 6.0 + b, a + b * 2.0, a + b * 3.0), surfaceW);
+        CQ_BRANCH if (near.x || near.y || (!side && (near.z || near.w)))
+            return true;
+        CQ_BRANCH if (!side)
+        {
+            near = GapSame4(GapW4(a + b * 4.0, a + b * 5.0, a + b * 6.0, a + b * 6.0), surfaceW);
+            CQ_BRANCH if (near.x || near.y || near.z)
+                return true;
+        }
+    }
+    return false;
+}
+// How fast what lies behind a gap slides against it, in pixels a frame: a point three tenths of the distance behind the surface in front. From the camera's motion alone: taken from the surface a
+// frame happens to see, the frames that see the floor counted for more than those that see the wall of the cube beside it, and the gap kept the light floor long after it was out of sight
+float GapSlide(vec4 before)   // before: the surface's place in the previous frame (clip)
+{
+    vec4 behind = before * 1.3 - u_PrevViewProj * vec4(u_CameraPos, 1.0) * 0.3;
+    return behind.w > 0.0 ? length((before.xy / before.w - behind.xy / behind.w) * 0.5 / u_Texel) : 0.0;
+}
+int LowestBit(int bits) { return int(log2(float(bits & -bits)) + 0.5); }   // (findLSB, which OpenGL ES 3.0 does not have; up to nine bits here)
+// Which samples of the 3x3 lie behind the surface in front: bit k, the sample k
+int SeenBehind(float nearW)
+{
+    int seen = 0;   // bit k: the sample k lies behind
+    CQ_LOOP for (int k = 0; k < 9 * cqLoopOne; k += 3)
+    {
+        vec3 depth = vec3(textureLod(u_Depth, SampleUV(k), 0.0).r, textureLod(u_Depth, SampleUV(k + 1), 0.0).r, textureLod(u_Depth, SampleUV(k + 2), 0.0).r);
+        ivec3 isFar = ivec3(greaterThan(vec3(GapW(CQ_SCENE_DEPTH(depth.x)), GapW(CQ_SCENE_DEPTH(depth.y)), GapW(CQ_SCENE_DEPTH(depth.z))), vec3(GapLimit(nearW))));
+        seen |= (isFar.x | (isFar.y << 1) | (isFar.z << 2)) << k;
+    }
+    return seen;
+}
+// Where the 3x3 looks through a gap or the history knows one. slide: GapSlide; raw: the history before any clipping. Changes this frame's colour, the history and its weight, and gives what to store
+void ResolveGap(vec2 uv, int seen, float slide, vec3 raw, inout vec3 frame, inout vec3 history, inout float feedback, out vec3 store)
+{
+    // The four texels around the place, for the record's age and lean: without a row or column the place all but misses. Strafing, the picture does not move up or down at all: the place then lies on a
+    // row's middle, and the last bit of its sum chose the row above or the one below, in one program so and in the other so
+    vec2 place = uv * vec2(textureSize(u_CoverageHistory, 0)) - 0.5, nearest = floor(place + 0.5), off = place - nearest;
+    ivec2 one = ivec2(nearest), last = textureSize(u_CoverageHistory, 0) - 1, to = ivec2(greaterThan(off, vec2(1.0 / 64.0))) - ivec2(lessThan(off, vec2(-1.0 / 64.0)));
+    ivec2 other = clamp(one + to, ivec2(0), last);
+    one = clamp(one, ivec2(0), last);
+    vec2 c0 = texelFetch(u_CoverageHistory, one, 0).ga, c1 = texelFetch(u_CoverageHistory, ivec2(other.x, one.y), 0).ga;
+    vec2 c2 = texelFetch(u_CoverageHistory, ivec2(one.x, other.y), 0).ga, c3 = texelFetch(u_CoverageHistory, other, 0).ga;
+    vec4 g = vec4(c0.x, c1.x, c2.x, c3.x), a = vec4(c0.y, c1.y, c2.y, c3.y), record = vec4(lessThan(g, vec4(0.01)));   // (0.01 and more: a stored sub-pixel offset)
+    g *= record;
+    a *= record;
+    float age = max(max(a.x, a.y), max(a.z, a.w)), leanHigh = max(max(max(g.x, g.y), max(g.z, g.w)), 0.0), leanLow = min(min(min(g.x, g.y), min(g.z, g.w)), 0.0);
+    vec2 before = vec2(GapShareBefore(uv), age);
+    store = vec3(0.0);
+    CQ_BRANCH if (before.x < 0.0)
+        return;
+    // What this frame saw behind the gap, with the filter's weights; the rest of its colour is the surface in front
+    vec4 behind = vec4(0.0);
+    CQ_LOOP while (seen != 0)
+    {
+        // (two at a time)
+        int k = LowestBit(seen);
+        seen &= seen - 1;
+        int n = seen != 0 ? LowestBit(seen) : k;
+        vec3 one = SampleLin(k), two = SampleLin(n);
+        one = Compress(one); two = Compress(two);
+        behind += vec4(RGBToYCoCg(any(isnan(one)) ? vec3(0.0) : one), 1.0) * u_FilterW[k].y;
+        CQ_BRANCH if (n != k)
+            behind += vec4(RGBToYCoCg(any(isnan(two)) ? vec3(0.0) : two), 1.0) * u_FilterW[n].y;
+        seen &= seen - 1;
+    }
+    behind /= max(u_FilterWSum.y, 1e-4);
+    float share = behind.a;
+    // The opening changes with the slide: the faster, the shorter its average. Where the gap has only just appeared the average means nothing yet, the pixel is resolved as any other (own 0)
+    float most = clamp(12.0 / max(slide, 1e-3), 6.0, 16.0), own = clamp((before.y - 2.0) / 4.0, 0.0, 1.0);
+    store = vec3(0.0, GapKept(share, before.x, before.y, most));
+    float now = store.y;
+    CQ_BRANCH if (now <= 0.0 || own <= 0.0)
+        return;
+    // (kept in the coverage history's g, far below the marks of a stored sub-pixel offset)
+    float lean = (leanHigh + leanLow) * 500.0;
+    vec3 plain = frame + (history - frame) * feedback;   // (sums written out: mix() is rounded differently from program to program, and the history adds it up)
+    float kept = exp(-max(slide, 0.5) / 8.0);
+    CQ_BRANCH if (share > 1e-3)
+    {
+        vec3 front = share < 0.98 ? (frame - behind.rgb) / (1.0 - share) : raw;
+        frame = front + (behind.rgb / share - front) * now;
+        history = raw;
+        // kept is meant per frame, but only some frames see through the gap (the fewer they are, the further their share lies above the average): each stands for those between, too
+        feedback = pow(kept, clamp(share / max(now, 1e-3), 1.0, 8.0));
+        // Behind the gap the samples hit now the light floor, now a dark wall, and the average has to be a long one. But when the floor comes into sight for good, the frames differ from the
+        // average in one direction only: the mean of their differences (lean) then stays near each one's own, and the average follows
+        float change = clamp(frame.x - raw.x, -0.4, 0.4);
+        lean = change + (lean - change) * 0.65;
+        float along = change * lean > 0.0 ? abs(lean) / (abs(change) + 0.06) : 0.0;
+        feedback = min(feedback, 1.0 - min(2.3 * max(along - 0.35, 0.0), 0.5));
+    }
+    else
+    {
+        history = raw;
+        feedback = before.x > 1e-3 ? clamp(now / before.x, 0.0, 1.0) : 1.0;
+    }
+    store.x = lean * 0.002;
+    // (in the frames between: some of both)
+    CQ_BRANCH if (own < 1.0)
+        frame = history = plain + (frame + (history - frame) * feedback - plain) * own;
+}
 
 void ResolveTAA()
 {
@@ -1324,7 +1510,9 @@ void ResolveTAA()
     {
         float renew = 0.0;
         vec3 shifted = history + BackgroundShift(prevUV, closestW, farDepth, history, renew);
-        history = mix(clamp(shifted, min(history, nmin), max(history, nmax)), RGBToYCoCg(current), renew);
+        history = clamp(shifted, min(history, nmin), max(history, nmax));
+        CQ_BRANCH if (renew > 0.0)
+            history = mix(history, RGBToYCoCg(WideColour()), renew);
     }
 
     // Variance clipping (intersected with min / max). On static pixels the box widens: subpixel-thin lines (the gaps
@@ -1388,6 +1576,8 @@ void ResolveTAA()
     // while rotating and made it blink)
     float zoomRate = 0.0;
     float magnify = 0.0;   // closing in: the image's growth ratio this frame (0 when moving away)
+    int gapSeen = 0;
+    float gapSlide = 0.0;
     CQ_BRANCH if (u_CameraStill == 0 && closestDepth < 1.0 && !hasObjectVelocity && prevClip.w > 0.0)
     {
         // A field of view change (right-click aim, a scope) also magnifies the image by the focal length ratio, the distance does
@@ -1397,6 +1587,7 @@ void ResolveTAA()
         float distRatio = prevClip.w / max(ViewW(closestDepth), 1e-4) * u_ProjScale;
         zoomRate = abs(distRatio - 1.0);
         magnify = max(distRatio - 1.0, 0.0);
+        gapSlide = GapSlide(prevClip);
     }
     bool zoomNow = zoomRate > 0.05;   // zooming with the wheel: the image grows by more than 5 % in a frame (2-3 % while walking near a wall)
     bool dynamicShadow = false;
@@ -1512,20 +1703,24 @@ void ResolveTAA()
     // A thin gap (between the cubes): both sides of the gap are surrounded by the nearest surface (front faces at the same
     // distance). The gap slides with the front faces and does not count as edge parallax even if its inside looks deep (in the
     // gaps on the right the depth of what is behind showed, the gap was not held, and it blinked while walking sideways)
-    CQ_BRANCH if (parallaxPx >= 0.06)
+    CQ_BRANCH if (parallaxPx >= 0.06 || (u_CameraStill == 0 && closestDepth < 1.0 && GapW(farDepth) > GapLimit(GapW(closestDepth))))
     {
-        float cw = ViewW(closestDepth);
+        float cw = GapW(closestDepth);
         // One bit per axis sample that lies on the nearest surface (bits, not an array a loop indexes: see LanczosWeights)
         int near = 0;
         CQ_LOOP for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             float ad = AxisDepth(k);
-            near |= ad < 1.0 && abs(ViewW(ad) - cw) < 0.02 * cw + 0.02 ? 1 << k : 0;
+            near |= ad < 1.0 && GapSame(GapW(ad), cw) ? 1 << k : 0;
         }
         // Bits: 0 left1, 1 right1, 2 up1, 3 down1, 4 right2, 5 left2, 6 down2, 7 up2. Both sides of an axis
         bool enclosed = ((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0);
+        // (what is seen through it is resolved apart from the surface in front: ResolveGap)
         CQ_BRANCH if (enclosed)
+        {
             parallaxPx = 0.0;
+            gapSeen = GapBetween(near, GapSame(GapW(centerDepth), cw), GapW(farDepth) > GapLimit(cw));
+        }
     }
     // Liste 6 items 3 and 6: the history of an edge pixel comes along with its nearer surface, and its background share comes from where that
     // surface was before: running up the ramp the sides of the target's post carried the sky down over the wall behind it, and the corner of a
@@ -1556,7 +1751,7 @@ void ResolveTAA()
         // it enters the box (a mix of two real colours, no negative channel)
         CQ_BRANCH if (any(lessThan(YCoCgToRGB(history), vec3(-1e-4))))
         {
-            vec3 cur = RGBToYCoCg(current);
+            vec3 cur = RGBToYCoCg(WideColour());
             vec3 clo = center - extent, chi = center + extent, d = cur - rawHistory;
             float t = 0.0;
             CQ_LOOP for (int c = 0; c < 3 * cqLoopOne; ++c)
@@ -1751,7 +1946,7 @@ void ResolveTAA()
         // On the first frame of the stop the share of the old (blurry) history is half, then it decreases with 1 / (n +
         // 1): 6 % in 16 frames
         history = rawHistory;
-        // The old history's share is at least 0.85: while the single jittered frame's share was large, thin detail (the
+        // The old history's share is at least 0.85 (0.95 in a gap thinner than a pixel, below): while the single jittered frame's share was large, thin detail (the
         // gaps between cubes) blinked for a moment when stopping
         float n = stillAge - 2.0;
         feedback = max(n / (n + 1.0), 0.85);
@@ -1993,7 +2188,38 @@ void ResolveTAA()
         feedback = max(feedback, 0.9);
     CQ_BRANCH if (shadowCarried)
         feedback = max(feedback, 0.95);
-    vec3 result = mix(RGBToYCoCg(current), history, feedback);
+    vec3 frameColour = RGBToYCoCg(current);
+#if !defined(CQ_TAA_CAMERA_STILL) || !CQ_TAA_CAMERA_STILL
+    CQ_BRANCH if (u_CameraStill == 0 && u_HasCoverageHistory == 1 && u_HistoryValid == 1 && u_HistoryCarry == 0 && u_Variant == 0 && closestDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore
+        && !offsetBand)
+    {
+        // (against the sky, or beside a moving object, the axis samples were not looked at: what lies behind still ends the record of a gap at an edge)
+        float gapW = GapW(closestDepth);
+        gapSeen = gapSeen == 0 && GapW(farDepth) > GapLimit(gapW) ? -1 : gapSeen;
+        vec3 gapStore = vec3(0.0);
+        vec4 gapBefore = texture(u_CoverageHistory, prevUV);
+        bool known = gapBefore.a > 0.25 && gapBefore.g < 0.01;   // (g: a stored sub-pixel offset, another use of these channels)
+        CQ_BRANCH if (gapSeen <= 0 && known && GapWide(gapW))
+            gapStore = vec3(0.0, 1.0, min(gapBefore.a + 1.0, 32.0));
+        else if (ageBefore > 3.0 && !historyOccluder && !nearMovingShadow && !shadowChanged && !shadowShift && !shadowCarried
+                 && ((gapSeen > 0 && gapBefore.g < 0.01) || (known && (gapSeen == 0 || GapGoesOn(gapSeen == -1, gapW)))))
+            ResolveGap(prevUV, SeenBehind(gapW), gapSlide, rawHistory, frameColour, history, feedback, gapStore);
+        CoverageOut.gba = gapStore;
+    }
+#endif
+#if !defined(CQ_TAA_CAMERA_STILL) || CQ_TAA_CAMERA_STILL
+    // A standing camera keeps the record as the motion left it: from the first frame it moves again the gap is known. (Measured on while it stood, the programs differed: the one near moving objects has no
+    // register left for that, and the first frames of the next motion showed it)
+    CQ_BRANCH if (u_CameraStill == 1 && u_HasCoverageHistory == 1 && closestDepth < 1.0 && !hasObjectVelocity && !movingNow && !movedBefore && !offsetBand)
+    {
+        vec4 gapBefore = texture(u_CoverageHistory, v_UV);
+        bool known = gapBefore.a > 0.5 && gapBefore.g < 0.5;
+        CQ_BRANCH if (restart && known)
+            feedback = max(feedback, 0.95);
+        CoverageOut.ba = known ? gapBefore.ba : vec2(0.0);
+    }
+#endif
+    vec3 result = mix(frameColour, history, feedback);
     // 356: the coverage with the same weight as the colour (its history from the same place)
     CQ_BRANCH if (u_HasCoverageHistory == 1)
         CoverageOut = vec4(mix(coverageNow, texture(u_CoverageHistory, prevUV).r, feedback), CoverageOut.gba);
@@ -2203,6 +2429,7 @@ void ResolvePlain()
     vec2 closestUV = v_UV, farUV = v_UV;
     ivec2 pix = ivec2(gl_FragCoord.xy), pixLast = textureSize(u_Current, 0) - 1;
     float centerDepth;
+    int seen = 0;   // bit k: the sample k lies behind the nearest surface
     {
         // Four gathers hold the nine depths: x, y, z, w are the upper left, upper right, lower right, lower left texel
         vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix) * u_Texel, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, vec2(pix + ivec2(1, 0)) * u_Texel, 0));
@@ -2211,6 +2438,9 @@ void ResolvePlain()
         int nearTap = 4, farTap = 4;
 #define CQ_TAP(k, dep) narrowCoverage += dep < 0.99999 ? u_FilterW[k].y : 0.0; if (dep < closestDepth) { closestDepth = dep; nearTap = k; } if (dep > farDepth) { farDepth = dep; farTap = k; }
         CQ_TAP(0, a.w) CQ_TAP(1, a.z) CQ_TAP(2, b.z) CQ_TAP(3, a.x) CQ_TAP(4, a.y) CQ_TAP(5, b.y) CQ_TAP(6, c.x) CQ_TAP(7, c.y) CQ_TAP(8, d.y)
+        float limit = GapLimit(GapW(closestDepth));
+#define CQ_BEHIND(k, dep) seen |= GapW(dep) > limit ? 1 << k : 0;
+        CQ_BEHIND(0, a.w) CQ_BEHIND(1, a.z) CQ_BEHIND(2, b.z) CQ_BEHIND(3, a.x) CQ_BEHIND(4, a.y) CQ_BEHIND(5, b.y) CQ_BEHIND(6, c.x) CQ_BEHIND(7, c.y) CQ_BEHIND(8, d.y)
         closestUV = SampleUV(nearTap);
         farUV = SampleUV(farTap);
     }
@@ -2270,11 +2500,16 @@ void ResolvePlain()
         fogShare = (1.0 - fogNow) / (1.0 - fogPrev);
     }
     float zoomRate = 0.0, magnify = 0.0;
+    int gapSeen = 0;
+    float gapW = GapW(closestDepth);
+    bool seesFar = GapW(farDepth) > GapLimit(gapW);
+    float gapSlide = 0.0;
     if (!sky && prevClip.w > 0.0)
     {
         float distRatio = prevClip.w / max(closestW, 1e-4) * u_ProjScale;
         zoomRate = abs(distRatio - 1.0);
         magnify = max(distRatio - 1.0, 0.0);
+        gapSlide = GapSlide(prevClip);
     }
     // The two depths' motion against each other, and is the nearest surface on both sides (a thin gap)
     float parallaxPx = 0.0;
@@ -2284,16 +2519,19 @@ void ResolvePlain()
         vec4 pb = u_PrevViewProj * (qb / qb.w);
         parallaxPx = length(((closestUV - (prevClip.xy / prevClip.w * 0.5 + 0.5)) - (farUV - (pb.xy / pb.w * 0.5 + 0.5))) / u_Texel);
     }
-    if (parallaxPx >= 0.06)
+    if (parallaxPx >= 0.06 || (!sky && seesFar))
     {
         int near = 0;
         for (int k = 0; k < 8 * cqLoopOne; ++k)
         {
             float ad = AxisDepth(k);
-            near |= ad < 1.0 && abs(ViewW(ad) - closestW) < 0.02 * closestW + 0.02 ? 1 << k : 0;
+            near |= ad < 1.0 && GapSame(GapW(ad), gapW) ? 1 << k : 0;
         }
         if (((near & 33) != 0 && (near & 18) != 0) || ((near & 132) != 0 && (near & 72) != 0))
+        {
             parallaxPx = 0.0;
+            gapSeen = GapBetween(near, GapSame(GapW(centerDepth), gapW), seesFar);
+        }
     }
     bool revealedPD = false;
     bool edgeDisoccluded = !disoccluded && prevClip.w > 0.0 && fpMaxW < prevClip.w * 0.85 - 0.05 && (!sky || fpMaxW < 1e9 * 0.85 - 0.05);   // (the sky: only after a turn of tens of degrees in a frame)
@@ -2526,8 +2764,18 @@ void ResolvePlain()
     if (ageBefore < 16.0)
         feedback = min(feedback, ageBefore / (ageBefore + 1.0));
     float ageNow = (disoccluded || edgeDisoccluded || revealedPD) ? 1.0 : min(ageBefore + 1.0, 16.0);
-    vec3 result = mix(RGBToYCoCg(current), history, feedback);
-    CoverageOut = vec4(mix(narrowCoverage / max(u_FilterWSum.y, 1e-4), texture(u_CoverageHistory, prevUV).r, feedback), 0.0, 0.0, 0.0);
+    vec3 frameColour = RGBToYCoCg(current);
+    vec3 gapStore = vec3(0.0);
+    vec4 coverageBefore = texture(u_CoverageHistory, prevUV);
+    // (against the sky, or beside a moving object, the axis samples were not looked at: what lies behind still ends the record of a gap at an edge)
+    gapSeen = gapSeen == 0 && seesFar ? -1 : gapSeen;
+    bool gapKnown = coverageBefore.a > 0.25 && coverageBefore.g < 0.01;
+    CQ_BRANCH if (gapSeen <= 0 && gapKnown && GapWide(gapW))
+        gapStore = vec3(0.0, 1.0, min(coverageBefore.a + 1.0, 32.0));
+    else if (((gapSeen > 0 && coverageBefore.g < 0.01) || (gapKnown && (gapSeen == 0 || GapGoesOn(gapSeen == -1, gapW)))) && !sky && ageBefore > 3.0 && !disoccluded && !edgeDisoccluded && !revealedPD && !nearShadow && !shadowChanged && !shadowShift)
+        ResolveGap(prevUV, seen, gapSlide, rawHistory, frameColour, history, feedback, gapStore);
+    vec3 result = mix(frameColour, history, feedback);
+    CoverageOut = vec4(mix(narrowCoverage / max(u_FilterWSum.y, 1e-4), coverageBefore.r, feedback), gapStore);
     float shadowKept = shadowNow;
     if (shadowStanding && !(disoccluded || edgeDisoccluded || revealedPD))
         shadowKept = shadowNow > shadowBefore ? min(shadowNow, max(mix(shadowBefore, shadowNow, 0.25), shadowBefore + 0.05)) : mix(shadowBefore, shadowNow, 0.25);

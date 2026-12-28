@@ -342,6 +342,48 @@ vec3 MoveVignette(vec3 color, vec2 from, float now)
 
 #include "Include/RawFrames.glsl"
 
+const float kGapKept = 0.7;   // the history's part
+const float kGapHeld = 8.0;     // for so many frames a pixel is known to have shown a gap
+// The gap between two cubes: the part of the pixel it takes comes from the exact depth's few fixed samples. While the camera moves the gap slides over them: the part changed in steps, a thin gap fell
+// between them, and it went out and came back (RawColor makes every frame's colour anew). So such a pixel keeps a part of the picture its surface in front had before. Where that was (uv), and for how
+// many frames more a gap is known here: 0 none, kGapHeld where one is seen now: something farther, behind a surface that goes on two or three pixels away on both sides
+float GapHeld(vec2 r, out vec2 uv)
+{
+    uv = vec2(0.0);
+    ivec2 p = ivec2(gl_FragCoord.xy), most = textureSize(u_ExactRange, 0) - 1;
+    float front = texelFetch(u_ExactWide, p, 0).r, behind = front * 1.02 + 0.02;
+    if (front > 1e29)
+        return 0.0;
+    vec4 at = u_InvViewProjNow * vec4(v_UV * 2.0 - 1.0, u_ProjZ.y / front - u_ProjZ.x, 1.0);
+    at = u_PrevViewProj * (at / at.w);
+    uv = at.xy / at.w * 0.5 + 0.5;
+    if (at.w <= 0.0 || any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))))
+        return 0.0;
+    float held = 0.0;
+    if (r.y > behind)
+    {
+        int sides = 0;
+        for (int k = 0; k < 8 * min(u_RawCount, 1); ++k)   // (one read after the other)
+        {
+            ivec2 o = ((k & 2) == 0 ? ivec2(1, 0) : ivec2(0, 1)) * ((k & 1) == 0 ? 1 : -1) * (2 + (k >> 2));
+            sides |= texelFetch(u_ExactRange, clamp(p + o, ivec2(0), most), 0).g < behind ? 1 << (k & 3) : 0;
+        }
+        if ((sides & 3) != 3 && (sides & 12) != 12)
+            return 0.0;
+        held = kGapHeld;
+    }
+    else
+    {
+        // (40 + n above the 64ths of the state: PassRawColor, Include/TAAUFragment.glsl)
+        vec4 low = mod(max(textureGather(u_History, uv, 3), vec4(0.0)), vec4(64.0));
+        held = min(max(max(low.x, low.y), max(low.z, low.w)) - 40.0, kGapHeld) - 1.0;
+        if (held <= 0.0)
+            return 0.0;
+    }
+    // (nothing nearer was in front of it)
+    return texelFetch(u_ExactPrevRange, ivec2(uv * vec2(most + 1)), 0).r >= at.w * 0.97 - 0.02 ? held : 0.0;
+}
+
 void main()
 {
     v_UV = gl_FragCoord.xy * u_OutTexel;
@@ -349,21 +391,49 @@ void main()
     RawReads(r);   // (without a branch on u_RawCount: with one the program needs more than 128 registers, and without raw frames these reads cost no time that can be measured)
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
     vec3 raw;
-    if (u_RawCount > 1 && RawColor(r, mixed, raw))
-    {
-        FragColor = vec4(raw, 13.0);   // 5: the small program draws it, + 8: the pixel's colour itself
-        return;
-    }
     vec2 uv;
-    float prevW, sameSurface;
-    vec4 h = HistoryForTAAU(r, mixed, uv, prevW, sameSurface);
-    bool plain = u_Plain == 1 && h.a == 1.0 && PlainPixel(r, uv, prevW);   // before the sampling: few registers are in use here
+    float prevW, sameSurface = 0.0;
+    vec4 h = vec4(0.0, 0.0, 0.0, 1.0);
+    bool plain = false, made = u_RawCount > 1 && RawColor(r, mixed, raw);
+    float held = 0.0;
+    if (made)
+    {
+        held = GapHeld(r, uv);
+        if (held == 0.0)
+        {
+            FragColor = vec4(raw, 13.0);   // 5: the small program draws it, + 8: the pixel's colour itself
+            return;
+        }
+    }
+    else
+    {
+        h = HistoryForTAAU(r, mixed, uv, prevW, sameSurface);
+        plain = u_Plain == 1 && h.a == 1.0 && PlainPixel(r, uv, prevW);   // before the sampling: few registers are in use here
+    }
     // Both paths sample here: neighbouring pixels on different paths run the 36 reads once, not twice
     if (h.a > 0.0)
         h.rgb = SampleHistoryL3(uv);
     if (h.a > 0.0 && u_Vignette.z > 0.0)
         h.rgb = MoveVignette(h.rgb, uv, VignetteAt(v_UV));
+    if (made)
+    {
+        if (u_RawLight == 1)
+        {
+            // The light has changed: within the colours this frame shows around it. (Not in every frame: the few samples of one can all miss a thin gap)
+            vec2 inSize = floor(1.0 / u_InTexel + 0.5);
+            ivec2 center = ivec2(floor((v_UV + u_JitterUV) * inSize));
+            vec3 low = raw * raw, high = low;
+            for (int k = 0; k < 9 * min(u_RawCount, 1); ++k)
+            {
+                vec3 c = texelFetch(u_RawFrames, clamp(center + ivec2(k % 3, k / 3) - 1, ivec2(0), ivec2(inSize) - 1) + ivec2(u_RawPlace[0].zw), 0).rgb;
+                low = min(low, c);
+                high = max(high, c);
+            }
+            h.rgb = clamp(h.rgb, RawShown(low), RawShown(high));
+        }
+        h.rgb = sqrt(max(raw * raw + (h.rgb * h.rgb - raw * raw) * kGapKept, vec3(0.0)));   // (squared: the light, as SSAA averages it)
+    }
     // Rounded to the target's 16 bits: the graphics card cuts the digits off, and the history, written here anew in every frame of a walk, would get a little darker each time
     h.rgb = uintBitsToFloat((floatBitsToUint(h.rgb) + 0x1000u) & 0xFFFFE000u);
-    FragColor = vec4(h.rgb, (plain ? 5.0 : h.a) + sameSurface);
+    FragColor = vec4(h.rgb, made ? 13.0 + held / 16.0 : (plain ? 5.0 : h.a) + sameSurface);
 }
