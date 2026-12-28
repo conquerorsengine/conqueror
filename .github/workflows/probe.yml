@@ -1,0 +1,59 @@
+name: Probe Mac faults
+on:
+  push:
+    branches:
+    - ci/probe30
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@v5
+    - run: brew install ninja
+    - name: Build
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel && tar czf bin.tgz build/bin
+    - uses: actions/upload-artifact@v4
+      with:
+        name: macbin
+        path: bin.tgz
+        retention-days: 3
+        compression-level: 0
+  run:
+    needs: build
+    name: Mac ${{ matrix.n }}
+    runs-on: macos-15
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+        - 1
+        - 2
+        - 3
+    steps:
+    - uses: actions/checkout@v5
+    - run: python3 -m pip install --break-system-packages numpy pillow
+    - uses: actions/download-artifact@v4
+      with:
+        name: macbin
+    - run: tar xzf bin.tgz
+    - name: Ray tracing and the pictures
+      timeout-minutes: 35
+      run: 'export CQ_REGRESSION_BIN=$PWD/build/bin CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=2 CQ_TEST_METAL=1 CQ_TEST_RENDERERS=metal CQ_RENDERER=metal
+
+        python3 -u Tools/Tests/regression.py --report out/a metal_raytracing menu_strip_light_tnis metal_raytracing aim_gaps_dark_tnis plain_surfaces_lights_same_image; S=$?; cp ~/.cache/cq-build/regression/aimgap_* out/ 2>/dev/null; grep -h "GPU stopped\|New command queue\|encoder" build/bin/Conqueror*.log | head -20; exit $S
+
+        '
+    - name: Without Metal and graphics acceleration
+      if: ${{ !cancelled() && matrix.n == 1 }}
+      timeout-minutes: 40
+      run: 'bash Tools/Tests/ci/mac_without_metal.sh build/bin out/without-metal
+
+        '
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: probe30-${{ matrix.n }}
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
