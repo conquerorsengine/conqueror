@@ -80,7 +80,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         run: |
-          sudo apt-get install -y mutter dbus libdecor-0-0 libegl1
+          sudo apt-get install -y mutter dbus libdecor-0-0 libegl1 python3-numpy python3-pil
           session() { env -u DISPLAY XDG_SESSION_TYPE=wayland XDG_RUNTIME_DIR=$(mktemp -d) dbus-run-session -- mutter --headless --wayland --no-x11 --virtual-monitor 1920x1080 -- "$@"; }
           export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_AUTOMATION_SLOWER=4; status=0
           session python3 -u Tools/Tests/regression.py --retry 1 --report out/wayland linux_smoke player_window_size game_window || status=1
