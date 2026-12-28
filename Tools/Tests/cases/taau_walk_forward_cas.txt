@@ -2,8 +2,8 @@
 # serial
 # Liste 1 item 4 with CAS: running up a ramp the older raw samples are coarser than this frame's, and the thin dark lines ahead need a part of the sharpener's change to be as dark as
 # SSAA's. With a tenth of it they had 0.895 of their depth (0.96 before, taau_walk_forward measures the same for NIS); now half of the darkening stays, little of the lightening
-# (0.962, the mean error 0.707 -> 0.680 levels)
-# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_cas 12 52 0.7 0.1 0.945
+# (0.961, the mean error 0.882 -> 0.856 levels; 0.17 of it is the sky: the clouds change with time, CAS plays second)
+# check: python3 -I {dir}/checks/walk_against_ssaa.py {work} ramp_ssaa ramp_cas 12 52 0.87 0.1 0.945
 # check: python3 -I {dir}/checks/boards_against_ssaa.py {work} ramp_ssaa ramp_cas 12 52 8.2 0.7
 timeout 600
 fixed_step 60
