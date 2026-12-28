@@ -1,1 +1,4 @@
 # Cases this kind of machine cannot pass: <case> <reason>. They run and are listed, but do not fail the run (Docs/Learn/28-Testing.md)
+idle_hold_no_hitch no graphics card: the processor draws, a frame takes seconds
+maximize_play_no_freeze no graphics card: the processor draws, a frame takes seconds
+script_gc_no_hitch no graphics card: the processor draws, a frame takes seconds

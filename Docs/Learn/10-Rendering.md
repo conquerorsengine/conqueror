@@ -88,6 +88,7 @@ Configured per camera / Post Process Volume; each effect has a console variable 
 - On (default): the scene is drawn with a high range of brightness, then the effects above run.
 - Off: the scene is drawn straight for the display. Exposure and the tone mapper work as before. Bloom, ambient occlusion, reflections in screen space,
   global illumination, colour grading, depth of field and the temporal methods are off. Edges are smoothed with MSAA (4x unless you choose 2x or 8x).
+  Transparent objects blend with the finished colours: smoke, glass and deep water look a little different from HDR on.
 
 Turn it off for AR and simple scenes on phones. It is the same switch as HDR in Unity's URP asset and Mobile HDR in Unreal.
 

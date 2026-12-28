@@ -2,7 +2,8 @@
 # The volume of the clouds was made with fract(sin(x) * 43758.5): the last digits of the sine, which every graphics card, API and driver computes in its own
 # way, decided the finer shapes. Direct3D 11 / 12 had other clouds than Vulkan and OpenGL on the same card (57 % of the sky more than 2 levels different, up
 # to 43). CloudNoise.cqsh computes the sine itself, in the same order everywhere: 0 % more than 2 levels between OpenGL, Vulkan, Direct3D 11 and 12
-# check: python3 -I {dir}/checks/sky_points.py {work}/sky.png 0.25 1
+# check: python3 -I {dir}/checks/sky_points.py {work}/sky.png 0.5 1.5
+# (an Apple GPU and the software renderer: 0.27 on average, 0.93 at one place; the old clouds: up to 43)
 wait_until 60000 layout_settled
 fixed_step 60
 focus Viewport

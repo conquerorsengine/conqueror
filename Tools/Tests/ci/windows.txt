@@ -1,1 +1,6 @@
 # Cases this kind of machine cannot pass: <case> <reason>. They run and are listed, but do not fail the run (Docs/Learn/28-Testing.md)
+idle_hold_no_hitch no graphics card: the processor draws, a frame takes seconds
+maximize_play_no_freeze no graphics card: the processor draws, a frame takes seconds
+script_gc_no_hitch no graphics card: the processor draws, a frame takes seconds
+status_indicator the test talks to the tray of a Linux desktop (D-Bus)
+project_loading_screen* Windows has a loading card of its own (WindowsSplash), which test runs leave out

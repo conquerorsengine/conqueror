@@ -36,6 +36,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=300, help="time limit for the whole run")
     ap.add_argument("--renderer", help="CQ_RENDERER for the player")
     ap.add_argument("--expect", help="the graphics API the log must name")
+    ap.add_argument("--hdr-off", action="store_true", help="the scene with Post Processing > HDR off")
     ap.add_argument("--allow", action="append", default=[], help="a log line with this text is not an error (repeatable)")
     a = ap.parse_args(args)
 
@@ -44,7 +45,7 @@ def main():
     runtime = Path(a.runtime).resolve()
     work = Path(tempfile.mkdtemp(prefix="cq-player-"))
     try:
-        game = web_player.make_game(work / "game")
+        game = web_player.make_game(work / "game", not a.hdr_off)
         picture = out / "player.png"
         script = work / "player.txt"
         script.write_text(f"timeout {int(a.seconds)}\nwait_until {int(a.seconds * 800)} game mode project\nwait 60\n"
@@ -72,7 +73,7 @@ def main():
         if "DONE failures=0" not in result:
             problems.append("the automation did not finish: " + " / ".join(result.splitlines()[-4:]))
         if picture.is_file():
-            right, lines = web_player.check_picture(picture)
+            right, lines = web_player.check_picture(picture, not a.hdr_off)
             print("\n".join(lines))
             if not right:
                 problems.append("the picture is wrong")

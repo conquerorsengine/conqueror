@@ -102,10 +102,10 @@ Useful options for a long run:
 
 | Option | What it does |
 |--------|--------------|
-| `--shard 2/6` | Runs the second of six parts, so that several machines share the suite |
+| `--shard 2/6` | Runs the second of six parts, so that several machines share the suite. All values of a `# matrix:` case are in the same part |
 | `--retry 1` | Repeats a failed case once. A case that passes only then is listed as unsteady |
 | `--known <file>` | Lines of `<case> <reason>`: cases this kind of machine cannot pass. They run and are listed, but do not fail the run |
-| `--report <folder>` | Writes the results, a summary and the log and last pictures of every failed case |
+| `--report <folder>` | Writes the results, a summary and, for every failed case, its log, its last pictures, the files it wrote and what its check printed |
 | `--clean` | Deletes the project of a case when it is over |
 
 Environment variables for a machine that is not a normal desktop computer:
@@ -115,6 +115,7 @@ Environment variables for a machine that is not a normal desktop computer:
 | `CQ_AUTOMATION_SLOWER=4` | Multiplies the time limits of every script (`timeout`, `wait_until`) by 4, for a machine without a graphics card |
 | `CQ_PROCESS_TIMEOUT=600` | A program that runs longer than this many seconds is ended. Its child processes and the call stack of every thread are printed first (`gdb` on Linux, `cdb` on Windows, `sample` on the Mac) |
 | `CQ_SYSTEM_DUMPS=<folder>` | Windows: where the system writes its own minidumps (`Tools/Tests/ci/windows_dumps.ps1` turns them on). They are opened for a case whose program crashed |
+| `CQ_FIXED_FPS=60` | Every frame advances the game by 1/60 s, however long it took to draw. What moves is then at the same place in the same frame as on a fast machine |
 | `CQ_TEST_RENDERERS="d3d11 d3d12"` | The graphics APIs this machine has a driver for. Cases that run once per API use these, cases about another API are skipped |
 | `CQ_RENDERER_ONLY=1` | The engine does not try another graphics API when the wanted one does not start |
 
@@ -130,6 +131,7 @@ cube, water over two steps. It works on every desktop system:
 ```sh
 python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out player-test
 python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --renderer vulkan --expect vulkan
+python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --hdr-off   # the same scene with HDR off (web_player.py has it too)
 ```
 
 `Tools/Tests/ci/android_emulator.sh <folder with x86_64/libconqueror.so> <output folder> [API level]` does the same on an Android emulator. It also sends the

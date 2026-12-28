@@ -5,10 +5,10 @@
 # after 0.6 s (clicking without moving the mouse: hub_resting_pointer_click). The project is set up in a Hub settings folder that is
 # recreated on every run
 wait 5
-hub create empty P304 {work}/_hubcfg_Reg_hub_resting_pointer
-wait 30
+# (the cursor is there from the first half second on, as when the Hub opens under it; on a machine where creating the project took longer it had "moved")
 move 380 230
-wait 60
+hub create empty P304 {work}/_hubcfg_Reg_hub_resting_pointer
+wait 90
 hub expect_hover -1
 hub expect_tip 0
 move 381 231

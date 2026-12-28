@@ -44,6 +44,7 @@ Environment (headless machines need a compositor, see Docs/Testing.md):
 Projects are made in ~/.cache/cq-build/regression. Game saves go to XDG_DATA_HOME (set it to keep tests away from
 your own saves).
 """
+import glob
 import json
 import os
 import platform
@@ -80,7 +81,16 @@ def slashes(path):
 def command(line):
     # A command of a case header; "python3" is the Python running the tests (Windows has no program with that name)
     parts = shlex.split(line)
-    return [sys.executable] + parts[1:] if parts and parts[0] == "python3" else parts
+    if parts and parts[0] == "python3":
+        return [sys.executable] + parts[1:]
+    return [bash_exe(), "-c", line] if any(p in (">", ">>", "|", "&&", ";") for p in parts) else parts
+
+
+def host_platform():
+    # The name the engine gives this system (BuildPipeline::HostPlatform)
+    if os.name == "nt":
+        return "Windows ARM64" if platform.machine().upper() == "ARM64" else "Windows"
+    return {"darwin": "macOS"}.get(sys.platform, "Linux")
 
 
 def hub_templates():
@@ -422,7 +432,7 @@ def run_hub(script, name, env=None):
 def case_script(name):
     text = open(os.path.join(CASES, name + ".txt"), encoding="utf-8").read()
     m = re.search(r"^#\s*template:\s*(\S+)", text, re.M)
-    return (m.group(1) if m else "empty"), text.replace("{dir}", slashes(CASES)).replace("{work}", slashes(WORK)).replace("{bin}", slashes(BIN))
+    return (m.group(1) if m else "empty"), text.replace("{dir}", slashes(CASES)).replace("{work}", slashes(WORK)).replace("{bin}", slashes(BIN)).replace("{platform}", host_platform())
 
 
 def template_script():
@@ -574,7 +584,9 @@ def run_case_inner(case, env=None):
     for cmd in re.findall(r"^#\s*check:\s*(.+)$", text, re.M):
         ccode, cout = run(command(cmd), env=env)
         if ccode != 0:
-            return False, f"check failed: {cout.strip()[-300:]}", time.time() - start
+            CHECK_OUTPUT[case] = f"{cmd}\nexit code {ccode}\n{cout}"
+            told = [l.strip() for l in cout.splitlines() if re.search(r"FAIL|WRONG|problem:|Error", l)]   # the lines that say what is wrong, not the last ones
+            return False, "check failed: " + ("; ".join(told)[:400] or cout.strip()[-300:]), time.time() - start
     return True, "", time.time() - start
 
 
@@ -609,6 +621,9 @@ def known_reason(known, case):
     return None
 
 
+CHECK_OUTPUT = {}   # case -> what its failed "# check:" command wrote
+
+
 def keep_evidence(folder, case):
     # What is needed to understand a failure on a machine nobody can look at
     name = re.sub(r"[^A-Za-z0-9_]", "_", case)
@@ -628,6 +643,23 @@ def keep_evidence(folder, case):
             pictures += [os.path.join(base, f) for f in files if f.endswith(".png") or (f.endswith(".txt") and "crash" in base)]
     for p in sorted(pictures, key=os.path.getmtime)[-6:]:
         shutil.copy(p, target)
+    if case in CHECK_OUTPUT:
+        open(os.path.join(target, "check.txt"), "w", encoding="utf-8").write(CHECK_OUTPUT.pop(case))
+    # The files the case itself wrote ({work}/<name>; both values of a matrix): two of each folder, 40 MB together
+    if case.startswith(("template:", "sample:")):
+        return
+    text = open(os.path.join(CASES, case.partition("@")[0] + ".txt"), encoding="utf-8").read()
+    left = 40 << 20
+    for name in dict.fromkeys(re.findall(r"\{work\}/([A-Za-z0-9_-]+)", text)):
+        if name.startswith("Reg_"):
+            continue
+        for top in sorted(glob.glob(os.path.join(WORK, name + "*")))[:8]:
+            files = sorted(glob.glob(os.path.join(top, "*")))[:2] if os.path.isdir(top) else [top]
+            for f in files:
+                if os.path.isfile(f) and f.endswith((".png", ".txt", ".csv", ".json", ".log")):
+                    left -= os.path.getsize(f)
+                    if left > 0:
+                        shutil.copy(f, os.path.join(target, os.path.relpath(f, WORK).replace(os.sep, "_")))
 
 
 def write_report(folder, results, known):
@@ -672,7 +704,10 @@ def main():
         cases += [f"{c}@{v}" for v in matrix[1]] if matrix else [c]
     if shard:
         part, parts = (int(x) for x in shard.split("/"))
-        cases = [c for i, c in enumerate(cases) if i % parts == part - 1]
+        # The values of a matrix stay together: a later one is often compared with the picture of the first
+        names = list(dict.fromkeys(c.split("@")[0] for c in cases))
+        mine = set(names[part - 1::parts])
+        cases = [c for c in cases if c.split("@")[0] in mine]
     results = []
     lock = threading.Lock()
 

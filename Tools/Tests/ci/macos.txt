@@ -1,1 +1,7 @@
 # Cases this kind of machine cannot pass: <case> <reason>. They run and are listed, but do not fail the run (Docs/Learn/28-Testing.md)
+idle_hold_no_hitch a virtual machine without a real graphics card: single frames take 0.4 s
+maximize_play_no_freeze a virtual machine without a real graphics card: single frames take 0.4 s
+script_gc_no_hitch a virtual machine without a real graphics card: single frames take 0.4 s
+status_indicator the test talks to the tray of a Linux desktop (D-Bus)
+aa_upscaler_route GitHub's Macs have no texture atomics (Metal 3.1), which FSR 2 needs; TAA takes its place there
+ssgi_filter_faster_way Metal gives no times of single passes, so the faster way is never chosen by measuring

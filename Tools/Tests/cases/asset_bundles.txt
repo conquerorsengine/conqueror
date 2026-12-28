@@ -6,8 +6,8 @@ content_drop "{dir}/assets/loc/flag_red.png" "{dir}/assets/loc/flag_blue.png"
 wait 10
 bundle set Assets/flag_blue.png textures
 bundle build
-bundle expect_file AssetBundles/Linux/textures.cqbundle
-bundle expect_file AssetBundles/Linux/Linux.manifest
+bundle expect_file "AssetBundles/{platform}/textures.cqbundle"
+bundle expect_file "AssetBundles/{platform}/{platform}.manifest"
 bundle move_out Assets/flag_blue.png
 ui create Canvas UICanvas
 ui create Image Flag 0 0

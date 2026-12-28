@@ -3,7 +3,7 @@
 engine's own packager, opens it in a headless Chromium / Chrome and measures the picture. The web player was only compiled before: from 0.59.4 to
 0.59.15 it ended with an exception before its first line and nobody noticed.
 
-  python3 Tools/Tests/web_player.py --runtime <folder with conqueror.js + conqueror.wasm> [--graphics-api webgl2|webgpu] [--window] [--out <folder>]
+  python3 Tools/Tests/web_player.py --runtime <folder with conqueror.js + conqueror.wasm> [--graphics-api webgl2|webgpu] [--window] [--hdr-off] [--out <folder>]
 
 Passes when the player shows the smoke fading in front of the cube and the shallow water (both shaders read the scene depth, checks/*.py), without
 an uncaught exception. The last picture, the browser's console and its own messages are left in --out.
@@ -99,9 +99,13 @@ class Browser:
             pass
 
 
-def make_game(game):
+def make_game(game, hdr=True):
     """The game folder a build makes: the project, the engine's resources and shaders (player_run.py uses it too)"""
     shutil.copytree(CASES / "assets" / "web_player", game)
+    if not hdr:   # Post Processing > HDR off: the short path of phones and AR, the shaders write the finished colour themselves
+        scene = game / "Assets" / "Scenes" / "Main.cqscene"
+        text = scene.read_text(encoding="utf-8")
+        scene.write_text(re.sub(r"^(\s*)AntiAliasing: \d+$", r"\g<0>\n\g<1>HDR: false", text, count=1, flags=re.M), encoding="utf-8")
     for name in RESOURCES:
         if (ROOT / "Resources" / name).is_dir():
             shutil.copytree(ROOT / "Resources" / name, game / "Resources" / name)
@@ -114,11 +118,12 @@ def make_game(game):
 CHECKS = (("smoke", ["particles_soft_depth.py"]), ("water", ["water_scene_depth.py", "0.3", "0.75", "0.9", "1.0"]))
 
 
-def check_picture(picture):
+def check_picture(picture, hdr=True):
     """(everything is right, one line per check)"""
     lines, passed = [], True
     for name, command in CHECKS:
-        r = subprocess.run([sys.executable, str(CASES / "checks" / command[0]), str(picture), *command[1:]], capture_output=True, text=True)
+        least = ["0.03"] if name == "smoke" and not hdr else []
+        r = subprocess.run([sys.executable, str(CASES / "checks" / command[0]), str(picture), *command[1:], *least], capture_output=True, text=True)
         lines.append(name + ": " + " / ".join((r.stdout + r.stderr).strip().splitlines()))
         passed = passed and r.returncode == 0
     return passed, lines
@@ -131,6 +136,7 @@ def main():
     ap.add_argument("--browser", help="Chromium / Chrome (default: the first one found)")
     ap.add_argument("--out", default="web-player-test", help="folder for the site, the last picture and the console")
     ap.add_argument("--window", action="store_true", help="a browser window on the X display instead of a headless browser")
+    ap.add_argument("--hdr-off", action="store_true", help="the scene with Post Processing > HDR off")
     ap.add_argument("--inject", help="a JavaScript file that runs in the page before the player (diagnosis: wrap WebGL calls ...)")
     ap.add_argument("--seconds", type=float, default=240, help="time limit until the picture is right")
     args = ap.parse_args()
@@ -143,7 +149,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="cq-web-"))
     server = browser = None
     try:
-        game = make_game(work / "game")
+        game = make_game(work / "game", not args.hdr_off)
         subprocess.run([sys.executable, str(ROOT / "Tools" / "Web" / "package_web.py"), str(game), "--out", str(work / "site"), "--runtime", args.runtime,
                         "--no-threads", "--compression", "none", "--graphics-api", args.graphics_api], check=True)
         with socket.socket() as s:
@@ -177,7 +183,7 @@ def main():
                                 "const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 1 }; })()")["result"].get("value")
             if rect and rect["width"] > 10:
                 picture.write_bytes(base64.b64decode(browser.call("Page.captureScreenshot", timeout=120, format="png", clip=rect)["data"]))
-                passed, results = check_picture(picture)
+                passed, results = check_picture(picture, not args.hdr_off)
             if broken:
                 passed = False
                 results.append("the player ended: " + str(broken[0])[:400])

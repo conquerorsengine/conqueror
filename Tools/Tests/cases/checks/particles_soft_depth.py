@@ -2,7 +2,8 @@
 """One large yellow particle, half of it 0.4 m in front of a cube, half of it over the open background. The particle fades within half its size
 (1.5 m) in front of a surface, so the half over the cube has about a sixth of the strength. Nothing yellow = the shader read an empty depth
 texture (Direct3D, Metal and WebGPU until 0.59.15: the particles were invisible); the same strength on both sides = the depth was not read.
-usage: particles_soft_depth.py <picture: a screenshot of the editor window or of the player>"""
+usage: particles_soft_depth.py <picture: a screenshot of the editor window or of the player> [least ratio, 0.08; 0.03 with HDR off, where the finished
+colours are blended: 0.050 against 0.181]"""
 import os
 import sys
 
@@ -26,6 +27,6 @@ print("yellow over the background %.0f, over the cube %.0f, ratio %.3f" % (right
 if right < 40.0 * n:
     print("the particle is not there")
     sys.exit(1)
-if not 0.08 < ratio < 0.5:
+if not (float(sys.argv[2]) if len(sys.argv) > 2 else 0.08) < ratio < 0.5:
     print("the particle does not fade in front of the cube")
     sys.exit(1)
