@@ -1,0 +1,29 @@
+name: Probe software OpenGL coloured dots
+on: { push: { branches: ["ci/probe39"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  linux:
+    name: Dots ${{ matrix.v }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { v: [base, width128, es32, gl41, vulkan] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: suite-linux, run-id: 52235992447, github-token: "${{ github.token }}" }
+      - name: Unpack
+        run: |
+          zstd -dc linux.tar.zst | tar -xf - && rm linux.tar.zst
+          sudo apt-get update -qq && sudo apt-get install -y -qq mutter dbus-x11 libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0 libegl-mesa0 libegl-dev libgl-dev python3-numpy python3-pil zstd > /dev/null
+      - name: Tests
+        run: |
+          set +e; mkdir -p out/p
+          [ ${{ matrix.v }} = width128 ] && export LP_NATIVE_VECTOR_WIDTH=128
+          gcc -O1 -o aniso2 probe/aniso2.c -lEGL -lGL && LIBGL_ALWAYS_SOFTWARE=1 timeout 200 ./aniso2 > out/aniso.txt; head -1 out/aniso.txt; awk '$NF>8' out/aniso.txt | head -20
+          export CQ_REGRESSION_BIN=$PWD/build/bin CQ_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_HUB_RUNNER=$PWD/Tools/Tests/ci/headless.sh CQ_CASE_TIMEOUT=1200 CQ_PROCESS_TIMEOUT=1300 CQ_AUTOMATION_SLOWER=4
+          case ${{ matrix.v }} in es32) export CQ_GL_PROFILE=es3.2;; gl41) export CQ_GL_PROFILE=4.1;; vulkan) export CQ_RENDERER=vulkan;; esac
+          python3 -u Tools/Tests/regression.py --report out/a zz_dots
+          cp ~/.cache/cq-build/regression/dots_*.png out/p/; cp build/bin/Conqueror.log out/; exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "p39-${{ matrix.v }}", path: out, retention-days: 3, if-no-files-found: ignore }

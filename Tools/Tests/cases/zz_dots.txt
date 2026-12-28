@@ -1,0 +1,125 @@
+# template: vehicle
+timeout 600
+fixed_step 60
+wait_until 60000 layout_settled
+wait 10
+focus Viewport
+random_seed 7
+render_setting Post.VolumetricClouds 0
+render_setting Post.AutoExposure 0
+cvar r.TemporalStability 0
+cvar r.AntiAliasing 0
+cvar r.Upscaler 0
+camera 60 35 40 0 0 40
+wait 20
+screenshot_frames {work}/dots_base 1
+wait 3
+cvar r.PostProcess 0
+wait 8
+screenshot_frames {work}/dots_PostProcess 1
+wait 3
+cvar r.PostProcess 1
+wait 2
+cvar r.PlainSurfaces 0
+wait 8
+screenshot_frames {work}/dots_PlainSurfaces 1
+wait 3
+cvar r.PlainSurfaces 1
+wait 2
+cvar r.GeometryRegions 0
+wait 8
+screenshot_frames {work}/dots_GeometryRegions 1
+wait 3
+cvar r.GeometryRegions 1
+wait 2
+cvar r.PassSplit 0
+wait 8
+screenshot_frames {work}/dots_PassSplit 1
+wait 3
+cvar r.PassSplit 1
+wait 2
+cvar r.UniformCache 0
+wait 8
+screenshot_frames {work}/dots_UniformCache 1
+wait 3
+cvar r.UniformCache 1
+wait 2
+cvar r.OpaqueSort 0
+wait 8
+screenshot_frames {work}/dots_OpaqueSort 1
+wait 3
+cvar r.OpaqueSort 1
+wait 2
+cvar r.SSAO 0
+wait 8
+screenshot_frames {work}/dots_SSAO 1
+wait 3
+cvar r.SSAO 1
+wait 2
+cvar r.SSR 0
+wait 8
+screenshot_frames {work}/dots_SSR 1
+wait 3
+cvar r.SSR 1
+wait 2
+cvar r.SSGI 0
+wait 8
+screenshot_frames {work}/dots_SSGI 1
+wait 3
+cvar r.SSGI 1
+wait 2
+cvar r.Bloom 0
+wait 8
+screenshot_frames {work}/dots_Bloom 1
+wait 3
+cvar r.Bloom 1
+wait 2
+cvar r.Shadows 0
+wait 8
+screenshot_frames {work}/dots_Shadows 1
+wait 3
+cvar r.Shadows 1
+wait 2
+cvar r.Fog 0
+wait 8
+screenshot_frames {work}/dots_Fog 1
+wait 3
+cvar r.Fog 1
+wait 2
+cvar r.ColorGrading 0
+wait 8
+screenshot_frames {work}/dots_ColorGrading 1
+wait 3
+cvar r.ColorGrading 1
+wait 2
+cvar r.Tonemapper 0
+wait 8
+screenshot_frames {work}/dots_Tonemapper 1
+wait 3
+cvar r.Tonemapper 1
+wait 2
+cvar r.SkyAtmosphere 0
+wait 8
+screenshot_frames {work}/dots_SkyAtmosphere 1
+wait 3
+cvar r.SkyAtmosphere 1
+wait 2
+cvar r.ShadowMeshes 0
+wait 8
+screenshot_frames {work}/dots_ShadowMeshes 1
+wait 3
+cvar r.ShadowMeshes 1
+wait 2
+cvar r.RayDepthTiles 0
+wait 8
+screenshot_frames {work}/dots_RayDepthTiles 1
+wait 3
+cvar r.RayDepthTiles 1
+wait 2
+cvar r.CloudDome 0
+wait 8
+screenshot_frames {work}/dots_CloudDome 1
+wait 3
+cvar r.CloudDome 1
+wait 2
+quit
