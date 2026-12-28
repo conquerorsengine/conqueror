@@ -54,6 +54,45 @@ namespace Conqueror::Editor
                                               "Resources/Logo" };   // the splash screen logo, the default application icon
         const char* kBuildMarker = "build_info.yaml";
 
+        // The folder that holds the engine's own tools and sources (all of 'files' exist in it). Searched upward from the editor's folder: an editor
+        // installed from the Hub and a build folder inside the source tree find it there. A developer's build folder outside the source tree does
+        // not, but its CMakeCache.txt names the source tree it was made from (never part of a published package). CQ_ENGINE_SOURCE_DIR wins
+        fs::path FindToolsRoot(const fs::path& editorDir, const std::vector<fs::path>& files)
+        {
+            std::error_code ec;
+            auto holds = [&](const fs::path& dir) {
+                return std::all_of(files.begin(), files.end(), [&](const fs::path& f) { return fs::exists(dir / f, ec); });
+            };
+            auto upward = [&](const fs::path& from, const std::function<fs::path(const fs::path&)>& test) {
+                for (fs::path dir = from; !dir.empty(); dir = dir.parent_path())
+                {
+                    if (const fs::path found = test(dir); !found.empty())
+                        return found;
+                    if (!dir.has_parent_path() || dir.parent_path() == dir)
+                        break;
+                }
+                return fs::path();
+            };
+            const auto itself = [&](const fs::path& dir) { return holds(dir) ? dir : fs::path(); };
+            if (const char* env = std::getenv("CQ_ENGINE_SOURCE_DIR"); env && *env)
+                if (const fs::path root = upward(env, itself); !root.empty())
+                    return root;
+            if (const fs::path root = upward(editorDir, itself); !root.empty())
+                return root;
+            return upward(editorDir, [&](const fs::path& dir) {
+                std::ifstream cache(dir / "CMakeCache.txt");
+                const std::string key = "CMAKE_HOME_DIRECTORY:INTERNAL=";
+                for (std::string line; std::getline(cache, line);)
+                    if (line.rfind(key, 0) == 0)
+                    {
+                        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                            line.pop_back();
+                        return itself(fs::path(line.substr(key.size())));
+                    }
+                return fs::path();
+            });
+        }
+
         std::string SanitizeName(const std::string& name)
         {
             std::string out;
@@ -771,16 +810,8 @@ namespace Conqueror::Editor
         {
             std::error_code ec;
             fs::path serve;
-            for (fs::path probe = DynamicLibrary::ExecutableDirectory(); !probe.empty(); probe = probe.parent_path())
-            {
-                if (fs::exists(probe / "Tools" / "Web" / "serve.py", ec))
-                {
-                    serve = probe / "Tools" / "Web" / "serve.py";
-                    break;
-                }
-                if (!probe.has_parent_path() || probe.parent_path() == probe)
-                    break;
-            }
+            if (const fs::path root = FindToolsRoot(DynamicLibrary::ExecutableDirectory(), { "Tools/Web/serve.py" }); !root.empty())
+                serve = root / "Tools" / "Web" / "serve.py";
             if (serve.empty())
             {
                 if (error) *error = "Tools/Web/serve.py not found: serve the folder " + executable.parent_path().string() + " with a web server";
@@ -1030,11 +1061,6 @@ namespace Conqueror::Editor
         const auto start = std::chrono::steady_clock::now();
         BuildReport report;
         std::error_code ec;
-        // The packagers / toolchain files are searched upward from the editor's folder; if the build folder is outside the source
-        // tree, CQ_ENGINE_SOURCE_DIR gives the source root (in an editor installed from the Hub, Tools/ is already inside the
-        // installation)
-        const char* sourceEnv = std::getenv("CQ_ENGINE_SOURCE_DIR");
-        const fs::path sourceProbe = sourceEnv && *sourceEnv ? fs::path(sourceEnv) : o.EngineBinDir;
         auto step = [&](float p, const std::string& s) {
             if (progress) progress(p, s);
             if (log) log("== " + s);
@@ -1138,17 +1164,7 @@ namespace Conqueror::Editor
             // The engine source tree (the toolchain file) is searched upward from the editor binary's
             // folder
             const char* toolchainRel = crossTarget->Toolchain;
-            fs::path source;
-            for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
-            {
-                if (fs::exists(probe / toolchainRel, ec) && fs::exists(probe / "CMakeLists.txt", ec))
-                {
-                    source = probe;
-                    break;
-                }
-                if (!probe.has_parent_path() || probe.parent_path() == probe)
-                    break;
-            }
+            const fs::path source = FindToolsRoot(o.EngineBinDir, { toolchainRel, "CMakeLists.txt" });
             if (source.empty())
                 return fail(std::string("Engine source tree (") + toolchainRel + ") not found near " + o.EngineBinDir.string() +
                             ": cross builds compile the player from the engine source");
@@ -1496,16 +1512,8 @@ namespace Conqueror::Editor
             // The packager is in the engine source tree (Tools/Android): searched upward from the editor binary's
             // folder
             fs::path script;
-            for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
-            {
-                if (fs::exists(probe / "Tools" / "Android" / "package_apk.py", ec))
-                {
-                    script = probe / "Tools" / "Android" / "package_apk.py";
-                    break;
-                }
-                if (!probe.has_parent_path() || probe.parent_path() == probe)
-                    break;
-            }
+            if (const fs::path root = FindToolsRoot(o.EngineBinDir, { "Tools/Android/package_apk.py" }); !root.empty())
+                script = root / "Tools" / "Android" / "package_apk.py";
             if (script.empty())
                 return fail("Android packager (Tools/Android/package_apk.py) not found near " + o.EngineBinDir.string());
             const fs::path engineSource = script.parent_path().parent_path().parent_path();
@@ -1630,16 +1638,8 @@ namespace Conqueror::Editor
         {
             step(0.92f, "Packaging for the web (the first build compiles the web player with Emscripten, this takes a while)");
             fs::path script;
-            for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
-            {
-                if (fs::exists(probe / "Tools" / "Web" / "package_web.py", ec))
-                {
-                    script = probe / "Tools" / "Web" / "package_web.py";
-                    break;
-                }
-                if (!probe.has_parent_path() || probe.parent_path() == probe)
-                    break;
-            }
+            if (const fs::path root = FindToolsRoot(o.EngineBinDir, { "Tools/Web/package_web.py" }); !root.empty())
+                script = root / "Tools" / "Web" / "package_web.py";
             if (script.empty())
                 return fail("Web packager (Tools/Web/package_web.py) not found near " + o.EngineBinDir.string());
             const fs::path engineSource = script.parent_path().parent_path().parent_path();
@@ -1690,16 +1690,8 @@ namespace Conqueror::Editor
         {
             step(0.92f, "Packaging the iOS app (the first build compiles the iOS player with Xcode, this takes a while)");
             fs::path script;
-            for (fs::path probe = sourceProbe; !probe.empty(); probe = probe.parent_path())
-            {
-                if (fs::exists(probe / "Tools" / "iOS" / "package_ios.py", ec))
-                {
-                    script = probe / "Tools" / "iOS" / "package_ios.py";
-                    break;
-                }
-                if (!probe.has_parent_path() || probe.parent_path() == probe)
-                    break;
-            }
+            if (const fs::path root = FindToolsRoot(o.EngineBinDir, { "Tools/iOS/package_ios.py" }); !root.empty())
+                script = root / "Tools" / "iOS" / "package_ios.py";
             if (script.empty())
                 return fail("iOS packager (Tools/iOS/package_ios.py) not found near " + o.EngineBinDir.string());
             const fs::path engineSource = script.parent_path().parent_path().parent_path();
