@@ -588,6 +588,10 @@ jobs:
           cat ~/.cache/cq-build/regression/_Reg_metal_smoke.txt.result.txt || true
           grep -E "Metal|ERROR|CRITICAL|Graphics" build/bin/Conqueror.log | tail -40 || true
           exit 1
+      # Right after metal_smoke: the log is that test's own (behind the tests with bigger projects it measured their start)
+      - name: The editor reaches its first frame quickly (Metal)
+        if: ${{ !cancelled() }}
+        run: python3 Tools/Release/startup_time.py build/bin/Conqueror.log "First frame shown" 15
       - name: Further game windows show their pictures and do not hold up the main one (Metal)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
@@ -602,9 +606,6 @@ jobs:
           python3 Tools/Tests/regression.py ui_image_samplers@metal particles_soft_depth@metal water_scene_depth@metal screen_ui_scene_depth_scaled@metal gpu_lost_frame@metal && exit 0
           grep -E "UIPIXEL|FAIL|DONE" ~/.cache/cq-build/regression/_Reg_ui_image_samplers_metal.txt.result.txt || true
           exit 1
-      - name: The editor reaches its first frame quickly (Metal)
-        if: ${{ !cancelled() }}
-        run: python3 Tools/Release/startup_time.py build/bin/Conqueror.log "First frame shown" 15
       - name: Every shader links with Metal (all of Engine/src/Shaders, not only the ones loaded at start)
         if: ${{ !cancelled() }}
         timeout-minutes: 20
