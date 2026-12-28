@@ -55,7 +55,7 @@ $ADB shell settings put global hide_error_dialogs 1; $ADB shell settings put sec
 $ADB shell settings put global window_animation_scale 0; $ADB shell input keyevent 82; $ADB logcat -G 16M
 # A quarter of the pixels (every one is drawn by the processor), and the game starts when Android is through with its first start
 $ADB shell wm size 540x1200; $ADB shell wm density 210
-for i in $(seq 60); do load=$($ADB shell cat /proc/loadavg 2>/dev/null | cut -d. -f1); [ "${load:-9}" -lt 3 ] && break; sleep 5; done; echo "the system is quiet after $((i * 5)) s (load ${load:-?})"
+for i in $(seq 60); do load=$($ADB shell dumpsys cpuinfo 2>/dev/null | sed -n 's/^Load: \([0-9]*\).*/\1/p' | head -1 || true); [ "${load:-9}" -lt 3 ] && break; sleep 5; done; echo "the system is quiet after $((i * 5)) s (load ${load:-?})"
 
 echo "== install and start"
 timeout 300 "$SDK/platform-tools/adb" install -r "$OUT/game.apk"
