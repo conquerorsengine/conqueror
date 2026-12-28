@@ -1,0 +1,19 @@
+name: Apple Silicon files of 0.60.0, built on an Intel Mac
+on: { push: { branches: ["ci/probe*"] } }
+env: { CHANNEL: official }
+jobs:
+  build:
+    name: Cross build (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy: { fail-fast: false, matrix: { runner: [macos-26-intel, macos-15-intel] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and package
+        env: { GITHUB_TOKEN: "${{ github.token }}", CROSS: "1" }
+        run: |
+          xcodebuild -version; brew install ninja || true
+          Tools/Release/build_macos.sh arm64 $CHANNEL
+      - uses: actions/upload-artifact@v4
+        with: { name: "dist-macos-arm64-cross-${{ matrix.runner }}", path: dist, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: "raw-macos-arm64-cross-${{ matrix.runner }}", path: raw, retention-days: 3 }

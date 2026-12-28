@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # The macOS release files of this machine's processor: the editor archive (.tar.gz, .zip), the disk image with the app, and the player
 # with its libraries for the Mac module. usage (on a Mac, from the repository's root): build_macos.sh <arm64|x86_64> <channel>
+# CROSS=1: for the other processor (GitHub has no free Apple Silicon machine at times); such an app has to be started on a machine of its own (check_mac_app.sh)
 set -euo pipefail
 ARCH=$1; CHANNEL=$2
-[ "$(uname -m)" = "$ARCH" ] || { echo "this machine is $(uname -m), not $ARCH"; exit 1; }
+CROSS_FLAGS=()
+if [ "${CROSS:-0}" = 1 ]; then CROSS_FLAGS=(-DCMAKE_SYSTEM_NAME=Darwin "-DCMAKE_SYSTEM_PROCESSOR=$ARCH" "-DCMAKE_OSX_ARCHITECTURES=$ARCH"); fi
+[ "$(uname -m)" = "$ARCH" ] || [ "${CROSS:-0}" = 1 ] || { echo "this machine is $(uname -m), not $ARCH"; exit 1; }
 
 # The Python of the package, with a name the loader looks for in the package's own lib/ (the build machine's Homebrew Python was
 # written into the programs up to 0.59.16: they started on no other Mac)
@@ -14,7 +17,7 @@ codesign --force --sign - "$DYLIB"
 
 # macOS 13.3: the oldest system whose C++ library has everything the engine uses (std::to_chars for floating point numbers)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3 \
-  -DPython3_ROOT_DIR="$PWD/py" -DPython3_FIND_STRATEGY=LOCATION -DPython3_FIND_FRAMEWORK=NEVER
+  -DPython3_ROOT_DIR="$PWD/py" -DPython3_FIND_STRATEGY=LOCATION -DPython3_FIND_FRAMEWORK=NEVER "${CROSS_FLAGS[@]+"${CROSS_FLAGS[@]}"}"
 cmake --build build --parallel
 mkdir -p build/lib && cp "$DYLIB" build/lib/ && rm -rf "build/lib/$STD" && cp -R "py/lib/$STD" "build/lib/$STD" && cp py/BUNDLED.txt "build/lib/$STD/"
 
