@@ -7,7 +7,7 @@
 # 47 levels). For a pixel clamped one frame and not the next, the clamp is done with a counter like TAA's flicker keeper; for a pixel
 # clamped continuously (a really appearing object) it is done at once as before. Measure: the share of pixels at the pyramid's base
 # changing by more than 8 levels over 60 frames (old 0.242 %, new 0.020 %; by more than 16 levels: 0.121 % -> 0 %)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 3

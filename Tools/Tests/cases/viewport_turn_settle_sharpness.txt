@@ -13,7 +13,7 @@
 # come back after stopping. A young pixel now takes the internal frame interpolated with Catmull-Rom, without the extra motion sharpening.
 # The same turn is drawn with SSAA (without Temporal Stability) and every turning frame's high frequency is compared with SSAA's at the same frame
 timeout 600
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 7

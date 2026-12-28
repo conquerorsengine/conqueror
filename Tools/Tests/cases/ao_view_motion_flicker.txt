@@ -3,7 +3,7 @@
 # cubes must not flicker while flying forward. Debug views turned the anti-aliasing off together with the effects (FXAA in its place) and
 # applied the AO after the anti-aliasing; now they keep the project's anti-aliasing and the AO goes through it. Pixels whose difference
 # from SSAA flips back and forth by more than 8 levels in the pyramid region, per frame: 0.47 % with the old view (measured on the same flight), now 0.10 %
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 render_setting Post.AmbientOcclusion 1

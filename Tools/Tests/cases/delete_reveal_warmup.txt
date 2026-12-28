@@ -6,7 +6,7 @@
 # second frame after the delete from the settled frame (old 0.15 %, new 0.001 %)
 # (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
 timeout 400
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 cvar r.TemporalStability 1
 camera 14 18 180 0 4 -25

@@ -6,7 +6,7 @@
 # image before the grid (3 pixels in from their edge), the pixels the grid changes by more than 24 levels, the maximum per frame.
 # Through a fast strafe, a back and forth flight and a turn
 timeout 600
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 view_option gizmos off

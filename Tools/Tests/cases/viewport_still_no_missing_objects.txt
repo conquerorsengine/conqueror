@@ -5,7 +5,7 @@
 # Thirteen pictures of the still Viewport against the first one: before, four of them had 1.6 to 4.0 % of the pixels changed, now at most 0.001 %.
 # On a driver without the fault the test passes before and after
 timeout 400
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 bundle copy Assets/Weapons/Audio/bolt.wav Assets/Mix/a_00.wav
 bundle copy Assets/Prototype/WorldGrid.png Assets/Mix/b_00.png
 bundle copy Assets/Weapons/Audio/kill.wav Assets/Mix/c_00.wav

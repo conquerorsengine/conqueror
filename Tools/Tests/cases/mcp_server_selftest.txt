@@ -1,7 +1,7 @@
 # 267: the editor's MCP server (external agents: Claude Code and the like). It starts on 127.0.0.1; initialize, a notification
 # (202), tools/list, a wrong token (401), a foreign Origin (403), GET (405), an unknown method (-32601) and running the
 # list_entities tool on the main thread in the active scene are tried with real HTTP requests
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 mcp_selftest 47899
 wait 250

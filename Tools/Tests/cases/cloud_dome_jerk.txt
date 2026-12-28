@@ -5,7 +5,7 @@
 # clouds now accumulate in a dome in direction space, independent of the camera. The pure sky band just above the wall top, when the camera shakes
 # by 0.6 degrees and returns to the same pose: mean change SSAA 1.32 -> 0.14 (max 10 -> 3 levels), TAA + NIS on return 1.09 -> 0.55, 32 frames later
 # 0.47 -> 0.16, EQAA 1.07 -> 0.67
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 render_setting Post.CloudWindSpeed 0

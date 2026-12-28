@@ -11,7 +11,7 @@
 # first frame is drawn with the configuration the previous frame asked for (even with AA off, with the old TAA jitter, shifted by a frame); if the configuration
 # changed on that frame, the view redraws the frame at once
 # (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing {matrix}

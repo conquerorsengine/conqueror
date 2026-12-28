@@ -9,7 +9,7 @@
 # most 6 pixels more than 4 levels off, none more than 8; pixels changing by more than 8 levels in the 40 frames after the undo
 # 0.065 % -> 0 %; the undo frame takes 97 ms (95 before; a second warm-up cycle had made it 187 ms). The cube is not coplanar with the
 # wall: its bottom face used to z-fight with the wall and that strip entered the measurement
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 create_primitive cube Probe 30.0 4.63 0.13

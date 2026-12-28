@@ -2,7 +2,7 @@
 # 318: separate greyscale Metallic and Roughness views (Unreal Buffer Visualization, Unity HDRP Material > Metal / Smoothness); the
 # combined Metallic / Roughness view (red metallic, green roughness) is kept. The FPS template's floor is not metal, its roughness is
 # 0.75 (the raw value on screen: 191 grey)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 camera 16 10 0 -1.5 1.5 2

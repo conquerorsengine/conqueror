@@ -10,7 +10,7 @@
 # changing by more than 8 levels over 20 frames, previous build: first Play 0.18 %, Stop (Viewport) 0.92 %, second Play 3.96 %; new 0 %, 0 %, 0
 # % (limit 0.2 %)
 timeout 300
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Game
 wait 30

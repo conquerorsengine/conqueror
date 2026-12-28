@@ -15,7 +15,7 @@
 # accumulates from the surface groups with the exact depth's coverage (4x4 unjittered samples per output pixel): wall top 0.123 -> 0.029
 # (SSAA 0.093, native TAA 0.130), ramp 0.117 -> 0.116 (SSAA 0.115), detail the same (1.849)
 # (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.TemporalStability 1

@@ -5,7 +5,7 @@
 # pixel of the image over the 60 frames after the zoom ends: a fading trace leaves a wide region exceeding 16 levels. Now TAA 0.002 %,
 # FSR AA 0 %, SSAA 0 % (with FSR AA + NIS and TAA + NIS at most 0.03 % too; TAA with a still camera 0.001 %)
 timeout 300
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing {matrix}

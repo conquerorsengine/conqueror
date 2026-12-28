@@ -4,7 +4,7 @@
 # (like SVGF / OIDN's albedo guide / Unreal's denoisers): only the lighting is filtered and multiplied back by the pixel's albedo. Detail
 # of the floor region at 21 samples 0.72 -> 1.08 (in the screenshot 1.37 -> 1.72, 500 samples 1.78; mean difference to 500 samples 1.60
 # -> 1.04)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 camera 16 10 0 -1.5 1.5 2

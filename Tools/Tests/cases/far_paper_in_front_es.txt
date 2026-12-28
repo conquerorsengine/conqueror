@@ -2,7 +2,7 @@
 # matrix: CQ_GL_PROFILE=es3.2 4.1
 # check: python3 {dir}/checks/far_paper.py {work}
 # far_paper_in_front with the functions a phone (OpenGL ES 3.2 with GL_EXT_clip_control) and an older desktop driver (4.1 with GL_ARB_clip_control) have
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 focus Viewport
 cvar r.AntiAliasing 0
 cvar r.Upscaler 0

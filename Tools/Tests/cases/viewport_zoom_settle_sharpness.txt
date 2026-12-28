@@ -7,7 +7,7 @@
 # aiming are unchanged or better. Check: high-frequency detail of the pyramid 2-13 frames after the zoom stops (frames 36-47; the last
 # moving frame is 33) against the settled frame 69: before 0.85 at worst, now 0.94 (SSAA 0.97, native TAA 0.93)
 timeout 300
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 26

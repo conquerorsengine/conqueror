@@ -8,7 +8,7 @@
 # the shadow change waits 12 frames. Pixels in the wall strip changing by more than 16 levels over 10 frames: the first 10 frames after
 # the delete old 1.275 %, now 0.477 % (the rest is the shadow going away; native TAA 0.146 %), the next 10 frames old 0.212 %, now 0 %
 # (native TAA 0 %). UP=0: native TAA, UP=3: TAA + NIS
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 3

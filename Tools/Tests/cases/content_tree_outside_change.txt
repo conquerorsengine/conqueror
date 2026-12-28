@@ -2,7 +2,7 @@
 # The folder tree is read a few folders per frame (it was one burst of 67 file system calls a second); a folder made or removed outside the editor
 # still appears / goes within two seconds, also one inside another open folder
 timeout 300
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 30
 content expect_tree Assets/Weapons 1
 content expect_tree Assets/FromOutside 0

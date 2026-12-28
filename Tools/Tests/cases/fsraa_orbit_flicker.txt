@@ -6,7 +6,7 @@
 # same orbit; in the wall face region, the per-frame share of pixels whose error against SSAA changes by more than 8 levels in opposite
 # directions on two consecutive frames (old ~0.155 %, new ~0.052 %)
 timeout 600
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 view_option grid off

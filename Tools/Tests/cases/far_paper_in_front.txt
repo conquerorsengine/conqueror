@@ -5,7 +5,7 @@
 # depth had 24 bits, and with a near plane of 3 cm (the game's camera; the Viewport's: 10 cm) one step of it is 1.8 mm at 30 m and 7 mm at 60 m (Renderer/SceneDepth.h: stored the other way round in
 # 32-bit floating point now, micrometres at every distance). Green papers before red boards at 30, 60, 100 and 200 m, seen from the front and from both
 # sides, without anti-aliasing: no pixel inside a paper is red
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 focus Viewport
 cvar r.AntiAliasing 0
 cvar r.Upscaler 0

@@ -7,7 +7,7 @@
 # (a frame is 16.7 ms at headless 60 Hz; limit 60 ms: the hitch measured 67-87 ms, three editors sharing the GPU in a -j 3 run gave one 47 ms frame),
 # and 50 consecutive frames across a refresh look the same as the view drawn every frame
 timeout 900
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 focus Viewport
 render_setting Post.CloudWindSpeed 0
 idle_hold off

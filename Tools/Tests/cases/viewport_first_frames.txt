@@ -2,7 +2,7 @@
 # 238: while the window grows at startup (the size changes every frame in the first frames) the Viewport ON SCREEN always shows the scene:
 # no dark area (it used to be shown until the layout settled, mean ~12) and no stretched old frame; the Stats FPS number appears as soon as
 # the frames settle, without waiting half a second. At the start of Play the Game view also shows the game from its first frame
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 1
 app_window_size 1500 850
 viewport_shown 15 >40

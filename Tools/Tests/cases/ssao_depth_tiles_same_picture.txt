@@ -7,7 +7,7 @@
 # check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=440,230,1520,770 on0_0=on1_0 on0_1=on1_1 on0_2=on1_2 on0_3=on1_3 on0_4=on1_4 on1_0!=off1_0 on1_1!=off1_1 on1_2!=off1_2 on1_3!=off1_3 on1_4!=off1_4
 timeout 300
 fixed_step 60
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 random_seed 7

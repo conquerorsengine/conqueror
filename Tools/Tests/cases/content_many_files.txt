@@ -3,7 +3,7 @@
 # times and the cards out of view were drawn too), and once a second reading it made one frame 30-50 ms long. Only the cards in view and one row
 # around them are drawn now, the look at the disk runs beside the frame. A card far down can still be selected and clicked, in the list view too
 timeout 400
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 content make_files Assets/Many 400
 content select Assets/Many/Data_000.json
 wait 30

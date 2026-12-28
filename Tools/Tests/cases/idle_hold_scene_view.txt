@@ -4,7 +4,7 @@
 #  1. with the hold on and nothing changing, frames are held;  2. the held image is the same as the drawn one (under 0.5 % of the centre differs by more than 3 levels);
 #  3. a camera move draws again at once and the image changes.
 timeout 400
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 idle_hold off

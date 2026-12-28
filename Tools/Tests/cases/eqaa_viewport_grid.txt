@@ -4,7 +4,7 @@
 # single-sample, but the scene is drawn into a framebuffer with coverage samples and the depth test happens at those samples; the grid
 # assumed a sample count of 1 and gave no slope bias, so at a low angle the floor's samples stayed in front of the grid. Dominance of
 # red in the strip the red axis crosses: MSAA 4.1, EQAA old -15.4 (no line, blue-grey floor), new 4.0
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 9

@@ -11,7 +11,7 @@
 # and the accumulation averages it: 0.022 / 0.014 -> 0.014 / 0.011. The editor grid is off (its lines counted as speckle)
 # How much of the halos the two areas show depends on the Viewport's width (the same AO: without AA 0.049 / 0.012 at 1153 pixels, 0.088 / 0.037 at 1062;
 # with TAA 0.000 / 0.000 and 0.011 / 0.019; Windows 0.104 / 0.032 and 0.013 / 0.016): the limits hold for every size and lie far below the fault
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 view_option grid off

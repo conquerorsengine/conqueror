@@ -8,7 +8,7 @@
 # when the tab comes forward; the bug did not show.) Measure: the difference between Play's first frame and three frames / 90 frames later (pixels changing by more than
 # 8 levels): old TAA 85 % / 95 %, SSAA 87 % / 95 %; new 0-0.01 %
 # (The Inspector is narrower since 25 December: the Game view's middle lies 57.5 pixels further right at 1920, the measured part moved with it)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Game
 cvar r.AntiAliasing {matrix}

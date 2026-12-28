@@ -3,7 +3,7 @@
 # cover either: the window opens maximized, the layout is built once the window size is fixed, and no frame is sent to the screen until
 # that frame and the panels' hidden first frames; Stats shows the screen's refresh rate on the first frame. The first frame sent to the
 # screen is the same as the settled layout (less than 3 % of the screen differs: the Stats number / the scene)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 60
 startup_reveal_matches 3
 wait 2

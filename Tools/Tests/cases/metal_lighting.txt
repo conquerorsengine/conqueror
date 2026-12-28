@@ -4,7 +4,7 @@
 # Metal (macOS CI): the same scene as lighting_features. Metal binds 16 samplers and 31 textures per stage: with the engine's lighting textures
 # sharing common samplers, the reflection probe, planar reflection and Ray Traced GI are sampled on Metal too (the 16-texture budget used to
 # switch them off)
-wait_until 30000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 1

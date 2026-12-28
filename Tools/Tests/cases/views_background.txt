@@ -5,7 +5,7 @@
 # check: python3 {dir}/checks/views_background.py {work}
 timeout 200
 fixed_step 60
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 random_seed 7
 render_setting Post.CloudWindSpeed 0

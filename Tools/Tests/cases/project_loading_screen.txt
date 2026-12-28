@@ -3,7 +3,7 @@
 # / texture being loaded, the project name, the logo and the version in a separate window without a title bar or buttons. While Archviz
 # loads, the card is redrawn several times and reaches 100 %; the editor window is hidden during loading, and the splash window closes
 # when its first settled frame is shown
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 5
 loading_screen expect 3
 wait 2

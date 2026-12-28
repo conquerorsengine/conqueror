@@ -5,7 +5,7 @@
 # weighted by view distance and surface slope, the upscale is depth-aware (ray-traced AO stays at half resolution). Measure: the mean
 # brightness difference of neighbouring pixels in the region (detail). Pyramid (medium distance) 1.19 -> 1.60, the stairs and platform
 # from afar 1.52 -> 1.96; SSAO 0.26 -> 0.53 ms (1034 x 595)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 0

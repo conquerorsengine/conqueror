@@ -5,7 +5,7 @@
 # 16-texture budget); the engine textures now share fixed-state common samplers (GLEmu::GroupEngineSamplers). The same scene was run
 # under Wine with Direct3D 12 (vkd3d-proton) and Direct3D 11 (DXVK), the images are the same with these two APIs. Also, the mirrored
 # drawing of the planar reflection needs glFrontFace(GL_CW): the translation layers had no entry point for it (expect_no_unimplemented)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 1

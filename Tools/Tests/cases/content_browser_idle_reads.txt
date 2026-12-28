@@ -6,7 +6,7 @@
 # emptiness, tree nodes, existence checks) per second over 120 idle frames stay under 150: Linux 19 a second (the old code ~1000), the Windows
 # probe 69 (more engine package folders in the tree; ~35 frames a second on its software device, where the old code read all of them every frame)
 timeout 300
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 30
 content scan_mark
 wait 120

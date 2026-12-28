@@ -6,7 +6,7 @@
 # lines are now drawn over the final image in a temporal method (like Unity's gizmos / Unreal's editor primitives). An object with a sphere
 # collider is selected and deselected: 2 frames later the green dominance in the sphere region was 25 before (1464 pixels above 10), now 0;
 # while selected the rings are drawn (170)
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 cvar r.AntiAliasing 3

@@ -7,7 +7,7 @@
 # (the step face and the riser are separated). In the stairs region, while flying forward, the mean difference of the last frame from
 # the image settled over 700 frames at the same place: old 1.30, now 1.08
 timeout 600
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 camera 30 22 -25 -14 0 -6

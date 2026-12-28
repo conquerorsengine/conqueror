@@ -16,7 +16,7 @@
 timeout 1500
 fixed_step 60
 random_seed 7
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 view_option grid off

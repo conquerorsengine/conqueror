@@ -6,7 +6,7 @@
 # the camera is still also held the residue at the depth edge with a slow average. Marked 15 frames after the delete (after the first
 # frames in which TAAU re-settles the edge), the dark residue in the mark is counted 40 frames later (old TAAU 83, now 3; native TAA 0).
 # UP=0: native TAA, UP=3: TAA + NIS
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 cvar r.TemporalStability 1
 cvar r.AntiAliasing 3

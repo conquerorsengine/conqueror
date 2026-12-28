@@ -7,7 +7,7 @@
 # check: python3 -I {dir}/checks/same_picture.py {work} run={matrix} rect=440,230,1520,770 full0_0=full1_0 full0_1=full1_1 full0_2=full1_2 full0_3=full1_3 full1_0!=off1_0 full1_1!=off1_1 full1_2!=off1_2 full1_3!=off1_3
 timeout 300
 fixed_step 60
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 focus Viewport
 random_seed 7

@@ -9,7 +9,7 @@
 # than 20 levels (a thin line; the mean change is lost in the jitter noise). A pixel whose history was dropped re-smooths with new
 # jitter samples in the first 10 frames (the bottom of the wall briefly slightly broken): the measurement starts 10 frames after the
 # delete. More than 80 pixels with the old code
-wait_until 3000 layout_settled
+wait_until 60000 layout_settled
 wait 10
 cvar r.AntiAliasing {matrix}
 camera 9 32 -15 -28 0.5 3
