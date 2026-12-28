@@ -1449,7 +1449,9 @@ namespace Conqueror
             shader->SetInt("u_Current", 0);
             shader->SetInt("u_History", 1);
             shader->SetInt("u_Depth", 2);
-            shader->SetMat4("u_InvViewProj", glm::inverse(JitteredProjection(camera) * camera.View));
+            const glm::mat4 invViewProj = glm::inverse(JitteredProjection(camera) * camera.View);
+            shader->SetMat4("u_InvViewProj", invViewProj);
+            shader->SetFloat2("u_ViewWTerms", glm::vec2(invViewProj[2][3] + invViewProj[3][3], 2.0f * invViewProj[2][3]));
             shader->SetMat4("u_PrevViewProj", m_HasPrevViewProj ? m_PrevViewProj : camera.Projection * camera.View);
             shader->SetFloat2("u_Texel", glm::vec2(1.0f / (float)m_Width, 1.0f / (float)m_Height));
             shader->SetFloat2("u_JitterUV", m_JitterActive ? m_JitterNDC * 0.5f : glm::vec2(0.0f));
