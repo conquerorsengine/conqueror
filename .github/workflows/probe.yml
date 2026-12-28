@@ -1,0 +1,90 @@
+name: NetBSD files of 0.59.18
+on: { push: { branches: ["ci/probe52"] } }
+env: { CHANNEL: official }
+jobs:
+  netbsd-player:
+    name: netbsd-player
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 0be0756ebb914275c9c0fb3a114943c2d849719c }
+      - uses: vmactions/netbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            # cdn.netbsd.org answers 503 at times: the first of the project's own servers that has the packages
+            for m in https://cdn.netbsd.org/pub/pkgsrc https://archive.netbsd.org/pub/pkgsrc-archive https://ftp.jaist.ac.jp/pub/pkgsrc; do
+              P="$m/packages/NetBSD/x86_64/11.0/All"; ftp -q 40 -o /dev/null "$P/pkg_summary.gz" && break
+            done
+            echo "packages from $P"
+            export PKG_PATH="$P"; /usr/sbin/pkg_add pkgin || true
+            mkdir -p /usr/pkg/etc/pkgin; echo "$P" > /usr/pkg/etc/pkgin/repositories.conf
+            pkgin -y update
+            pkgin -y install cmake ninja-build
+            # the X libraries: a whole file with the right checksum from the first mirror that has it
+            cd /var/tmp
+            for set in xbase xcomp; do
+              for m in https://cdn.netbsd.org/pub/NetBSD https://ftp.uni-erlangen.de/netbsd https://mirror.planetunix.net/pub/NetBSD https://archive.netbsd.org/pub/NetBSD-archive https://ftp.jaist.ac.jp/pub/NetBSD; do
+                S="$m/NetBSD-$(uname -r)/$(uname -m)/binary/sets"
+                ftp -q 40 -o SHA512 "$S/SHA512" && ftp -q 40 -o $set.tar.xz "$S/$set.tar.xz" && [ "$(cksum -a SHA512 $set.tar.xz)" = "$(grep "($set.tar.xz)" SHA512)" ] && echo "$set from $m" && break
+              done
+              tar -xJpf $set.tar.xz -C / && rm $set.tar.xz
+            done
+            cd - > /dev/null
+            # pkg-config + GTK3 for the editor's file dialogs, AFTER the X sets (GTK3 needs their libraries); a failure here must not stop the player build
+            pkgin -y install pkgconf gtk3+ || true
+          run: |
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
+            cmake --build build --target ConquerorsRuntime
+      - name: Collect
+        run: |
+          mkdir -p raw/player/netbsd/bin && cp build/bin/conquerorsruntime raw/player/netbsd/bin/
+          mkdir -p raw/player/netbsd/lib && cp -a build/lib/*.so* raw/player/netbsd/lib/ 2>/dev/null || true
+          test -f raw/player/netbsd/lib/libEngine.so
+          VER=$(grep '#define CQ_ENGINE_VERSION ' Engine/src/Core/Base/Version.h | cut -d'"' -f2)
+          tar -czf raw/conquerorsruntime-$VER-netbsd-x86_64.tar.gz -C raw/player/netbsd .
+      - uses: actions/upload-artifact@v4
+        with: { name: raw-bsd-netbsd, path: raw, retention-days: 3 }
+
+  netbsd-editor:
+    name: netbsd-editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: 0be0756ebb914275c9c0fb3a114943c2d849719c }
+      - uses: vmactions/netbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            # cdn.netbsd.org answers 503 at times: the first of the project's own servers that has the packages
+            for m in https://cdn.netbsd.org/pub/pkgsrc https://archive.netbsd.org/pub/pkgsrc-archive https://ftp.jaist.ac.jp/pub/pkgsrc; do
+              P="$m/packages/NetBSD/x86_64/11.0/All"; ftp -q 40 -o /dev/null "$P/pkg_summary.gz" && break
+            done
+            echo "packages from $P"
+            export PKG_PATH="$P"; /usr/sbin/pkg_add pkgin || true
+            mkdir -p /usr/pkg/etc/pkgin; echo "$P" > /usr/pkg/etc/pkgin/repositories.conf
+            pkgin -y update
+            pkgin -y install cmake ninja-build
+            # the X libraries: a whole file with the right checksum from the first mirror that has it
+            cd /var/tmp
+            for set in xbase xcomp; do
+              for m in https://cdn.netbsd.org/pub/NetBSD https://ftp.uni-erlangen.de/netbsd https://mirror.planetunix.net/pub/NetBSD https://archive.netbsd.org/pub/NetBSD-archive https://ftp.jaist.ac.jp/pub/NetBSD; do
+                S="$m/NetBSD-$(uname -r)/$(uname -m)/binary/sets"
+                ftp -q 40 -o SHA512 "$S/SHA512" && ftp -q 40 -o $set.tar.xz "$S/$set.tar.xz" && [ "$(cksum -a SHA512 $set.tar.xz)" = "$(grep "($set.tar.xz)" SHA512)" ] && echo "$set from $m" && break
+              done
+              tar -xJpf $set.tar.xz -C / && rm $set.tar.xz
+            done
+            cd - > /dev/null
+            # pkg-config + GTK3 for the editor's file dialogs, AFTER the X sets (GTK3 needs their libraries); a failure here must not stop the player build
+            pkgin -y install pkgconf gtk3+ || true
+          run: |
+            export PKG_CONFIG_PATH=/usr/pkg/lib/pkgconfig:/usr/pkg/share/pkgconfig:/usr/X11R7/lib/pkgconfig
+            cmake -S . -B build-ed -G Ninja -DCMAKE_BUILD_TYPE=Release -DGLFW_BUILD_WAYLAND=OFF "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg" && cmake --build build-ed
+      - name: Collect
+        run: |
+          python3 Tools/Release/package.py editor --bin build-ed/bin --lib build-ed/lib --host netbsd-x86_64 --out raw --channel $CHANNEL --zip
+      - uses: actions/upload-artifact@v4
+        with: { name: raw-bsd-netbsd-editor, path: raw, retention-days: 3 }
+
