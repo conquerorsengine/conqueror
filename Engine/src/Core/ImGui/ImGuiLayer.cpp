@@ -211,11 +211,8 @@ namespace Conqueror
         // still show the frame (378: add_component_hover_no_nav)
         bool s_NavCursorWasVisible = false;
         int s_LastNavKeyFrame = -1000;
-        void KeepNavCursorForNavigationKeys()
+        void NoteNavigationKeys()
         {
-            ImGuiContext* g = ImGui::GetCurrentContext();
-            if (!g)
-                return;
             static const ImGuiKey navKeys[] = { ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Tab,
                                                 ImGuiKey_PageUp, ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End,
                                                 ImGuiKey_GamepadDpadUp, ImGuiKey_GamepadDpadDown, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadDpadRight,
@@ -223,10 +220,30 @@ namespace Conqueror
             for (ImGuiKey k : navKeys)
                 if (ImGui::IsKeyDown(k))
                     s_LastNavKeyFrame = ImGui::GetFrameCount();
+        }
+
+        void KeepNavCursorForNavigationKeys()
+        {
+            ImGuiContext* g = ImGui::GetCurrentContext();
+            if (!g)
+                return;
+            NoteNavigationKeys();
             // The navigation move a key starts is applied in the next frame(s): a few frames of grace after the key
             if (g->NavCursorVisible && !s_NavCursorWasVisible && ImGui::GetFrameCount() - s_LastNavKeyFrame > 3)
                 ImGui::SetNavCursorVisible(false);
             s_NavCursorWasVisible = g->NavCursorVisible;
+        }
+
+        // The check above runs after the frame is laid out, so the first frame of a menu whose search box takes the focus was still drawn with
+        // the blue frame (a flash of one frame at every opening). ImGui may therefore make the cursor visible by itself only shortly after a
+        // navigation key; while it is visible the option stays on, so a mouse click still hides it
+        void AllowNavCursorForNavigationKeys()
+        {
+            ImGuiContext* g = ImGui::GetCurrentContext();
+            if (!g)
+                return;
+            NoteNavigationKeys();
+            g->IO.ConfigNavCursorVisibleAuto = g->NavCursorVisible || ImGui::GetFrameCount() - s_LastNavKeyFrame <= 3;
         }
     }
 
@@ -292,6 +309,7 @@ namespace Conqueror
         // submenu's first item selected with a blue frame (ImGui hides the cursor only on a click); the arrow keys still show the cursor
         if (ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f)
             ImGui::SetNavCursorVisible(false);
+        AllowNavCursorForNavigationKeys();
         ImGuizmo::BeginFrame();
     }
 
