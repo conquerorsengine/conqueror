@@ -1260,7 +1260,7 @@ namespace Conqueror::Editor
                 if (UI::Combo("EQAA Samples", eqIdx, eqOpts, 3, "Coverage samples / stored color samples (AMD EQAA)"))
                     p.EQAASamples = eqIdx == 0 ? 4 : eqIdx == 1 ? 8 : 16;
             }
-            if (AntiAliasing::IsSingleFrame(aaNow) || aaNow == AntiAliasingMode::SMAA_T2X)
+            if ((AntiAliasing::IsSingleFrame(aaNow) || aaNow == AntiAliasingMode::SMAA_T2X) && AntiAliasing::HasTemporalStability())
                 UI::Checkbox("Temporal Stability", p.TemporalStability,
                              "Keeps thin details (gaps, distant stair edges, thin lines) from blinking while you move and smooths stair-stepped edges: "
                              "the method's result is accumulated over sub-pixel jittered frames like TAA. FXAA, SMAA, MLAA, CMAA, DEAA, GBAA and SRAA then "

@@ -33,6 +33,15 @@ gpu expect_upscaler FSR2 unavailable compute shaders
 gpu expect_aa CMAA unavailable
 gpu expect_aa FSRAA unavailable
 gpu expect_upscaler MetalFX unavailable
+# A Mac without a graphics card (Apple's software OpenGL): its compiler is not done with TAA's shader after seven minutes -> SMAA is drawn
+gpu simulate apple_software
+gpu expect_aa TAA unavailable software OpenGL
+gpu expect_upscaler TAAU unavailable software OpenGL
+gpu expect_aa SMAA available
+cvar r.AntiAliasing 3
+wait 30
+game_region 0.1 0.1 0.9 0.9 lum mean >40
+cvar r.ResetOverrides
 # WebGL 2: no multisampled textures -> SRAA cannot be chosen
 gpu simulate webgl2
 gpu expect_aa SRAA unavailable multisample textures

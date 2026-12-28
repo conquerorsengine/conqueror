@@ -14,6 +14,8 @@ resolution image, to gain frame rate. Like Unity and Unreal they are two separat
   [Console variables](../Reference/ConsoleVariables.md)).
 - A method this computer cannot run (for example DLSS without an NVIDIA RTX GPU) falls back to the closest one, and the menu shows
   why it is not available.
+- A Mac without a graphics card that macOS can use (a virtual machine) draws with Apple's software OpenGL. Its compiler needs many minutes
+  for the TAA shader, so SMAA is drawn there instead of the temporal methods, and Temporal Stability is off.
 
 ## Anti-aliasing methods
 

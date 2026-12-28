@@ -104,6 +104,7 @@ namespace Conqueror::AntiAliasing
             { "adreno740", "Qualcomm",           "Adreno (TM) 740",                                              false, false, true,  4,    true,  true,  false, false },
             { "mali_g715", "ARM",                "Mali-G715",                                                    false, false, true,  4,    true,  true,  false, false },
             { "llvmpipe",  "Mesa",               "llvmpipe (LLVM 19.1.7, 256 bits)",                             false, false, true,  8,    true,  true,  false, false },
+            { "apple_software", "Apple Inc.",    "Apple Software Renderer",                                      false, false, true,  16,   false, true,  false, false },
             { "webgl2",    "WebKit",             "WebKit WebGL (WebGL 2)",                                       false, false, false, 4,    false, false, false, false },
         };
 
@@ -116,7 +117,9 @@ namespace Conqueror::AntiAliasing
             std::string lower = c.Vendor + " " + c.Renderer;
             std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return (char)std::tolower(ch); });
             c.Software = Contains(lower, "llvmpipe") || Contains(lower, "softpipe") || Contains(lower, "lavapipe") || Contains(lower, "swiftshader") ||
-                         Contains(lower, "microsoft basic render") || Contains(lower, "gdi generic");
+                         Contains(lower, "microsoft basic render") || Contains(lower, "gdi generic") ||
+                         Contains(lower, "apple software renderer");
+            c.LongShaders = !Contains(lower, "apple software renderer");
             c.NVIDIA = Contains(lower, "nvidia");
             c.AMD = Contains(lower, "amd") || Contains(lower, "radeon") || Contains(lower, "ati ");
             c.Intel = Contains(lower, "intel");
@@ -202,6 +205,7 @@ namespace Conqueror::AntiAliasing
         }
         constexpr const char* kComputeReason = "Uses compute shaders (OpenGL 4.3 / OpenGL ES 3.1); not available on this system (macOS OpenGL 4.1, "
                                                "WebGL 2, WebGPU).";
+        constexpr const char* kLongShaderReason = "This Mac draws with Apple's software OpenGL, which needs many minutes to compile this method's shader.";
         constexpr const char* kFSR2ESReason = "FSR 2 writes images in formats OpenGL ES does not have; it runs with Vulkan (Build Settings, Graphics API).";
         constexpr const char* kPSSRReason = "Runs only on PlayStation 5 Pro (Sony's NDA SDK).";
         constexpr const char* kTSRReason = "Epic's TSR source is only available under the Unreal Engine EULA and cannot be shipped in another engine.";
@@ -373,6 +377,8 @@ namespace Conqueror::AntiAliasing
         return mode == M::FXAA || mode == M::SMAA || mode == M::MLAA || mode == M::CMAA || mode == M::DEAA;
     }
 
+    bool HasTemporalStability() { return GetCaps().LongShaders && GetRealCaps().LongShaders; }
+
     bool IsLegacyUpscaler(AntiAliasingMode mode)
     {
         return GetInfo(mode).Category == Group::Legacy;
@@ -397,7 +403,16 @@ namespace Conqueror::AntiAliasing
                 if (!c.SampleShading || c.MaxSamples < (mode == M::SGSSAA ? 8 : 4))
                     return { false, "Requires per-sample shading (OpenGL 4.0) and enough MSAA samples." };
                 return {};
+            case M::TAA:
+            case M::TAA_FXAA:
+            case M::TSAA:
+            case M::TSSAA:
+                if (!c.LongShaders)
+                    return { false, kLongShaderReason };
+                return {};
             case M::TXAA:
+                if (!c.LongShaders)
+                    return { false, kLongShaderReason };
                 if (c.MaxSamples < 4)
                     return { false, "4x MSAA is not supported." };
                 return {};
@@ -445,21 +460,21 @@ namespace Conqueror::AntiAliasing
             case M::EQAA:     return M::MSAA;
             case M::SGSSAA:
             case M::RGSS:     return M::MSAA;
-            case M::TXAA:     return M::TAA;
+            case M::TXAA:     return c.LongShaders ? M::TAA : M::MSAA;
             case M::CMAA:
             case M::SMAA_T2X:
             case M::GBAA:
             case M::SRAA:     return M::SMAA;
-            default:          return M::TAA;   // DLAA / XeSS AA / FSR AA / TSRAA: temporal at native resolution
+            default:          return c.LongShaders ? M::TAA : M::SMAA;   // DLAA / XeSS AA / FSR AA / TSRAA: temporal at native resolution
         }
     }
 
     AntiAliasingMode ResolveForThisSystem(AntiAliasingMode mode)
     {
         if ((int)mode < 0 || (int)mode >= (int)AntiAliasingMode::Count)
-            return AntiAliasingMode::TAA;
+            mode = AntiAliasingMode::TAA;
         if (IsLegacyUpscaler(mode))
-            return AntiAliasingMode::TAA;   // an old AA-list upscaler: the anti-aliasing is TAA, the upscaler in GetPlan
+            mode = AntiAliasingMode::TAA;   // an old AA-list upscaler: the anti-aliasing is TAA, the upscaler in GetPlan
         AntiAliasingMode result = mode;
         if (!GetAvailability(mode).Available)
         {
@@ -500,6 +515,10 @@ namespace Conqueror::AntiAliasing
             case U::MetalFX: return MetalFXAvailability(c);
             case U::PSSR:    return { false, kPSSRReason };
             case U::TSR:     return { false, kTSRReason };
+            case U::TAAU:
+                if (!c.LongShaders)
+                    return { false, kLongShaderReason };
+                return {};
             case U::NIS:
             case U::FSR2:
                 if (!c.Compute)

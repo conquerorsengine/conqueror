@@ -2343,7 +2343,7 @@ namespace Conqueror
         {
             // SMAA T2x: with Temporal Stability on it enters the TAA resolve (SMAA + accumulation); with it off its own
             // two-frame resolve
-            return UsesTemporalAA(aa) || (settings.TemporalStability && (AntiAliasing::IsSingleFrame(aa) || aa == AntiAliasingMode::SMAA_T2X));
+            return UsesTemporalAA(aa) || (settings.TemporalStability && AntiAliasing::HasTemporalStability() && (AntiAliasing::IsSingleFrame(aa) || aa == AntiAliasingMode::SMAA_T2X));
         }
 
         uint32_t FloatBits(float f)
@@ -5785,7 +5785,7 @@ namespace Conqueror
             // Temporal stability in the single-frame methods: motion data (object motion vectors, the previous position) is gathered
             // SMAA T2x: it combines two jitter positions, and detail thinner than a pixel still blinked while moving; the layer runs
             // on T2x's combined output (the output is fixed while still, the layer does not touch it)
-            m_WantStability = aaFx && !camera.Orthographic && settings.TemporalStability && !temporal && !taau && !fsr2
+            m_WantStability = aaFx && !camera.Orthographic && settings.TemporalStability && AntiAliasing::HasTemporalStability() && !temporal && !taau && !fsr2
                               && (AntiAliasing::IsSingleFrame(next) || t2x);
             // 367: the composite writes the fog difference for the LDR temporal filters (TAAU, Temporal Stability)
             m_WantFogDelta = (taau && !fsr2) || m_WantStability || (fsr2 && m_UseFSR2 && !m_UseDLSS && !m_UseXeSS && !m_UseMetalFX);

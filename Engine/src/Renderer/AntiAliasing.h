@@ -66,6 +66,7 @@ namespace Conqueror::AntiAliasing
         bool NVIDIARTX = false;       // NVIDIA RTX (with tensor cores, Turing and later): DLSS / DLAA hardware
         bool IntelArc = false;        // Intel Arc / Xe2 (XMX cores): XeSS's XMX path
         bool Software = false;        // a software driver (llvmpipe, lavapipe, SwiftShader, softpipe, Microsoft Basic Render)
+        bool LongShaders = true;      // the driver compiles TAA's programs in a usable time; Apple's software OpenGL was not done after seven minutes
         bool NGXRuntime = false;      // the NVIDIA NGX runtime installed with the driver (the library DLSS loads from)
         bool XeSSRuntime = false;     // the Intel XeSS library (libxess.dll) was found
         std::string Vendor, Renderer; // GL_VENDOR / GL_RENDERER
@@ -108,6 +109,8 @@ namespace Conqueror::AntiAliasing
     // these work with TAA's accumulation (sub-pixel jitter + history); the method is applied only to the pixels without a TAA
     // history
     CQ_API bool IsPostProcess(AntiAliasingMode mode);
+    // "Temporal Stability" runs TAA's programs: false on a driver that cannot compile them in a usable time (Caps::LongShaders)
+    CQ_API bool HasTemporalStability();
     CQ_API bool IsLegacyUpscaler(AntiAliasingMode mode);
 
     // The nearest real counterpart if the chosen method cannot run on this system (CSAA -> EQAA / 8x MSAA, DLAA ->
