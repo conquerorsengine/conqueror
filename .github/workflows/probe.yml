@@ -1,0 +1,80 @@
+name: Probe the BSD players of this state
+on: { push: { branches: ["ci/probe18"] } }
+jobs:
+  freebsd:
+    name: FreeBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build inside FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          mem: 12288
+          prepare: |
+            pkg install -y cmake ninja pkgconf python3 xorgproto libX11 libXrandr libXinerama libXcursor libXi libXext \
+              libxkbcommon wayland wayland-protocols evdev-proto xorg-vfbserver mesa-dri mesa-libs
+          run: |
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
+            cmake --build build --target ConquerorsRuntime
+            # The pictures are copied back only when this script ends well: its result is asked in the next step
+            sh Tools/Tests/ci/bsd_player.sh build/bin out && touch out/right || true
+      - name: The player draws smoke and water on FreeBSD (Xvfb, software OpenGL)
+        run: test -f out/right
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: freebsd-pictures, path: out, retention-days: 7, if-no-files-found: ignore }
+
+  openbsd:
+    name: OpenBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build inside OpenBSD
+        uses: vmactions/openbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            pkg_add -I cmake ninja python3
+          run: |
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON
+            cmake --build build --target ConquerorsRuntime
+            sh Tools/Tests/ci/bsd_player.sh build/bin out && touch out/right || true
+      - name: The player draws smoke and water on OpenBSD (Xvfb, software OpenGL)
+        run: test -f out/right
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: openbsd-pictures, path: out, retention-days: 7, if-no-files-found: ignore }
+
+  netbsd:
+    name: NetBSD (player, in a VM)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build inside NetBSD
+        uses: vmactions/netbsd-vm@v1
+        with:
+          mem: 12288
+          prepare: |
+            /usr/sbin/pkg_add pkgin || true
+            pkgin -y install cmake ninja-build python313
+            # The VM image has no X11 sets: native X11 (/usr/X11R7) comes from the release's xbase + xcomp sets, Xvfb for the test from xserver
+            for set in xbase xcomp xserver xfont; do
+              ftp -o - "https://cdn.netbsd.org/pub/NetBSD/NetBSD-$(uname -r)/$(uname -m)/binary/sets/$set.tar.xz" | tar -xJpf - -C /
+            done
+          run: |
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCQ_RUNTIME_ONLY=ON "-DCMAKE_PREFIX_PATH=/usr/X11R7;/usr/pkg"
+            cmake --build build --target ConquerorsRuntime
+            sh Tools/Tests/ci/bsd_player.sh build/bin out && touch out/right || true
+      - name: The player draws smoke and water on NetBSD (Xvfb, software OpenGL)
+        run: test -f out/right
+      - name: Upload the pictures and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: netbsd-pictures, path: out, retention-days: 7, if-no-files-found: ignore }
+
