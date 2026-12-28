@@ -935,7 +935,8 @@ namespace Conqueror::ARCore
             // The pictures see a floor lying lower than what the planes and points take for it (a bed); otherwise the points measure its height better
             float height = 0.0f;
             bool known = FindHeight(height);
-            if (guessed && (!known || height > guess - 0.22f))
+            const bool told = guessed && (!known || height > guess - 0.22f);
+            if (told)
             {
                 known = true;
                 height = guess;
@@ -946,21 +947,22 @@ namespace Conqueror::ARCore
                 Found.HeightKnown = true;
                 Found.Height = height;
                 Trust = 0.5f;
+                Told = told;     // what the points measured stays: the older pictures would pull it down again, up to 15 cm, and every search would begin anew
                 std::fill(Cells.begin(), Cells.end(), Cell{});
                 for (size_t i = 1; i < Views.size(); ++i)
-                    for (size_t k = 0; k < i; ++k)
+                    for (size_t k = 0, pairs = 0; k < i && pairs < 2; ++k)
                     {
                         const float base = glm::distance(Views[i]->Full.Position, Views[k]->Full.Position) / std::max(Views[i]->Full.Position.y - height, 0.5f);
                         if (base > 0.1f && base < 0.3f)
                         {
                             SweepFloor(*Views[i], *Views[k]);
-                            break;
+                            ++pairs;
                         }
                     }
             }
             if (Found.HeightKnown)
             {
-                Told = guessed && std::abs(guess - Found.Height) <= 0.1f;
+                Told = guessed && (told || std::abs(guess - Found.Height) <= 0.1f);
                 if (Told)
                     Found.Height = guess;
                 for (const auto& [unused, partner] : partners)
@@ -1072,6 +1074,10 @@ namespace Conqueror::ARCore
                 s.Search(std::move(view), guessed, height);
                 s.Quiet = s.Found.Version == version ? s.Quiet + 1 : 0;
                 s.Cost = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+#if defined(CQ_FLOOR_TUNING)
+                if (const float fixed = Setting("COST", 0.0f); fixed > 0.0f)     // a run that can be repeated
+                    s.Cost = fixed;
+#endif
             });
         }
         catch (const std::system_error&)   // no thread to be had now

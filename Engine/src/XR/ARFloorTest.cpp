@@ -123,7 +123,8 @@ namespace Conqueror::ARCore
     bool FloorSelfTest(std::string& report)
     {
         bool ok = true;
-        const auto run = [&](const char* name, bool plain, bool portrait, float mostOf, uint32_t seed) {
+        // stretch: the device thinks it moved that much farther, the pictures then see the floor too low; the planes and points give its height (at first wrong)
+        const auto run = [&](const char* name, bool plain, bool portrait, float mostOf, uint32_t seed, float stretch = 1.0f) {
             Room room;
             room.Plain = plain;
             FloorFinder finder;
@@ -132,7 +133,7 @@ namespace Conqueror::ARCore
             const int width = portrait ? 240 : 320, height = portrait ? 320 : 240;
             const float focal = 245.0f;
             std::array<int, Kinds> seen{}, taken{};
-            float firstArea = -1.0f;
+            float firstArea = -1.0f, off = 0.0f;
             constexpr int kPictures = 26;
             for (int k = 0; k < kPictures; ++k)
             {
@@ -167,14 +168,17 @@ namespace Conqueror::ARCore
                     taken[(size_t)w] += on[(size_t)w];
                 }
                 // The device knows its own place to a few millimetres
-                const glm::vec3 told = eye + 0.003f * glm::vec3(normal(random), normal(random), normal(random));
+                const glm::vec3 told = glm::vec3(eye.x * stretch, eye.y, eye.z * stretch) + 0.003f * glm::vec3(normal(random), normal(random), normal(random));
+                const float points = k < 8 ? 0.16f : 0.0f;
                 const glm::mat3 toldTurn = orientation * glm::mat3_cast(glm::quat(glm::radians(0.1f) * glm::vec3(normal(random), normal(random), normal(random))));
                 if (finder.Wants(told, PictureRotation(toldTurn), (double)time))
                 {
-                    finder.Add(ShrinkPicture(pixels.data(), width, height, width, 1, glm::vec2(focal), center, told, toldTurn, (double)time), nullptr);
+                    finder.Add(ShrinkPicture(pixels.data(), width, height, width, 1, glm::vec2(focal), center, told, toldTurn, (double)time), stretch != 1.0f ? &points : nullptr);
                     finder.Wait();
                     if (finder.Update().Area > 0.5f && firstArea < 0.0f)
                         firstArea = time;
+                    if (k > 9 && finder.Get().HeightKnown)
+                        off = std::max(off, std::abs(finder.Get().Height));
                 }
             }
             const FloorFinder::Result& r = finder.Get();
@@ -197,7 +201,7 @@ namespace Conqueror::ARCore
                     const bool wall = std::abs(x) > 2.5f || z < -3.12f || z > 2.6f, bed = x > 1.05f && z < -1.0f;
                     over += (wall || bed) && FloorFinder::Inside(r, x, z) ? FloorFinder::kCell * FloorFinder::kCell : 0.0f;
                 }
-            const bool good = r.HeightKnown && std::abs(r.Height) < 0.03f && firstArea >= 0.0f && firstArea < 3.1f && part(Carpet) > mostOf && part(Mirror) < 1.0f && part(Doors) < 14.0f && part(Bed) < 24.0f && over < 0.15f &&
+            const bool good = r.HeightKnown && std::abs(r.Height) < 0.03f && (stretch == 1.0f || off < 0.03f) && firstArea >= 0.0f && firstArea < 3.1f && part(Carpet) > mostOf && part(Mirror) < 1.0f && part(Doors) < 14.0f && part(Bed) < 24.0f && over < 0.15f &&
                               std::abs(outline - r.Area) < 0.12f * r.Area + 0.1f;
             char line[400];
             std::snprintf(line, sizeof(line), "%s %s: height %+.3f m, half a m2 after %.1f s, area %.1f m2 (outline %.1f, %d pieces, %d holes, %.2f m2 of it wrong); taken: carpet %.0f %%, mirror %.1f %%, doors %.1f %%, bed %.1f %%, box %.1f %%\n",
@@ -208,6 +212,7 @@ namespace Conqueror::ARCore
         run("patterned carpet", false, false, 90.0f, 1);
         run("patterned carpet, upright", false, true, 85.0f, 2);
         run("plain carpet", true, false, 80.0f, 3);
+        run("movement measured too long", false, false, 90.0f, 6, 1.08f);
         return ok;
     }
 }
