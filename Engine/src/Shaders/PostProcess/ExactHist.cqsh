@@ -319,12 +319,12 @@ bool PlainPixel(vec2 r, vec2 uv, float prevW)
             confirmed = confirmed || (prevW > prevNear[k] * 0.97 - 0.0199 && prevW < (prevFar[k] > 1e29 ? 1e30 : prevFar[k] * 1.03 + 0.0199));
     if (!confirmed)
         return false;
-    // The history is neither young nor a moving object's (the state in its alpha: 4096 a moving object, from 64 on the accumulated weight x 2)
+    // The history is neither young nor a moving object's (the state in its alpha: 8192 a moving object, from 64 on the accumulated weight x 2)
     vec4 state = textureGather(u_History, corner, 3);
-    if (Largest(state) >= 4095.0)
+    if (Largest(state) >= 8191.0)
         return false;
     ivec2 at = ivec2(uv * size);
-    return floor(mod(max(texelFetch(u_History, at, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5 >= 3.99;
+    return floor(mod(max(texelFetch(u_History, at, 0).a, 0.0), 8192.0) / 64.0 + 1e-3) * 0.5 >= 3.99;
 }
 
 // The vignette belongs to the place on the screen, not to the surface: the history gets this pixel's instead of its old place's. Walking or turning, the history (25-50 frames) carried

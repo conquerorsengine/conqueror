@@ -199,7 +199,7 @@ void main()
         // TAAU's output: this pass runs at its own size, every read here is a pixel's middle. The mask is TAAU's state (its history's alpha), often the alpha of the very texture shown
         ivec2 p = ivec2(gl_FragCoord.xy);
         vec4 shown = texelFetch(u_ScreenTexture, p, 0);
-        float acc = floor(mod(max(u_StateInScreen == 1 ? shown.a : texelFetch(u_MotionMask, p, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;   // (4096: the motion mark)
+        float acc = floor(mod(max(u_StateInScreen == 1 ? shown.a : texelFetch(u_MotionMask, p, 0).a, 0.0), 8192.0) / 64.0 + 1e-3) * 0.5;   // (8192: the motion mark)
         // 336: a pixel that is entirely sky by the exact depth: there is no geometric edge to smooth. FXAA mixed a newly uncovered
         // sky pixel with the dark colour of the cube / thin pole / wall next to it and left dark dots next to the silhouette
         float m = clamp((4.0 - acc) / 3.0, 0.0, 1.0);

@@ -355,7 +355,7 @@ bool PassRawColor(ivec2 outPix)
     vec4 raw = texelFetch(u_ExactHist, outPix, 0);
     if (raw.a < 7.9)
         return false;
-    FragColor = vec4(raw.rgb, 128.0 * kRawWeight + (raw.a > 20.0 ? 4096.0 : 0.0));   // (4096: a moving object, as below)
+    FragColor = vec4(raw.rgb, 128.0 * kRawWeight + (raw.a > 20.0 ? 8192.0 : 0.0));   // (8192: a moving object, as below)
     DisplayOut = FragColor;
     ShadowOut = 0.0;
     if (u_ShadowBoxCount > 0 && u_HasShadowFactor == 1)
@@ -440,7 +440,7 @@ void ResolveTAAU()
     if (u_HasFogDelta == 1)
         history = max(history + texelFetch(u_FogDelta, fogTex, 0).rgb, vec3(0.0));
     vec2 outSize = 1.0 / u_OutTexel;
-    float stateBefore = mod(max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0), 4096.0);
+    float stateBefore = mod(max(texelFetch(u_History, clamp(ivec2(prevUV * outSize), ivec2(0), ivec2(outSize) - 1), 0).a, 0.0), 8192.0);
     float lowBefore = stateBefore - 64.0 * floor(stateBefore / 64.0 + 1e-3);
     float flickerBefore = floor(lowBefore * 0.5 + 1e-3);
     bool outsideBefore = lowBefore - 2.0 * flickerBefore > 0.5;
@@ -1162,13 +1162,13 @@ void ResolveTAAU()
     // fast, the scaled soft history does not stay long), no flicker / motion flags
     if (u_HistoryCarry == 1)
         stateRaw = 256.0;
-    // 334: in the previous frame there was a moving object in this point's 2x2 history footprint (bit 4096 of the state; native TAA's
+    // 334: in the previous frame there was a moving object in this point's 2x2 history footprint (bit 8192 of the state; native TAA's
     // movedBefore): as the object's edge passed, the jitter moved the object in and out of the pixel's box, the flicker counter filled,
     // and when the object left the flicker hold left the old edge in place. Even while the camera was still, a faint second board
     // showed behind the moving target board ("a double board" while jumping)
     vec2 h0 = clamp(floor(prevUV * outSize - 0.5), vec2(0.0), outSize - 1.0);
-    bool movedBefore = u_HistoryCarry == 0 && any(greaterThanEqual(textureGather(u_History, (h0 + 1.0) * u_OutTexel, 3), vec4(4095.5)));
-    float stateBefore = mod(stateRaw, 4096.0);
+    bool movedBefore = u_HistoryCarry == 0 && any(greaterThanEqual(textureGather(u_History, (h0 + 1.0) * u_OutTexel, 3), vec4(8191.5)));
+    float stateBefore = mod(stateRaw, 8192.0);
     float accBefore = floor(stateBefore / 64.0 + 1e-3);
     float lowBefore = stateBefore - 64.0 * accBefore;
     accBefore *= 0.5;
@@ -1359,7 +1359,7 @@ void ResolveTAAU()
     // ±1.5 pixels) (the faces of side-by-side cubes; at an edge against the sky / a far background the Lanczos history carried the other
     // surface and shifted the wall top), when not magnifying (while going forward the history is lower resolution than this frame) and when
     // slow on screen (less than 2 internal pixels: the error grew on fast-sliding near ground)
-    // Not where a moving object was in the history's footprint in the previous frame (the state's 4096 mark): the camera-attached pistol is
+    // Not where a moving object was in the history's footprint in the previous frame (the state's 8192 mark): the camera-attached pistol is
     // not in the exact depth, so after releasing the aim the background it left looked confirmed and kept the pistol's edge colour, thin
     // dashed lines along its previous outline (ads_fire_trail's TAA + NIS 1.3 -> 0.6 pixels off per frame)
     bool tracked = exactRecon && !exactMixed && u_CameraStill == 0 && exactTrack && exactValid && useExHist && !objectVelocity && !movedBefore && !reactive;
@@ -1578,7 +1578,7 @@ void ResolveTAAU()
     }
     // 349: the history of the surface under a particle is kept (native TAA's freeze under smoke): the surface's reprojected (unclipped) history
     // and state are written into the history, the particle is only shown. On a pixel that cannot be kept (a moving object, a disoccluded / left
-    // place, an inconsistent history) the old path; a mark is left (4096: the flicker hold and its counter off on the next frame)
+    // place, an inconsistent history) the old path; a mark is left (8192: the flicker hold and its counter off on the next frame)
     // 358 / 362: the history's 3x3 mean from the previous-frame places of this frame's internal samples (the internal sample's scene position
     // (base + 0.5) x the internal texel - the jitter, back with its own motion). It used to be taken around the output pixel's previous place:
     // the two footprints shifted by up to half an internal pixel, the difference between them (added as the change of the light) changed like a
@@ -1597,7 +1597,7 @@ void ResolveTAAU()
     if (lightOver > 0.06)
         accumulated = mix(accumulated, MixLight(history, current, alpha), smoothstep(0.06, 0.15, lightOver));
     FragColor = vec4(accumulated, floor(acc * 2.0) * 64.0 + flicker * 2.0 + (outsideNow ? 1.0 : 0.0)
-                                                                    + ((moving || objectNear || vacated || (reactive && !particleFrozen)) ? 4096.0 : 0.0));
+                                                                    + ((moving || objectNear || vacated || (reactive && !particleFrozen)) ? 8192.0 : 0.0));
     // Liste 1 item 6: a reactive pixel whose 3x3 got clearly lighter than its history shows this frame. Only shown: the history keeps its
     // weight (the flame written into the history of the pixels around the kicking pistol came back as a light rim, item 13; with it in the
     // history tnis_fire_pistol_rim went 0.27 -> 0.34 %). The reactive mask is the coverage (the texture's alpha x the opacity), but an
@@ -1614,7 +1614,7 @@ void ResolveTAAU()
     // state are written into the history; shown: the history + the light's low-frequency contribution (this frame's 3x3 mean - the
     // history's mean over the same footprint: the detail from the history, the light from this frame). A moving object, a pixel an object
     // left / a disocclusion, particles and an inconsistent history take the old path
-    // Liste 1 item 13: not where the previous frame's history came from a moving / reactive path (the 4096 mark, as for the particle freeze):
+    // Liste 1 item 13: not where the previous frame's history came from a moving / reactive path (the 8192 mark, as for the particle freeze):
     // after a shot the muzzle flame was written into the history of the pixels around the kicking pistol (the moving-object way), and in the
     // next light-frozen frames that history was kept and shown unclamped: a light, dotted rim around the pistol for two frames (TAA + NIS 183
     // levels against SSAA's 88)

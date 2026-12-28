@@ -102,7 +102,7 @@ vec3 SharpenAcross(sampler2D tex, float amount)
 // pixel for one number: a third of this pass's time)
 float AccumulatedWeight(float alpha)
 {
-    return u_StateInAlpha == 1 ? alpha : floor(mod(max(texelFetch(u_MotionState, g_Pixel, 0).a, 0.0), 4096.0) / 64.0 + 1e-3) * 0.5;
+    return u_StateInAlpha == 1 ? alpha : floor(mod(max(texelFetch(u_MotionState, g_Pixel, 0).a, 0.0), 8192.0) / 64.0 + 1e-3) * 0.5;
 }
 
 #endif

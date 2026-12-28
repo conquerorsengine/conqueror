@@ -1,0 +1,32 @@
+# template: fps
+# serial
+# TAAU's history keeps the accumulated weight above bit 6 of its alpha and the mark of a moving object at bit 4096: a weight of 32 or more ran into the mark. Below half the
+# resolution the cap is higher than that (JitterPhaseCount: 33 % has 64 phases, a cap of 63.5): after some seconds of standing pixel by pixel started again from a single sample, with an
+# object's mark on it. The mark is at 8192 now
+# Pixels of the still scene whose brightness ranges over more than 4 levels within a second, the camera standing for ten seconds at 33 %: 16594 without the fix, 1239 with it (edges and
+# shadows of the sliding targets)
+# check: python3 -I {dir}/checks/still_pixels.py {work} lowres 4 3000
+timeout 600
+fixed_step 60
+wait 60
+focus Game
+render_setting Post.CloudWindSpeed 0
+cvar r.Bloom 0
+random_seed 7
+play
+wait 30
+cvar r.AntiAliasing 3
+cvar r.TemporalStability 1
+cvar r.Upscaler 3
+cvar r.ScreenPercentage 33.3333
+entity move Player 0 0.9 -11.8
+wait 4
+script set Player@FirstPersonShooter yaw float 0
+script set Player@FirstPersonShooter pitch float 4
+wait 600
+record_start png fixed fps=60 out={work}/lowres
+wait 60
+record_stop
+stop
+wait 20
+quit
