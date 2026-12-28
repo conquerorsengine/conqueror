@@ -10,6 +10,13 @@ namespace Conqueror::AI
 {
     std::filesystem::path AIAuth::GetAuthFilePath()
     {
+        // CQ_AI_SETTINGS_DIR: another folder for the AI settings (the tests never touch the user's own key)
+        if (const char* dir = std::getenv("CQ_AI_SETTINGS_DIR"); dir && *dir)
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            return std::filesystem::path(dir) / "ai_auth.json";
+        }
         // On Windows HOME is often missing: the user folder from the Known Folder
         // (Platform::GetUserHomeDirectory)
         std::string homeDir = Platform::GetUserHomeDirectory();
@@ -39,6 +46,8 @@ namespace Conqueror::AI
             file << "  \"apiKey\": " << Json::Quote(creds.ApiKey) << ",\n";
             file << "  \"baseUrl\": " << Json::Quote(creds.BaseUrl) << ",\n";
             file << "  \"selectedModel\": " << Json::Quote(creds.SelectedModel) << ",\n";
+            file << "  \"extension\": " << Json::Quote(creds.Extension) << ",\n";
+            file << "  \"extensionModel\": " << Json::Quote(creds.ExtensionModel) << ",\n";
             file << "  \"isLoggedIn\": " << (creds.IsLoggedIn ? "true" : "false") << "\n";
             file << "}\n";
             file.close();
@@ -69,6 +78,8 @@ namespace Conqueror::AI
             creds.ApiKey = v.GetString("apiKey");
             creds.BaseUrl = v.GetString("baseUrl");
             creds.SelectedModel = v.GetString("selectedModel");
+            creds.Extension = v.GetString("extension");
+            creds.ExtensionModel = v.GetString("extensionModel");
             const JsonValue* logged = v.Get("isLoggedIn");
             creds.IsLoggedIn = logged && logged->Kind == JsonValue::Type::Bool && logged->Bool;
         }

@@ -318,11 +318,13 @@ namespace Conqueror::Editor
                         }
                         ImGui::PopID();
                     }
+                    for (auto& provider : inst->AIProviders)
+                        ImGui::BulletText("AI panel  %s", provider.c_str());
                     for (auto& c : m->Components)
                         ImGui::BulletText("Component  %s", std::filesystem::path(c).stem().string().c_str());
                     for (auto& ins : m->Inserts)
                         ImGui::BulletText("Insert  %s %s", UI::IconFromName(ins.Icon), ins.Name.c_str());
-                    if (inst->Menu.empty() && inst->Buttons.empty() && inst->Panels.empty() && m->Components.empty() && m->Inserts.empty())
+                    if (inst->Menu.empty() && inst->Buttons.empty() && inst->Panels.empty() && inst->AIProviders.empty() && m->Components.empty() && m->Inserts.empty())
                         ImGui::TextDisabled("Nothing registered yet.");
                     UI::EndSection();
                 }

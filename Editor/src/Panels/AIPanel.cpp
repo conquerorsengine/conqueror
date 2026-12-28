@@ -22,9 +22,9 @@ namespace Conqueror::Editor
             ImGui::End();
             return;
         }
-        // 267: a single AI panel. Two choices at first: the user's own API key or the Conqueror subscription (not yet available).
-        // Extensions (Claude Code and the like) do not open a separate panel when installed, they only show as a separate group in
-        // the chat's model selector
+        // 267: a single AI panel. The choices at first: an installed AI extension (Claude Code: no API key), the user's own API key or the
+        // Conqueror subscription (not yet available). Extensions do not open a separate panel, they are a card on the first page and a
+        // group in the chat's model selector
         if (AI::AIManager::Get().IsLoggedIn())
             DrawChat();
         else
@@ -41,13 +41,13 @@ namespace Conqueror::Editor
     {
         auto& ai = AI::AIManager::Get();
         const float width = ImGui::GetContentRegionAvail().x;
-        auto card = [&](const char* id, const char* title, const char* text) {
+        auto card = [&](const char* id, const char* title, const char* text, bool extension = false) {
             ImGui::PushID(id);
             const ImVec2 start = ImGui::GetCursorScreenPos();
             const float wrap = width - 24.0f;
             const ImVec2 textSize = ImGui::CalcTextSize(text, nullptr, false, wrap);
             const float height = ImGui::GetTextLineHeight() + textSize.y + 30.0f;
-            const bool clicked = ImGui::InvisibleButton("##card", ImVec2(width, height));
+            const bool clicked = ImGui::InvisibleButton(extension ? (std::string("##card ") + title).c_str() : "##card", ImVec2(width, height));
             const bool hovered = ImGui::IsItemHovered();
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->AddRectFilled(start, ImVec2(start.x + width, start.y + height),
@@ -65,13 +65,28 @@ namespace Conqueror::Editor
         {
             ImGui::TextUnformatted("Connect an AI model");
             ImGui::Spacing();
+            // The installed and enabled extensions first: they were only in the chat's model list, which nobody could open without an API key
+            const auto& extensions = ai.GetExtensionProviders();
+            for (size_t e = 0; e < extensions.size(); ++e)
+            {
+                if (!extensions[e].Provider)
+                    continue;
+                const std::string summary = extensions[e].Provider->GetSummary();
+                if (card(extensions[e].Name.c_str(), extensions[e].Name.c_str(), summary.empty() ? "Installed AI extension." : summary.c_str(), true))
+                {
+                    ai.SelectModel((int)e, extensions[e].Provider->GetSelectedModel());
+                    return;
+                }
+            }
             if (card("api", "API key", "Use your own key from Anthropic (Claude), OpenAI, Google Gemini, OpenRouter or any OpenAI-compatible service. "
                                        "Requests go straight to that provider and are billed to your account there."))
                 m_Page = Page::ApiKey;
             if (card("sub", "Conqueror subscription", "Plans are not available yet."))
                 m_Page = Page::Subscription;
             ImGui::Spacing();
-            ImGui::TextDisabled("Installed AI extensions also appear in the model list once connected.");
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("Installed AI extensions appear here and in the chat's model list.");
+            ImGui::PopStyleColor();
             return;
         }
 

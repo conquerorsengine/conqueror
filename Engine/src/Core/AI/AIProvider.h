@@ -47,6 +47,8 @@ namespace Conqueror::AI
                                      StreamingCallback streamCb = nullptr) = 0;
 
         virtual std::string GetProviderName() const = 0;
+        // One or two sentences for the provider's card on the AI panel's first page (extensions)
+        virtual std::string GetSummary() const { return std::string(); }
         virtual std::vector<std::string> GetAvailableModels() const = 0;
         virtual void SetSelectedModel(const std::string& model) = 0;
         virtual std::string GetSelectedModel() const = 0;

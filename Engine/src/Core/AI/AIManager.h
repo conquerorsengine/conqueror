@@ -36,6 +36,7 @@ namespace Conqueror::AI
         void ConnectApi(ApiVendor vendor, const std::string& apiKey, const std::string& baseUrl = "");
         ConnectState GetConnectState() const { return m_ConnectState; }
         ApiKeyProvider* GetApiProvider() { return m_Provider.get(); }
+        // Leaves the active source: an extension (a saved API key stays connected) or the API key, which is deleted from this computer
         void Logout();
 
         // The extensions' providers (Claude Code, Antigravity ... downloadable extensions): they only show as a separate group in
@@ -61,11 +62,14 @@ namespace Conqueror::AI
         AIManager() = default;
         ~AIManager() = default;
 
-        void SaveApiSettings();
+        void SaveSettings();
 
         std::unique_ptr<ApiKeyProvider> m_Provider;
         std::vector<ExtensionProvider> m_Extensions;
         int m_ActiveSource = -1;
+        // The chosen extension by name (saved): the extension is registered after Init and again whenever the add-ons are reloaded
+        std::string m_ChosenExtension, m_ChosenExtensionModel;
+        void ActivateChosenExtension();
         ConnectState m_ConnectState = ConnectState::Idle;
         std::vector<ChatMessage> m_History;
         std::vector<std::string> m_ToolLogs;

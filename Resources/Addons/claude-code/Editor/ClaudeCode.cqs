@@ -1,12 +1,12 @@
 using nativebridge;
 
-// Claude Code add-on: adds a "Claude Code" group to the AI panel's model selector (opens no panel of
-// its own)
+// Claude Code add-on: adds a "Claude Code" card to the AI panel's first page and a group to its model
+// selector (opens no panel of its own)
 script ClaudeCode : ConquerorScript
 {
     func OnLoad()
     {
         EditorAIRegisterClaudeCode();
-        EditorNotify("Claude Code is available in the AI panel's model list.");
+        EditorNotify("Claude Code is available in the AI panel.");
     }
 }

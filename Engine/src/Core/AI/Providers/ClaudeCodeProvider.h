@@ -22,6 +22,10 @@ namespace Conqueror::AI
                              StreamingCallback streamCb = nullptr) override;
 
         std::string GetProviderName() const override { return "Claude Code"; }
+        std::string GetSummary() const override
+        {
+            return "Runs the Claude Code program installed on this computer, with your own Claude sign-in. No API key is needed.";
+        }
         std::vector<std::string> GetAvailableModels() const override { return { "default", "opus", "sonnet", "fable", "haiku" }; }
         void SetSelectedModel(const std::string& model) override;
         std::string GetSelectedModel() const override;
