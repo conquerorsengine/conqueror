@@ -183,6 +183,8 @@ the Render Target component's Target Texture slot and on any texture slot to use
 | `CQ_METAL_SPLIT=<n>` | Metal: start a new command buffer after every n encoders (1 = time per pass) |
 | `CQ_METAL_STOP=<frame>` | Metal: send 40 seconds of work in this frame, to see the game come back after the system stopped it (`CQ_METAL_STOPS=2`: twice, then the system takes the graphics card away for good and the game goes on without a picture) |
 | `CQ_METAL_SKIP=<name>,<name>` | Metal: leave out the draws and compute dispatches of these shaders (to find the pass that stops the GPU) |
+| `CQ_METAL_EXACT_MATH=1` | Metal: compile the shaders without fast math, so that a formula gives the same number in every shader (to compare two shaders) |
+| `CQ_BIAS_BY_AXES=1` or `0` | Put a texture's bias into its derivatives, or not. On by itself on Apple graphics cards, which limit the bias |
 | Profiler (Ctrl+7) | CPU and GPU timings per pass, draw calls, triangles, texture memory |
 | Viewport > Stats | FPS, frame time, draw calls, culled objects, shadow draws |
 | `r.FrustumCulling 0` | draw everything (no camera or shadow cascade culling) |

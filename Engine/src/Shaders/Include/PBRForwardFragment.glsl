@@ -4,6 +4,7 @@
 
 #include "Include/Common.glsl"
 #include "Include/FrameData.glsl"
+#include "Include/BiasedTexture.glsl"
 #include "Include/Lighting.glsl"
 
 layout(location = 0) out vec4 FragColor;
@@ -176,10 +177,10 @@ void main()
         uv = (wn.x > wn.y && wn.x > wn.z) ? uvX : ((wn.y > wn.z) ? uvY : uvZ);
         cqLodBias = CQ_MaterialLodBias(uv);
         if (u_UseAlbedoMap)
-            albedoSample = texture(u_AlbedoMap, uvX, cqLodBias) * w.x + texture(u_AlbedoMap, uvY, cqLodBias) * w.y + texture(u_AlbedoMap, uvZ, cqLodBias) * w.z;
+            albedoSample = CQ_BiasedTexture(u_AlbedoMap, uvX, cqLodBias) * w.x + CQ_BiasedTexture(u_AlbedoMap, uvY, cqLodBias) * w.y + CQ_BiasedTexture(u_AlbedoMap, uvZ, cqLodBias) * w.z;
     }
     else if (u_UseAlbedoMap)
-        albedoSample = texture(u_AlbedoMap, uv, cqLodBias);
+        albedoSample = CQ_BiasedTexture(u_AlbedoMap, uv, cqLodBias);
     float alpha = albedoSample.a * u_Opacity;
     if (u_RenderMode == 1 && alpha < u_AlphaClip)
         discard;
@@ -187,13 +188,13 @@ void main()
     // The Mesh Paint vertex colour multiplies the albedo (white on an unpainted object)
     vec3 albedo = SRGBToLinear(albedoSample.rgb * u_Material.Albedo * u_Tint * fs_in.Color.rgb);
 
-    float metallic = u_UseMetallicMap ? texture(u_MetallicMap, uv, cqLodBias)[u_MetallicChannel] * (u_MapsScaleFactors ? u_Material.Metallic : 1.0)
+    float metallic = u_UseMetallicMap ? CQ_BiasedTexture(u_MetallicMap, uv, cqLodBias)[u_MetallicChannel] * (u_MapsScaleFactors ? u_Material.Metallic : 1.0)
                                       : u_Material.Metallic;
-    float roughness = u_UseRoughnessMap ? texture(u_RoughnessMap, uv, cqLodBias)[u_RoughnessChannel] * (u_MapsScaleFactors ? u_Material.Roughness : 1.0)
+    float roughness = u_UseRoughnessMap ? CQ_BiasedTexture(u_RoughnessMap, uv, cqLodBias)[u_RoughnessChannel] * (u_MapsScaleFactors ? u_Material.Roughness : 1.0)
                                         : u_Material.Roughness;
-    float ao = u_UseAOMap ? texture(u_AOMap, uv, cqLodBias).r * u_Material.AO : u_Material.AO;
+    float ao = u_UseAOMap ? CQ_BiasedTexture(u_AOMap, uv, cqLodBias).r * u_Material.AO : u_Material.AO;
 
-    vec3 emission = u_UseEmissionMap ? SRGBToLinear(texture(u_EmissionMap, uv, cqLodBias).rgb) * u_Material.EmissionColor
+    vec3 emission = u_UseEmissionMap ? SRGBToLinear(CQ_BiasedTexture(u_EmissionMap, uv, cqLodBias).rgb) * u_Material.EmissionColor
                                      : u_Material.EmissionColor;
     emission *= u_Material.EmissionStrength;
 
@@ -205,7 +206,7 @@ void main()
     if (u_UseNormalMap)
     {
 #ifndef CQ_PLAIN_NO_MAPS
-        vec3 tangentNormal = texture(u_NormalMap, uv, cqLodBias).xyz * 2.0 - 1.0;
+        vec3 tangentNormal = CQ_BiasedTexture(u_NormalMap, uv, cqLodBias).xyz * 2.0 - 1.0;
         N = normalize(fs_in.TBN * tangentNormal);
         if (!gl_FrontFacing)
             N = -N;
