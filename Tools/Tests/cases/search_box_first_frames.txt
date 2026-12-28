@@ -1,0 +1,14 @@
+# template: fps
+# check: python3 -I "{dir}/checks/no_accent_frame.py" "{work}/menu_" 28 170 270 225
+# The user, 28 December: the search box of the Hierarchy "+" menu still showed the blue frame for about 0.1 s when the menu opened (search_box_no_blue_frame
+# looks only at the state a few frames later). ImGui makes its navigation frame visible while the box takes the focus, so the first picture of the menu was
+# drawn with it. Every picture from the click on is looked at. Old build: the frame in one picture
+timeout 200
+wait 60
+move 200 500
+wait 10
+screenshot_frames {work}/menu 24
+click 30 176
+wait 40
+expect_nav_cursor hidden
+quit
