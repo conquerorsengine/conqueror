@@ -345,7 +345,8 @@ vec3 MoveVignette(vec3 color, vec2 from, float now)
 void main()
 {
     v_UV = gl_FragCoord.xy * u_OutTexel;
-    vec2 r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
+    vec2 r;
+    RawReads(r);   // (without a branch on u_RawCount: with one the program needs more than 128 registers, and without raw frames these reads cost no time that can be measured)
     bool mixed = !(r.x > 1e29 || r.y <= r.x * 1.02 + 0.02);
     vec3 raw;
     if (u_RawCount > 1 && RawColor(r, mixed, raw))
