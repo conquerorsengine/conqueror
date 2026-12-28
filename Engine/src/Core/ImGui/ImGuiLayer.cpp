@@ -30,6 +30,21 @@
 
 namespace Conqueror
 {
+    // app_window_size (tests) on a maximized window: some window managers restore it frames later, to a size of their own. The wanted size is asked for again then
+    struct WantedWindowSize { int Width = 0, Height = 0, Frames = 0; };
+    static WantedWindowSize s_WantedSize;
+    static void KeepWantedSize()
+    {
+        if (s_WantedSize.Frames <= 0)
+            return;
+        --s_WantedSize.Frames;
+        auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+        int width = 0, height = 0;
+        glfwGetWindowSize(window, &width, &height);
+        if (!glfwGetWindowAttrib(window, GLFW_MAXIMIZED) && (width != s_WantedSize.Width || height != s_WantedSize.Height))
+            glfwSetWindowSize(window, s_WantedSize.Width, s_WantedSize.Height);
+    }
+
     ImGuiLayer::ImGuiLayer()
         : Layer("ImGuiLayer")
     {
@@ -57,9 +72,14 @@ namespace Conqueror
         Automation::RegisterCommand("app_window_size", [](const Automation::CommandArgs& a, std::string& err) {
             if (a.size() < 3) { err = "app_window_size <w> <h>"; return false; }
             auto* window = static_cast<GLFWwindow*>(Application::Get().GetWindow().GetNativeWindow());
+            const int width = std::stoi(a[1]), height = std::stoi(a[2]);
+            s_WantedSize = {};
             if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED))
+            {
                 glfwRestoreWindow(window);
-            glfwSetWindowSize(window, std::stoi(a[1]), std::stoi(a[2]));
+                s_WantedSize = { width, height, 60 };
+            }
+            glfwSetWindowSize(window, width, height);
             return true;
         });
         // Setup Dear ImGui context
@@ -353,6 +373,7 @@ namespace Conqueror
 
     void ImGuiLayer::Begin()
     {
+        KeepWantedSize();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         if (s_DisplayOverride)
