@@ -6,6 +6,9 @@
 # applies TAA Sharpness; silhouettes are not sharpened because of the 330 / 314 stairs, taau_nis_edge_stairs). With this measure native TAA
 # 19.4-19.6, TAA + NIS 90.7 % of native before (17.76), now 94.0 % (18.18). Since the still camera's filter has a ring (today: TemporalKernel.h): SSAA 22.8, native TAA
 # 22.3, TAA + NIS 20.8 -> 21.8
+# A gap has to keep its colour in every row too: when the frames without a sample in the gap limited the history, it did only where the flicker counter was full, a dotted line (rows jumped 5.6
+# levels more than SSAA's, 3.2 now; the mean depth above did not show it)
+# check: python3 -I {dir}/checks/gap_rows.py {work} far_gaps_ssaa.png far_gaps_nis.png 0.4648,0.4160,0.5540,0.5415 4
 wait_until 60000 layout_settled
 wait 10
 # The gaps are a pixel wide: their depth depends on where they fall between the pixels, so the picture has a fixed size (1034 x 595). (The Inspector
@@ -19,6 +22,7 @@ cvar r.AntiAliasing 7
 cvar r.Upscaler 0
 wait 120
 viewport_gap_dip mark 0.42 0.36 0.58 0.58
+screenshot {work}/far_gaps_ssaa.png
 cvar r.AntiAliasing 3
 cvar r.Upscaler 0
 wait 220
@@ -26,4 +30,5 @@ viewport_gap_dip expect 0.42 0.36 0.58 0.58 >17
 cvar r.Upscaler 3
 wait 220
 viewport_gap_dip expect 0.42 0.36 0.58 0.58 >last*0.95
+screenshot {work}/far_gaps_nis.png
 quit
