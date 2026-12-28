@@ -1,0 +1,125 @@
+name: CI jobs linux-arm64 macos-intel ios
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  linux-arm64:
+    name: Linux ARM64 (GCC 14, editor + player; Raspberry Pi 4 / 5, ARM laptops)
+    runs-on: ubuntu-24.04-arm
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: "sudo apt-get update\nsudo apt-get install -y ninja-build g++-14 libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \\\n  libxkbcommon-dev libwayland-dev wayland-protocols libgtk-3-dev libgl-dev python3-dev\n"
+    - name: Configure
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14
+    - name: Build (a warning in our own code fails)
+      run: 'cmake --build build --parallel 2>&1 | tee build.log; test ${PIPESTATUS[0]} = 0
+
+        python3 Tools/Tests/ci/own_warnings.py build.log
+
+        '
+    - name: The editor opens a 3D project (Xvfb + Mesa software OpenGL), every shader links and the Game view draws
+      timeout-minutes: 30
+      run: 'sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libglx-mesa0
+
+        export CQ_REGRESSION_BIN="$PWD/build/bin"
+
+        xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@opengl linux_smoke || { cat ~/.cache/cq-build/regression/_Reg_*.result.txt 2>/dev/null | tail -40; grep -a -E "ERROR|error|CRITICAL|link error" build/bin/Conqueror.log | tail -40; exit 1; }
+
+        '
+    - name: Every shader links through the Vulkan path (lavapipe)
+      timeout-minutes: 20
+      run: 'export CQ_REGRESSION_BIN="$PWD/build/bin"
+
+        xvfb-run -a -s "-screen 0 1920x1080x24" python3 Tools/Tests/regression.py shaders_compile_all@vulkan
+
+        '
+    - name: The player (the program inside every built game) draws smoke and water (Mesa software OpenGL)
+      if: ${{ !cancelled() }}
+      timeout-minutes: 15
+      run: python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player -- xvfb-run -a -s "-screen 0 1280x720x24"
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-arm64-pictures
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
+  macos-intel:
+    name: macOS (Intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 240
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: brew install ninja
+    - name: Configure
+      run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    - name: Build
+      run: cmake --build build --parallel
+    - name: The hub makes a 3D project, the editor opens it and the Game view draws (the graphics interface this Mac offers)
+      timeout-minutes: 40
+      run: 'export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=1200
+
+        system_profiler SPDisplaysDataType | head -20
+
+        python3 Tools/Tests/regression.py --retry 1 --report out/editor linux_smoke; status=$?
+
+        grep -aE "Graphics backend|Device" build/bin/Conqueror.log | tail -2; exit $status
+
+        '
+    - name: The player draws smoke and water
+      if: ${{ !cancelled() }}
+      timeout-minutes: 15
+      run: 'python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player || status=1
+
+        python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --hdr-off --out out/player-hdr-off || status=1
+
+        exit ${status:-0}
+
+        '
+    - name: The Viewport's grid and a crunched texture in a built game
+      if: ${{ !cancelled() }}
+      timeout-minutes: 30
+      run: 'export CQ_REGRESSION_BIN="$PWD/build/bin" CQ_PROCESS_TIMEOUT=900 CQ_AUTOMATION_SLOWER=3 CQ_TEST_RENDERERS=metal
+
+        python3 -u Tools/Tests/regression.py --retry 1 --report out/features viewport_grid_every_api shader_math aa_gbaa_every_api ar_floor_selftest mesh_polygon_holes crunch_build project_loading_screen
+
+        '
+    - name: The report of a crash names the reason and the callers
+      if: ${{ !cancelled() }}
+      timeout-minutes: 15
+      run: python3 Tools/Tests/ci/crash_report.py build/bin out/crash
+    - name: Without Metal and graphics acceleration (a virtual machine) the editor still opens; when nothing works a window says why
+      if: ${{ !cancelled() }}
+      timeout-minutes: 45
+      run: bash Tools/Tests/ci/mac_without_metal.sh build/bin out/without-metal
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: macos-intel-pictures
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
+  ios:
+    name: iOS / iPadOS player (${{ matrix.sdk }}, Xcode)
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk:
+        - iphonesimulator
+        - iphoneos
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: brew install ninja
+    - name: Configure
+      run: 'cmake -S . -B build-ios -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ matrix.sdk }} -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCQ_RUNTIME_ONLY=ON
+
+        '
+    - name: Build
+      run: cmake --build build-ios --target ConquerorsRuntime --parallel
