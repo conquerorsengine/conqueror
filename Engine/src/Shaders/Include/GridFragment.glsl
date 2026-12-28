@@ -197,6 +197,98 @@ vec2 ExactAccumulate(float c)
     return vec2(mix(c, hist.x, min(n / (n + 1.0), 0.94)), min(n + 1.0, 63.0));
 }
 
+// While the camera moves: a gap between two cubes is thinner than a pixel, and which of the pixel's 3 x 3 samples fall into it changes in every frame. With this frame's samples
+// alone the axis line behind it was there in one frame and gone in the next. The share is accumulated here too, and it moves with the surface that hides the grid: the nearest one in
+// the pixel and right around it (its own place in the previous frame), so nothing open is carried onto a cube. Where nothing hides the grid it is not touched
+vec2 ExactFollow(float c, vec2 own, vec3 dir, float pull)
+{
+    if (u_CoverageHistoryValid == 0)
+        return vec2(c, 1.0);
+    // The two nearest columns / rows of samples in the pixels beside, below and above (a gather between four samples each)
+    vec2 texel = 1.0 / vec2(textureSize(u_ExactDepth, 0)), first = floor(gl_FragCoord.xy) * float(u_ExactFactor);
+    vec4 left = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (first + vec2(-1.0, 1.0)) * texel, 0)), right = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (first + vec2(4.0, 1.0)) * texel, 0));
+    vec4 below = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (first + vec2(1.0, -1.0)) * texel, 0)), above = CQ_SCENE_DEPTH(textureGather(u_ExactDepth, (first + vec2(1.0, 4.0)) * texel, 0));
+    vec4 around = min(min(left, right), min(below, above));
+    float nearest = min(own.x, LinearDistance(min(min(around.x, around.y), min(around.z, around.w))));
+    if (nearest > 1e29 || (c > 0.999 && nearest > own.y * 0.97 - 0.01))
+        return vec2(c, 1.0);
+    vec2 px = gl_FragCoord.xy;
+    if (u_HasObjectVelocity == 1)
+    {
+        ivec2 vsz = textureSize(u_ObjectVelocity, 0);
+        ivec2 vc = clamp(ivec2(px / u_OutputSize * vec2(vsz)), ivec2(0), vsz - 1);
+        for (int k = 0; k < 9; ++k)
+            if (texelFetch(u_ObjectVelocity, clamp(vc + ivec2(k % 3 - 1, k / 3 - 1), ivec2(0), vsz - 1), 0).w > 0.5)
+                return vec2(c, 1.0);
+    }
+    // That surface's point in this pixel, and where it was
+    vec4 toW = vec4(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3], u_ViewProjection[3][3]);
+    vec3 world = v_Near + dir * ((nearest - dot(toW, vec4(v_Near, 1.0))) / dot(toW.xyz, dir));
+    vec4 prev = u_PrevViewProjection * vec4(world, 1.0);
+    if (prev.w <= 0.0)
+        return vec2(c, 1.0);
+    ivec2 hsz = textureSize(u_CoverageHistory, 0);
+    vec2 p = (prev.xy / prev.w * 0.5 + 0.5) * vec2(hsz) - 0.5;
+    if (any(lessThan(p, vec2(-0.5))) || any(greaterThan(p, vec2(hsz) - 0.5)))
+        return vec2(c, 1.0);
+    // Only the pixels that had a line near them hold a share (count 0: none). The four around the place; if all of them hold one, sixteen with sharp weights (Catmull-Rom, kept within
+    // the four): averaged between the pixels anew in every frame, the line spread a pixel onto the cubes' faces
+    ivec2 b = ivec2(floor(p));
+    vec2 f = p - vec2(b);
+    float sum = 0.0, weight = 0.0, n = 0.0, lo = 1.0, hi = 0.0;
+    bool all4 = true;
+    for (int k = 0; k < 4; ++k)
+    {
+        ivec2 o = ivec2(k & 1, k >> 1);
+        vec2 h = texelFetch(u_CoverageHistory, clamp(b + o, ivec2(0), hsz - 1), 0).rg;
+        bool held = h.y > 0.5;
+        float w = !held ? 0.0 : (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+        all4 = all4 && held;
+        lo = min(lo, h.x);
+        hi = max(hi, h.x);
+        sum += w * h.x;
+        weight += w;
+        n = max(n, w > 0.0 ? h.y - floor(h.y / 64.0 + 1e-3) * 64.0 : 0.0);
+    }
+    if (weight < 0.05)
+        return vec2(c, 1.0);
+    CQ_BRANCH if (all4 && hi > lo)
+    {
+        vec4 wx = vec4(f.x * (-0.5 + f.x * (1.0 - 0.5 * f.x)), 1.0 + f.x * f.x * (-2.5 + 1.5 * f.x), f.x * (0.5 + f.x * (2.0 - 1.5 * f.x)), f.x * f.x * (-0.5 + 0.5 * f.x));
+        vec4 wy = vec4(f.y * (-0.5 + f.y * (1.0 - 0.5 * f.y)), 1.0 + f.y * f.y * (-2.5 + 1.5 * f.y), f.y * (0.5 + f.y * (2.0 - 1.5 * f.y)), f.y * f.y * (-0.5 + 0.5 * f.y));
+        sum = 0.0;
+        weight = 0.0;
+        CQ_LOOP for (int k = 0; k < 16; ++k)
+        {
+            ivec2 o = ivec2(k & 3, k >> 2);
+            vec2 h = texelFetch(u_CoverageHistory, clamp(b + o - 1, ivec2(0), hsz - 1), 0).rg;
+            float w = h.y < 0.5 ? 0.0 : wx[o.x] * wy[o.y];
+            sum += w * h.x;
+            weight += w;
+        }
+        sum = clamp(sum / max(weight, 0.05), lo, hi);
+        weight = 1.0;
+    }
+    // Three frames together look at nine columns and nine rows of the pixel (EditorGrid.cpp): what none of the last three found open is closed, and its share goes at once. The number of
+    // frames without anything open is kept with the sample count (64 x)
+    float before = texelFetch(u_CoverageHistory, clamp(ivec2(floor(p + 0.5)), ivec2(0), hsz - 1), 0).g;
+    bool open = c > 0.001;
+    CQ_BRANCH if (!open)
+    {
+        // (or right beside it: the gap moves on to the next pixel)
+        vec2 slope = u_PlaneInvW.xy * 2.0 / (float(u_ExactFactor) * u_OutputSize);
+        float iw = PlaneInvW(((first + 0.5) / float(u_ExactFactor) - u_ExactJitter) / u_OutputSize * 2.0 - 1.0);
+        const vec4 X = vec4(0.0, 1.0, 1.0, 0.0), Y = vec4(1.0, 1.0, 0.0, 0.0);
+        vec4 beside = GridShown(iw + slope.x * (X - 2.0) + slope.y * Y, pull, left) + GridShown(iw + slope.x * (X + 3.0) + slope.y * Y, pull, right)
+                    + GridShown(iw + slope.x * X + slope.y * (Y - 2.0), pull, below) + GridShown(iw + slope.x * X + slope.y * (Y + 3.0), pull, above);
+        open = dot(beside, vec4(1.0)) > 0.5;
+    }
+    float missed = open ? 0.0 : min(floor(before / 64.0 + 1e-3) + 1.0, 3.0);
+    float held = missed > 2.5 ? 0.0 : sum / weight;
+    n = max(n, 1.0);
+    return vec2(mix(c, held, min(n / (n + 1.0), 0.75)), min(n + 1.0, 1.0 / (1.0 - 0.75)) + 64.0 * missed);
+}
+
 // Does the exact depth show the same surfaces as the scene in this pixel: the nearest of the 4 samples of the scene's jittered depth in
 // this pixel is compared with the range of the exact depth's samples around it (one internal pixel + the jitter). If there is a nearer
 // surface in the scene (an unrecorded draw: a billboard, an alpha-tested instance, a graph-clipped material) or if all exact depth
@@ -483,16 +575,16 @@ void main()
     // returns to the scene depth it goes on from there), otherwise from the scene depth
     bool exactHere = false;
     float exactCover = 0.0;
+    vec2 exactOwn = vec2(1e30);
     g_PullAlong = dot(vec3(u_ViewProjection[0][3], u_ViewProjection[1][3], u_ViewProjection[2][3]), normalize(dir));
     CQ_BRANCH if (u_HasExact == 1)
     {
-        vec2 own;
-        exactCover = ExactCoverage(ivec2(gl_FragCoord.xy), pull, own);
-        exactHere = ExactMatchesScene(gl_FragCoord.xy, own);
+        exactCover = ExactCoverage(ivec2(gl_FragCoord.xy), pull, exactOwn);
+        exactHere = ExactMatchesScene(gl_FragCoord.xy, exactOwn);
     }
     vec2 coverage;
     CQ_BRANCH if (exactHere)
-        coverage = ExactAccumulate(exactCover);
+        coverage = u_CoverageStill == 1 ? ExactAccumulate(exactCover) : ExactFollow(exactCover, exactOwn, dir, pull);
     else
         coverage = TemporalCoverage(world, pull);
     float cover = coverage.x;

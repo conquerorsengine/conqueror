@@ -1,0 +1,28 @@
+# template: fps
+# serial
+# Flying back and forth in the Viewport (right click, Shift + W / S), the red axis line seen through the gaps between the pyramid's cubes was there in one frame and gone in the next (the user's
+# video of 28 December). While the camera moved, how much of the grid the cubes hide came from that frame's 3 x 3 samples alone; a gap is thinner than a pixel, and how many of the samples fell
+# into it changed in every frame. The samples now move by a ninth of a pixel in turn and the share is accumulated along the cubes' own motion.
+# Points of the three lowest gaps that come and go by more than 8 levels in a frame: 9.5 % before, 0.9 % now
+# check: python3 -I {dir}/checks/gap_axis_motion.py {work}/r
+timeout 300
+fixed_step 60
+random_seed 7
+wait_until 3000 layout_settled
+app_window_size 1881 1005
+wait 30
+app_window_size 1881 1005
+wait 30
+focus Viewport
+render_setting Post.CloudWindSpeed 0
+wait 5
+jitter_phase 0
+camera 10 18.681 1.043 -0.7889 3.1102 14.1798
+wait 90
+screenshot_frames {work}/r 90
+wait 4
+camera_fly 0 0 -30 40
+wait 40
+camera_fly 0 0 30 40
+wait 60
+quit
