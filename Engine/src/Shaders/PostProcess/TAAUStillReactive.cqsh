@@ -2,6 +2,7 @@
 // TAAUReactive.cqsh for the camera at rest: TAAUStill.cqsh with the reactive pixels' part, over the regions TAAUStillRegions.cqsh marks
 #type vertex
 #version 450 core
+#define CQ_REGION_MAP_RED 1
 #include "Include/TAARegionVertex.glsl"
 
 #type fragment

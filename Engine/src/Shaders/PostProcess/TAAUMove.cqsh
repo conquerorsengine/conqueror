@@ -8,6 +8,7 @@
 // pixel fills with the samples at its own subpixel position (upscaling). Tone-mapped LDR.
 #type vertex
 #version 450 core
+#define CQ_REGION_MAP_RED 1
 #include "Include/TAARegionVertex.glsl"
 
 #type fragment

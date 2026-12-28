@@ -64,6 +64,31 @@ float RawOwner(float own, float slack, vec2 at, ivec2 last, out vec2 moved)
     ivec2 shadow = ivec2(-1);
     float lowest = 2.0, highest = -2.0;
     ivec2 c = ivec2(floor(at)), t = c;
+    // The nine reads together: in the loop below each one waited for the one before it. Without a shadow in reach the loop is only needed to find the nearest
+    // sample of a moving object
+    ivec2 lower = clamp(c - 1, ivec2(0), last), middle = clamp(c, ivec2(0), last), upper = clamp(c + 1, ivec2(0), last), place = ivec2(u_RawPlace[0].zw);
+    float a0 = texelFetch(u_RawFrames, lower + place, 0).a, a1 = texelFetch(u_RawFrames, ivec2(middle.x, lower.y) + place, 0).a, a2 = texelFetch(u_RawFrames, ivec2(upper.x, lower.y) + place, 0).a;
+    float a3 = texelFetch(u_RawFrames, ivec2(lower.x, middle.y) + place, 0).a, a4 = texelFetch(u_RawFrames, middle + place, 0).a, a5 = texelFetch(u_RawFrames, ivec2(upper.x, middle.y) + place, 0).a;
+    float a6 = texelFetch(u_RawFrames, ivec2(lower.x, upper.y) + place, 0).a, a7 = texelFetch(u_RawFrames, ivec2(middle.x, upper.y) + place, 0).a, a8 = texelFetch(u_RawFrames, upper + place, 0).a;
+    vec4 a03 = vec4(a0, a1, a2, a3), a58 = vec4(a5, a6, a7, a8);
+    if (any(lessThan(abs(a03 - kRawCovered), vec4(kRawCovered))) || any(lessThan(abs(a58 - kRawCovered), vec4(kRawCovered))) || abs(a4 - kRawCovered) < kRawCovered)
+    {
+        moved = vec2(0.0);
+        return 0.0;   // something transparent covers a part of the pixel: TAAUReactive.cqsh draws it
+    }
+    if (all(notEqual(a03, vec4(0.0))) && all(notEqual(a58, vec4(0.0))) && a4 != 0.0)
+    {
+        // -1, 1: this surface moves, stands; 0: another surface
+        vec4 is03 = mix(vec4(0.0), sign(a03), lessThan(abs(abs(a03) - own), vec4(slack))), is58 = mix(vec4(0.0), sign(a58), lessThan(abs(abs(a58) - own), vec4(slack)));
+        float is4 = abs(abs(a4) - own) < slack ? sign(a4) : 0.0;
+        float low = min(min(min(is03.x, is03.y), min(is03.z, is03.w)), min(min(min(is58.x, is58.y), min(is58.z, is58.w)), is4));
+        float high = max(max(max(is03.x, is03.y), max(is03.z, is03.w)), max(max(max(is58.x, is58.y), max(is58.z, is58.w)), is4));
+        if (low == 0.0 || high > 0.0)
+        {
+            moved = vec2(0.0);
+            return low < 0.0 ? 0.0 : high;
+        }
+    }
     for (int k = 0; k < 9; ++k)
     {
         ivec2 n = clamp(c + ivec2(k % 3, k / 3) - 1, ivec2(0), last);
@@ -193,11 +218,24 @@ float RawSlope(vec2 off, vec2 to, vec3 spread, float alongX, float alongY, float
 }
 
 #ifndef CQ_RAW_MOVES
-// The sum of the nearest and the farthest distance in the pixel (the sky: 1e30 each)
-float RawSum(ivec2 at)
+// What RawColor and the caller read first, asked for together: one group after the other, each with a test before the next, the program waited four times (RX 580: 4 %). The four
+// reads beside the pixel and the fog's have their places further down for the same reason: with them here as well the program needs more than 128 registers, and only
+// one group of pixels runs at a time instead of two (a third slower)
+vec4 g_RawDepth00, g_RawDepth10, g_RawDepth01, g_RawDepth11;
+vec2 g_RawWide;
+float g_RawTile;
+void RawReads(out vec2 r)
 {
-    vec2 r = texelFetch(u_ExactRange, at, 0).rg;
-    return r.x + r.y;
+    vec2 inSize = floor(1.0 / u_InTexel + 0.5);
+    ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize)), center = clamp(base, ivec2(0), ivec2(inSize) - 1);
+    vec2 g = vec2(base) * u_InTexel;
+    g_RawDepth00 = textureGather(u_Depth, g, 0);
+    g_RawDepth10 = textureGather(u_Depth, g + vec2(u_InTexel.x, 0.0), 0);
+    g_RawDepth01 = textureGather(u_Depth, g + vec2(0.0, u_InTexel.y), 0);
+    g_RawDepth11 = textureGather(u_Depth, g + u_InTexel, 0);
+    g_RawWide = texelFetch(u_ExactWide, ivec2(gl_FragCoord.xy), 0).rg;
+    g_RawTile = texelFetch(u_MotionTiles, center / 4, 0).r;
+    r = texelFetch(u_ExactRange, ivec2(gl_FragCoord.xy), 0).rg;
 }
 #endif
 
@@ -210,7 +248,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
     ivec2 base = ivec2(floor((v_UV + u_JitterUV) * inSize)), center = clamp(base, ivec2(0), ivec2(inSize) - 1);
 #ifndef CQ_RAW_MOVES
     // An object that moves by itself or its shadow in reach: the pixel is ExactHistMoves.cqsh's
-    if (u_HasMotionTiles == 1 && texelFetch(u_MotionTiles, center / 4, 0).r > 0.1)
+    if (u_HasMotionTiles == 1 && g_RawTile > 0.1)
         return false;
 #endif
     vec3 nearColor = vec3(0.0), farColor = vec3(0.0);
@@ -226,11 +264,17 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         if (s == 0)
         {
             // Does the exact depth show what the scene shows here (it knows nothing of billboards and textures with holes)
+#ifdef CQ_RAW_MOVES
             vec2 g = vec2(base) * u_InTexel, gx = vec2(u_InTexel.x, 0.0), gy = vec2(0.0, u_InTexel.y);
-            vec4 a = CQ_SCENE_DEPTH(textureGather(u_Depth, g, 0)), b = CQ_SCENE_DEPTH(textureGather(u_Depth, g + gx, 0)), c = CQ_SCENE_DEPTH(textureGather(u_Depth, g + gy, 0)), d = CQ_SCENE_DEPTH(textureGather(u_Depth, g + u_InTexel, 0));
-            vec4 lo = min(min(a, b), min(c, d)), hi = max(max(a, b), max(c, d));
-            float nearest = min(min(lo.x, lo.y), min(lo.z, lo.w)), farthest = max(max(hi.x, hi.y), max(hi.z, hi.w));
+            vec4 a = textureGather(u_Depth, g, 0), b = textureGather(u_Depth, g + gx, 0), c = textureGather(u_Depth, g + gy, 0), d = textureGather(u_Depth, g + u_InTexel, 0);
             vec2 wide = texelFetch(u_ExactWide, ivec2(gl_FragCoord.xy), 0).rg;
+#else
+            vec4 a = g_RawDepth00, b = g_RawDepth10, c = g_RawDepth01, d = g_RawDepth11;
+            vec2 wide = g_RawWide;
+#endif
+            // (compared as they are stored, one of the two ends is the nearest)
+            vec4 lo = min(min(a, b), min(c, d)), hi = max(max(a, b), max(c, d));
+            float least = CQ_SCENE_DEPTH(min(min(lo.x, lo.y), min(lo.z, lo.w))), most = CQ_SCENE_DEPTH(max(max(hi.x, hi.y), max(hi.z, hi.w))), nearest = min(least, most), farthest = max(least, most);
             float wNearest = u_ProjZ.y / (nearest * 2.0 - 1.0 + u_ProjZ.x), wFarthest = farthest >= 1.0 ? 1e30 : u_ProjZ.y / (farthest * 2.0 - 1.0 + u_ProjZ.x);
             if (nearest >= 1.0 || wNearest < wide.x * 0.97 - 0.02 || wFarthest > (wide.y > 1e29 ? 1e31 : wide.y * 1.03 + 0.02))
                 return false;
@@ -275,6 +319,12 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             float z = dot(u_RawRows[5], p);
             before = z > 0.0 ? (vec2(dot(u_RawRows[3], p), dot(u_RawRows[4], p)) / z + 0.5 - u_RawPlace[1].xy) * u_InTexel : before;
         }
+#ifndef CQ_RAW_MOVES
+        // The pixels beside it, for the slope below: asked for with the direction's reads
+        ivec2 at = ivec2(gl_FragCoord.xy), over = min(at + 1, textureSize(u_ExactRange, 0) - 1), under = max(at - 1, ivec2(0));
+        vec2 right = texelFetch(u_ExactRange, ivec2(over.x, at.y), 0).rg, above = texelFetch(u_ExactRange, ivec2(at.x, over.y), 0).rg;
+        vec2 left = texelFetch(u_ExactRange, ivec2(under.x, at.y), 0).rg, below = texelFetch(u_ExactRange, ivec2(at.x, under.y), 0).rg;
+#endif
         vec3 line = RawDirection(before);
         bool one = !mixed;
 #ifndef CQ_RAW_MOVES
@@ -283,10 +333,9 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         vec2 rise = vec2(0.0);   // of 1 / distance, per output pixel (the smaller one of both sides: beside an edge the surface's own)
         if (one && !sky)
         {
-            ivec2 at = ivec2(gl_FragCoord.xy), over = min(at + 1, textureSize(u_ExactRange, 0) - 1), under = max(at - 1, ivec2(0));
             // (of the sums of the nearest and farthest distance: 2 / a - 2 / b = 2 (b - a) / (a b))
-            float here = r.x + r.y;
-            vec2 next = vec2(RawSum(ivec2(over.x, at.y)), RawSum(ivec2(at.x, over.y))), last = vec2(RawSum(ivec2(under.x, at.y)), RawSum(ivec2(at.x, under.y)));
+            float here = r.x + r.y;   // the sum of the nearest and the farthest distance in the pixel (the sky: 1e30 each)
+            vec2 next = vec2(right.x + right.y, above.x + above.y), last = vec2(left.x + left.y, below.x + below.y);
             vec2 up = here - next, down = last - here;
             bvec2 first = lessThan(abs(up), abs(down));
             rise = mix(down, up, first) * p.z / mix(last, next, first);
@@ -365,12 +414,9 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             }
 #endif
             float w = min(own * then, 6.5e4), reach = min(0.03 * w + slack4, abs(5e4 - w)), middle = w;
-            if (mixed)
-            {
-                float from = max(-reach, before2), upTo = min(reach, behind2);
-                middle += 0.5 * (from + upTo);
-                reach = 0.5 * (upTo - from);
-            }
+            float from = max(-reach, before2), upTo = min(reach, behind2);   // (one surface: before2 and behind2 are far outside, nothing changes)
+            middle += 0.5 * (from + upTo);
+            reach = 0.5 * (upTo - from);
 #ifdef CQ_RAW_MOVES
             // An object at this distance was seen here: thinner than a sample (that foot) this frame may have missed it
             if (!moves && !sky)
@@ -400,33 +446,39 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
             weight += add;
             age += u_RawZoom[k].y * add;
             vec4 bright = vec4(c0.r + c0.b + 2.0 * c0.g, c1.r + c1.b + 2.0 * c1.g, c2.r + c2.b + 2.0 * c2.g, c3.r + c3.b + 2.0 * c3.g);   // (squared, as the colours)
-            if (one)   // (two surfaces: only the sum counts)
-            {
-                vec4 wx = wt * px, wy = wt * py, lobe = wt * across2;
-                around = vec2(around.x + wx.x + wx.y + wx.z + wx.w, around.y + wy.x + wy.y + wy.z + wy.w);
-                spread = vec3(spread.x + wx.x * px.x + wx.y * px.y + wx.z * px.z + wx.w * px.w, spread.y + wx.x * py.x + wx.y * py.y + wx.z * py.z + wx.w * py.w,
-                    spread.z + wy.x * py.x + wy.y * py.y + wy.z * py.z + wy.w * py.w);
-                ringAt = vec3(ringAt.x + lobe.x * px.x + lobe.y * px.y + lobe.z * px.z + lobe.w * px.w, ringAt.y + lobe.x * py.x + lobe.y * py.y + lobe.z * py.z + lobe.w * py.w,
-                    ringAt.z + lobe.x * across2.x + lobe.y * across2.y + lobe.z * across2.z + lobe.w * across2.w);
-                alongX = alongX + bright.x * wx.x + bright.y * wx.y + bright.z * wx.z + bright.w * wx.w;
-                alongY = alongY + bright.x * wy.x + bright.y * wy.y + bright.z * wy.z + bright.w * wy.w;
-                ringSum = ringSum + bright.x * lobe.x + bright.y * lobe.y + bright.z * lobe.z + bright.w * lobe.w;
-            }
             // What the surface shows may have changed (another page on a screen): the older frames may not add a colour the last four did not see. A line thinner than a sample is seen by one of four
             if (k < kRawRecent)
             {
-                if (!all(counts))   // (a sample that does not count is replaced by the mean of those that do: it lies between them)
+                if (!all(counts))   // (a sample that does not count is replaced by one that does)
                 {
-                    vec3 mean = sum / weight;
-                    c0.rgb = counts.x ? c0.rgb : mean;
-                    c1.rgb = counts.y ? c1.rgb : mean;
-                    c2.rgb = counts.z ? c2.rgb : mean;
-                    c3.rgb = counts.w ? c3.rgb : mean;
+                    vec3 seen = counts.x ? c0.rgb : counts.y ? c1.rgb : counts.z ? c2.rgb : c3.rgb;
+                    c0.rgb = counts.x ? c0.rgb : seen;
+                    c1.rgb = counts.y ? c1.rgb : seen;
+                    c2.rgb = counts.z ? c2.rgb : seen;
+                    c3.rgb = counts.w ? c3.rgb : seen;
                 }
                 lo = min(min(min(lo, c0.rgb), c1.rgb), min(c2.rgb, c3.rgb));
                 hi = max(max(max(hi, c0.rgb), c1.rgb), max(c2.rgb, c3.rgb));
                 recent = sum;
                 recentWeight = weight;
+            }
+            if (one)   // (two surfaces: only the sum counts)
+            {
+                // One product at a time, and after the range above: with the three at once ExactHistMoves.cqsh needs more than 128 registers, and one group of pixels runs at a time instead of two
+                vec4 lobe = wt * px;
+                around.x = around.x + lobe.x + lobe.y + lobe.z + lobe.w;
+                spread.x = spread.x + lobe.x * px.x + lobe.y * px.y + lobe.z * px.z + lobe.w * px.w;
+                spread.y = spread.y + lobe.x * py.x + lobe.y * py.y + lobe.z * py.z + lobe.w * py.w;
+                alongX = alongX + bright.x * lobe.x + bright.y * lobe.y + bright.z * lobe.z + bright.w * lobe.w;
+                lobe = wt * py;
+                around.y = around.y + lobe.x + lobe.y + lobe.z + lobe.w;
+                spread.z = spread.z + lobe.x * py.x + lobe.y * py.y + lobe.z * py.z + lobe.w * py.w;
+                alongY = alongY + bright.x * lobe.x + bright.y * lobe.y + bright.z * lobe.z + bright.w * lobe.w;
+                lobe = wt * across2;
+                ringAt.x = ringAt.x + lobe.x * px.x + lobe.y * px.y + lobe.z * px.z + lobe.w * px.w;
+                ringAt.y = ringAt.y + lobe.x * py.x + lobe.y * py.y + lobe.z * py.z + lobe.w * py.w;
+                ringAt.z = ringAt.z + lobe.x * across2.x + lobe.y * across2.y + lobe.z * across2.z + lobe.w * across2.w;
+                ringSum = ringSum + bright.x * lobe.x + bright.y * lobe.y + bright.z * lobe.z + bright.w * lobe.w;
             }
             if (k == 0 || k >= kRawRecent)
             {
@@ -453,6 +505,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         // has what was there before (the top of a target's foot was white in one frame, the ground's colour)
         if (weight < kRawLeast || u_RawCount < 2)
             return false;
+        vec3 fog = u_HasFogDelta == 1 ? texelFetch(u_FogDelta, center, 0).rgb : vec3(0.0);   // (asked for here, used at the end)
 #ifdef CQ_RAW_MOVES
         if (touching > 0.02 * weight)
             return false;
@@ -504,7 +557,7 @@ bool RawColor(vec2 r, bool mixed, out vec3 color)
         }
         sum = RawShown(sum);
         if (u_HasFogDelta == 1)
-            sum = max(sum + texelFetch(u_FogDelta, center, 0).rgb * (age / weight), vec3(0.0));
+            sum = max(sum + fog * (age / weight), vec3(0.0));
         if (s == 0)
             nearColor = sum;
         else
