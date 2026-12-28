@@ -1,0 +1,75 @@
+name: CI jobs android android-run
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  android:
+    name: Android (NDK, ${{ matrix.abi }} player)
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi:
+        - arm64-v8a
+        - x86_64
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: sudo apt-get update && sudo apt-get install -y ninja-build
+    - name: Configure
+      run: 'cmake -S . -B build-android -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=${{ matrix.abi }} -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static
+
+        '
+    - name: Build
+      run: cmake --build build-android --target conqueror --parallel
+    - name: Every library and function the player needs exists on the oldest Android it is for (API 26)
+      run: 'triple=aarch64-linux-android; [ ${{ matrix.abi }} = x86_64 ] && triple=x86_64-linux-android
+
+        python3 Tools/Tests/ci/check_elf.py build-android/lib/${{ matrix.abi }}/libconqueror.so --in $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/26
+
+        '
+    - name: The player for the emulator jobs
+      if: matrix.abi == 'x86_64'
+      uses: actions/upload-artifact@v4
+      with:
+        name: android-player-x86_64
+        path: build-android/lib/x86_64/libconqueror.so
+        retention-days: 1
+  android-run:
+    name: Android ${{ matrix.name }} (emulator, a game as a user has it)
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - api: 28
+          name: 9
+        - api: 34
+          name: 14
+        - api: 36
+          name: 16
+    steps:
+    - uses: actions/checkout@v5
+    - uses: actions/download-artifact@v4
+      with:
+        name: android-player-x86_64
+        path: libs/x86_64
+    - name: KVM for the emulator
+      run: 'echo ''KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"'' | sudo tee /etc/udev/rules.d/99-kvm.rules
+
+        sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sleep 2
+
+        '
+    - name: The game is installed, draws smoke and water, comes back from the background, is turned, and closes without an error in the system's log
+      run: bash Tools/Tests/ci/android_emulator.sh libs out ${{ matrix.api }}
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: android-${{ matrix.api }}-pictures
+        path: out/*.[ptl]*
+        retention-days: 7
+        if-no-files-found: ignore
