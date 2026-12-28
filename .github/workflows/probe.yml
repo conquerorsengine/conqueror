@@ -1,0 +1,79 @@
+name: CI jobs linux-embedded model-import-asan hurd
+'on':
+  push:
+    branches:
+    - ci/probe*
+jobs:
+  linux-embedded:
+    name: Linux player for AGL / Yocto (Wayland only, OpenGL ES default)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: 'sudo apt-get update
+
+        sudo apt-get install -y ninja-build g++-14 libxkbcommon-dev libwayland-dev wayland-protocols
+
+        '
+    - name: Configure
+      run: 'cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=gcc-14 -DCMAKE_CXX_COMPILER=g++-14 -DCQ_RUNTIME_ONLY=ON -DCQ_DEFAULT_GL_PROFILE=es3.2 -DCQ_ENABLE_VULKAN=OFF -DCQ_LINUX_ENGINE_CORE_STATIC=ON -DGLFW_BUILD_X11=OFF -DGLFW_BUILD_WAYLAND=ON
+
+        '
+    - name: Build
+      run: cmake --build build --target ConquerorsRuntime --parallel
+    - name: The player in a Wayland compositor without X (OpenGL ES, software)
+      timeout-minutes: 15
+      run: 'sudo apt-get install -y mutter dbus-x11 libgl1-mesa-dri libegl-mesa0 libgles2
+
+        python3 Tools/Tests/player_run.py --runtime build/bin/conquerorsruntime --out out/player -- dbus-run-session -- mutter --headless --virtual-monitor 1280x720 --wayland-display cq-ci --
+
+        '
+    - name: Upload the pictures and logs
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-embedded-pictures
+        path: out
+        retention-days: 7
+        if-no-files-found: ignore
+  model-import-asan:
+    name: Model import (AddressSanitizer, every model in the repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+    - uses: actions/checkout@v5
+    - name: The bundled Assimp built with AddressSanitizer imports every model with the editor's flags (an out-of-bounds read killed the Windows editor)
+      run: bash Tools/Tests/model_import_asan.sh build-asan-assimp
+  hurd:
+    name: GNU/Hurd (player, cross-compiled with clang)
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v5
+    - name: Install dependencies
+      run: 'sudo apt-get update && sudo apt-get install -y ninja-build
+
+        # Debian sid / ports sysroots (loong64, hurd-amd64) ship GCC 16 headers that Ubuntu 24.04''s clang 18 cannot parse: clang 21
+
+        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+
+        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-21 main" | sudo tee /etc/apt/sources.list.d/llvm-21.list
+
+        sudo apt-get update && sudo apt-get install -y clang-21 lld-21
+
+        sudo ln -sf /usr/bin/clang-21 /usr/local/bin/clang
+
+        sudo ln -sf /usr/bin/clang++-21 /usr/local/bin/clang++
+
+        sudo ln -sf /usr/bin/ld.lld-21 /usr/local/bin/ld.lld
+
+        '
+    - name: GNU/Hurd sysroot (Debian hurd-amd64 packages)
+      run: Tools/Hurd/make-sysroot.sh $HOME/hurd-sysroot
+    - name: Configure
+      run: 'cmake -S . -B build-hurd -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=Tools/Hurd/hurd-cross.toolchain.cmake -DCQ_HURD_SYSROOT=$HOME/hurd-sysroot -DCQ_RUNTIME_ONLY=ON -DGLFW_BUILD_WAYLAND=OFF
+
+        '
+    - name: Build
+      run: cmake --build build-hurd --target ConquerorsRuntime --parallel
+    - name: Every library and function the player needs is in the system (GNU/Hurd cannot be started on the runner)
+      run: "for f in build-hurd/bin/conquerorsruntime build-hurd/lib/libEngine.so; do\n  python3 Tools/Tests/ci/check_elf.py $f --in build-hurd/lib $(find $HOME/hurd-sysroot -name \"*.so*\" -printf \"%h\\n\" | sort -u | sed \"s/^/--in /\") || status=1\ndone\nexit ${status:-0}\n"
