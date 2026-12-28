@@ -2321,19 +2321,18 @@ namespace Conqueror
         }
     }
 
-    // How much of the whole change stays on a pixel made of raw samples (Include/RawFrames.glsl), which has lost nothing to make up for: with all of it the walking picture was sharper than
-    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: the surface keeps its size on the screen (walking sideways), y: it grows by 4 % a frame or more (running up a ramp),
-    // there the older samples were taken from farther away and are coarser than this frame's. z: as x, of a change that makes the pixel lighter; w: how much of the change of weak detail goes
-    // on a surface that keeps its size. CAS sharpens weak detail and light pixels more than thin dark lines: with one share for all of them the lines were too pale or the picture too sharp
-    // Since the raw samples are weighted as SSAA weights its own (Lanczos-2) they need still less: two fifths of the former shares, on a growing surface a tenth. There most of the change
-    // had made up for the weights: running up a ramp 332 pixels a frame were far from SSAA with two fifths of it, 320 now (372 before the new weights)
+    // How much of the whole change stays on a pixel made of raw samples (Include/RawFrames.glsl), which has lost little to make up for: with all of it the walking picture was sharper than
+    // SSAA's (NIS 1.10, CAS 1.21, FSR 1 1.10) and its lines too dark. x: of a change that makes the pixel darker where the surface keeps its size on the screen (walking sideways), y: where it
+    // grows by 4 % a frame or more (running up a ramp): the older samples were taken from farther away there and are coarser than this frame's, thin dark lines lose depth. z: of a change that
+    // makes the pixel lighter; w: how much of the change of weak detail goes on a surface that keeps its size (CAS sharpens weak detail and light pixels more than thin dark lines).
+    // NIS, thin dark lines against a picture of 16 samples a pixel: up the ramp 0.92 of their depth with y 0.085, 0.98 with 0.5; with 0.85 no deeper, but farther from it everywhere else
     static glm::vec4 RawShare(UpscalerMode sharpener)
     {
         switch (sharpener)
         {
-            case UpscalerMode::NIS: return { 0.07f, 0.085f, 0.07f, 0.0f };
-            case UpscalerMode::CAS: return { 0.28f, 0.08f, 0.0f, 1.0f };
-            default:                return { 0.02f, 0.08f, 0.02f, 0.0f };
+            case UpscalerMode::NIS: return { 0.12f, 0.5f, 0.07f, 0.0f };
+            case UpscalerMode::CAS: return { 0.35f, 0.5f, 0.0f, 1.0f };
+            default:                return { 0.05f, 0.5f, 0.02f, 0.0f };
         }
     }
 

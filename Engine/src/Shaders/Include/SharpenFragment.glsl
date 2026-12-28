@@ -228,7 +228,7 @@ void main()
                 raw = abs(AccumulatedWeight(own.a) - kRawWeight) < 0.25 && (u_RawFrames == 1 || own.a > 8191.5);
                 kept = raw ? kRawKept : kept;
                 float grows = smoothstep(0.0, 0.04, growth);
-                rawShare = mix(u_RawShare.xz, u_RawShare.yy, grows);
+                rawShare = vec2(mix(u_RawShare.x, u_RawShare.y, grows), u_RawShare.z);
                 rawWeak = raw ? 1.0 - u_RawShare.w * (1.0 - grows) : 1.0;
             }
 #endif
