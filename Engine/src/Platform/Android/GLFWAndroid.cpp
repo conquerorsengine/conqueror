@@ -1043,7 +1043,9 @@ extern "C"
         PumpEvents(0);
         if (std::exchange(s.SurfaceLost, false) && s.Window && s.Window->Surface != EGL_NO_SURFACE)
         {
-            __android_log_print(ANDROID_LOG_INFO, "Conqueror", "the window's surface is lost, a new one is opened");
+            static int s_Logged = 0;
+            if (s_Logged++ < 8)
+                __android_log_print(ANDROID_LOG_INFO, "Conqueror", "the window's surface is lost, a new one is opened");
             DestroySurface(s.Window);
         }
         // In the background (no surface): wait until the window comes back or quitting is requested
