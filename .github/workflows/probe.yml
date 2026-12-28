@@ -1,0 +1,29 @@
+name: Probe virus scanner
+on: { push: { branches: ["ci/probe20"] } }
+env: { REL: "https://github.com/${{ github.repository }}/releases/download/v0.59.17" }
+jobs:
+  scan:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"; $PSNativeCommandUseErrorActionPreference = $false
+          Get-MpComputerStatus | Select-Object AMServiceEnabled,AntivirusEnabled,RealTimeProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated | Format-List
+          Get-MpPreference | Select-Object ExclusionPath,DisableRealtimeMonitoring,MAPSReporting,SubmitSamplesConsent,CloudBlockLevel | Format-List
+          Update-MpSignature; (Get-MpComputerStatus).AntivirusSignatureVersion
+          New-Item -ItemType Directory m, out | Out-Null
+          $z = "conquerorsengine-0.59.17-windows-" + $(if ("${{ matrix.os }}" -match "arm") { "arm64" } else { "x86_64" }) + ".zip"
+          Invoke-WebRequest "$env:REL/$z" -OutFile m.zip; Expand-Archive m.zip m
+          $exe = Get-ChildItem m -Recurse -Filter *.exe; $exe | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 200
+          $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1).FullName; if (-not $mp) { $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          foreach ($e in $exe) { "== $($e.Name)"; & $mp -Scan -ScanType 3 -File $e.FullName -DisableRemediation | Select-Object -Last 6; "exit $LASTEXITCODE" }
+          "== the programs are run"
+          $bin = Split-Path ($exe | Where-Object Name -eq "conquerorsruntime.exe").FullName
+          foreach ($r in "d3d11","d3d12","d3d11") { python Tools/Tests/player_run.py --runtime "$bin\conquerorsruntime.exe" --renderer $r --out out/$r | Select-Object -Last 2; "exists: $(Test-Path "$bin\conquerorsruntime.exe")" }
+          for ($i = 0; $i -lt 8; $i++) { Start-Sleep 30; "after $(30*($i+1)) s: $(Test-Path "$bin\conquerorsruntime.exe")" }
+          "== detections"; Get-MpThreatDetection | Format-List; Get-MpThreat | Format-List
+          Get-WinEvent -LogName "Microsoft-Windows-Windows Defender/Operational" -MaxEvents 40 | Where-Object { $_.Id -in 1006,1007,1008,1009,1015,1116,1117,1118,1119,1121,1122 } | Format-List TimeCreated,Id,Message
+          exit 0
